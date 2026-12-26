@@ -1,2 +1,286 @@
-# MTGAI
-Cube builder and analysis
+# Replenish · Windows 0.11.0 et Android 0.5.1
+
+Replenish permet de gérer une collection de Magic: The Gathering, de classer les cartes dans des cartables, de suivre leur valeur en dollars canadiens et d’analyser des decks. La version Windows propose aussi un plateau manuel et des duels d’entraînement contre une IA.
+
+Le projet actif se trouve dans [native](native/DeckLab.slnx). Pour construire la version Windows avec le SDK .NET 11 et la charge de travail MAUI Windows, exécute ces commandes PowerShell à la racine du dépôt.
+
+```powershell
+pwsh -NoProfile -File .\native\DeckLab.ps1 test
+pwsh -NoProfile -File .\native\DeckLab.ps1 windows
+```
+
+## Défier l’IA sur PC
+
+Ouvre **Tester le deck → Défier l’IA** avec une liste complète. Replenish utilise les données Oracle de Scryfall et deux copies de jeu temporaires. Les choix de réserve et les résultats restent dans le duel. Ta collection et tes listes enregistrées restent intactes.
+
+* **Commander** se joue ici à deux avec 100 cartes, un ou deux commandants, 40 PV, une première pioche et un mulligan gratuit. Le profil historique à 20 PV est une variante maison. **Construit** accepte au moins 60 cartes principales sans commandant. Vérifie les avertissements de format et la couverture Oracle des deux listes avant de commencer.
+* Choisis une manche ou deux manches gagnantes et décide qui commence, ou laisse le hasard choisir. Entre les manches en construit, **Réserve** permet d’échanger une carte à la fois.
+* Garde ta main ou prends un mulligan. Clique sur les cartes à remettre sous la bibliothèque si le plateau le demande. Joue tes terrains et tes sorts par clic ou glisser. Laisse tes sources de mana dégagées pour le paiement automatique.
+* Le bouton orange ou **N** fait avancer la partie. Sélectionne les attaquants avant de confirmer. En défense, clique sur l’attaquant adverse puis sur ton bloqueur. Les paires sont numérotées. Le clic droit sur **Dina, Essence Brewer** permet de choisir la créature sacrifiée puis celle qui reçoit les marqueurs.
+* **Arrêts** règle les fenêtres de priorité. Clique sur **Pile** pour consulter les sorts et les capacités en attente. Plusieurs créatures peuvent bloquer le même attaquant.
+* **Annuler** (Ctrl+Z) et **Rétablir** (Ctrl+Y) restaurent les deux plateaux. Pour remonter plus loin, utilise **Reprendre avant cette décision** dans **Journal IA** ou le clic droit sur une carte jouée. Une reprise après validation en simulation stricte exige de passer en entraînement.
+* Dans **Journal IA → Pourquoi cette action ?**, consulte les coûts, les clauses Oracle et les références disponibles. Le panneau répond localement aux questions sur la permission, le paiement et la tactique selon les informations consignées.
+
+### Tester Sylvan Library
+
+Lance l’enchantement pendant ta phase principale et confirme le paiement. Passe la priorité pour le résoudre. Au début de ta prochaine étape de pioche, la pioche normale précède la mise en pile de sa capacité. Après les réponses, choisis **Passer** ou **Piocher 2 cartes**. Le panneau privé permet de choisir les cartes piochées ce tour-ci encore en main, de payer 4 PV par carte choisie à garder et de régler l’ordre des cartes remises. Le journal public masque les cartes et leur ordre.
+
+### Deck adverse
+
+| Choix | Provenance |
+| --- | --- |
+| Préconstruit | 5 listes Commander et 6 de 60 cartes issues de [MTGJSON](https://mtgjson.com/api/v5/decks/), disponibles hors ligne. |
+| Mes decks | Les listes de la collection qui correspondent à la taille et au nombre de commandants attendus, y compris un match miroir. |
+| Moxfield · tirage public | En Commander, tirage dans [l’archive publique cEDH](https://github.com/KonradHoeffner/cedh) après filtrage des listes incomplètes. En cas d’indisponibilité, 102 listes sont incluses. Pour la recherche directe, notamment en 60 cartes, le connecteur facultatif exige un User-Agent approuvé par Moxfield dans `REPLENISH_MOXFIELD_AGENT`. La recherche directe est limitée aux premiers résultats et reste à valider avec un accès autorisé. |
+| Tirage parmi mes exports Moxfield | Sélectionne des fichiers texte locaux. Indique explicitement les commandants dans les listes. À défaut, une créature légendaire en première ligne peut être interprétée comme commandant. |
+| Archive cEDH hors ligne | Choisis une des 102 copies intégrées. Pour reproduire le premier tour de référence, sélectionne **[cEDH] Rograkh Silas Storm Combo**, la graine `52080` et **L’IA commence**. |
+
+Le nom de l’adversaire et **Voir sur Moxfield ↗** ouvrent la liste publique associée à la copie. **Copier le lien** reste disponible hors ligne si l’adresse est connue. La liste en ligne peut avoir changé depuis la copie.
+
+Les [sources et licences](native/Persistence/TrainingDecks.LICENSE.txt) accompagnent les listes. Aucun contenu de ta collection n’est envoyé pour choisir un adversaire.
+
+### Portée et vérification
+
+Le moteur reconnaît un sous-ensemble des formulations Oracle anglaises. Il traite notamment certaines capacités de pioche, de sacrifice, de mort et de gain de vie. Les cartes à plusieurs faces, de nombreux coûts particuliers, les effets continus et les combos complexes restent partiels ou inconnus. Une action suspendue peut nécessiter de passer en **mode assisté** et d’appliquer les clauses manquantes à la main. L’IA compare les actions disponibles avec des heuristiques. La simulation stricte ne certifie ni la légalité d’un tournoi ni le niveau compétitif d’un deck.
+
+Depuis `native`, lancer `dotnet test Tests --no-restore`. Avec `REPLENISH_FIXTURES` pointant vers le répertoire d’analyse contenant Oracle et l’export texte Moxfield de Dina, le test d’intégration simule les 11 préconstruits. Sur Windows, vérifier aussi le tirage Commander, les sept cartes en main, la séparation des commandants et le retour de la main après le tour adverse.
+
+## Cartes et essai manuel sur PC
+
+Dans **Decks**, ouvre une liste enregistrée. Recherche un nom, un type ou un code d’édition et sélectionne une section pour isoler la réserve. Survole une ligne pour afficher son aperçu à droite dans une fenêtre large. Clique sur la carte pour lire son texte Oracle, son édition et sa valeur en dollars canadiens quand le catalogue les fournit. **Image seule** masque le texte. Pendant la vérification d’un import, le clic sur la ligne conserve son rôle de sélection du commandant.
+
+### Plateau de test Windows
+
+Dans **Tester le deck**, survole une carte pour la lire de l’autre côté du plateau. Appuie sur **V** pour voir le texte Oracle et l’image agrandie. Le **clic droit** affiche les actions disponibles à cet endroit et leurs raccourcis.
+
+| Geste | Résultat |
+| --- | --- |
+| Glisser une carte | La placer sur le champ de bataille ou la déposer dans une autre zone. Dans la main, la déposer à l’endroit voulu pour la reclasser. |
+| Cliquer sur une carte | Jouer depuis la main ou la zone de commandement. Engager ou dégager un permanent. |
+| Cliquer sur le dos de la bibliothèque | Piocher. Le clic droit permet aussi de regarder ou de meuler la première carte. |
+| Cliquer sur le titre d’une pile | Explorer les cartes dans l’ordre et filtrer par nom, type ou édition. Le mélange se fait sur demande. |
+| **Tour suivant** | Dégager les permanents sauf ceux marqués pour rester engagés, puis piocher une carte si possible. |
+| **Ctrl+Z** et **Ctrl+Y** | Annuler ou rétablir une action entière, jusqu’à 100 actions. |
+| **•••** | Ouvrir la réserve, régler la taille des permanents, consulter les raccourcis ou recommencer. |
+
+Le commandant et la réserve commencent à part. **Mulligan** redistribue sept cartes, dans la limite des cartes disponibles. Place ensuite les cartes voulues sous la bibliothèque via le clic droit. Les coûts, les capacités et les effets restent manuels. Un jeton disparaît quand il quitte le champ de bataille. L’essai reste en mémoire et ne modifie ni l’inventaire ni le deck enregistré.
+
+| Objectif | Commande et effet |
+| --- | --- |
+| Enlever une carte du deck | **•••** sur la ligne, puis retirer un exemplaire ou la ligne complète. |
+| Enlever la réserve ou le deck | **Gérer le deck**. Les exemplaires restent dans la collection. Les cartes liées et rangées dans ce deck retournent dans leur boîte par couleur ou dans **À ranger**. Un emplacement incertain doit être vérifié. |
+| Retirer un lien physique | **Cartables → carte → Délier**. Le plan importé est conservé. |
+| Supprimer un exemplaire physique | **Cartables → carte → Supprimer cet exemplaire**. Les autres exemplaires et les listes importées sont conservés. |
+| Vider un emplacement | **Cartables → emplacement → Gérer** pour reclasser ou supprimer tous ses exemplaires, même ceux masqués par les filtres. |
+| Supprimer une partie terminée | Dans l’historique du compteur, choisir une manche et confirmer sa suppression locale. |
+
+Chaque retrait demande confirmation. Les suppressions sont définitives dans l’interface. Les changements de liste et de liens sont inscrits dans le journal avec les positions d’origine des lignes. Android 0.5.1 relaie ces annotations, mais continue d’afficher les anciennes listes, les anciens liens et les decks retirés. Les déplacements et suppressions d’exemplaires physiques se synchronisent déjà. Utiliser le PC pour gérer les listes en attendant la mise à jour mobile.
+
+### Vérifications Windows 0.9
+
+Depuis `native`, utiliser `dotnet test Tests --no-restore`. Le [guide de l’analyse](docs/Analyse-deck-Windows.md) indique les fichiers facultatifs de comparaison. Avec ces trois exports, le test sur bases temporaires vérifie aussi le passage de 108 à 100 cartes rangées dans Dina avec 108 cartes toujours possédées. Il simule le jeu d’une carte, la pioche, la reprise et une nouvelle pioche.
+
+Pour ouvrir directement une liste existante ou sa table d’essai, lancer `DeckLab.App.exe --list "Dina-blood-massacre"` ou `DeckLab.App.exe --practice "Dina-blood-massacre"`. Avec les exemples fournis, vérifier 7 cartes en main, 92 en bibliothèque, Dina seule au commandement et 8 en réserve. Glisser un terrain sur la table et cliquer pour l’engager. Passer le tour puis annuler pour retrouver la main et le terrain engagé. Réduire la fenêtre et vérifier que la main reste visible.
+
+## Analyse
+
+Dans **Decks**, ouvrir un deck ou un aperçu d’import et cliquer sur **Analyser**. Le [guide Windows](docs/Analyse-deck-Windows.md) présente les brackets, le score de puissance, les contrôles de format, la courbe, les simulations de mana, les synergies, les combos et les essais de remplacement avec prix en dollars canadiens. Les essais restent séparés de la collection et de la synchronisation.
+
+Client personnel gratuit en français pour Windows x64 et Android. Le nom affiché remplace Deck Lab. Les identifiants techniques, l’espace de données et la clé Android de développement restent les mêmes. Le catalogue et les taux utilisent des sources publiques facultatives. Aucun serveur à héberger ni abonnement. Coût récurrent logiciel prévu de 0 $ CA sur le matériel existant, sous le plafond de 50 $ CA/an.
+
+## Scanner Android 0.5.1
+
+Dans **Cartables → Scanner**, le téléphone compare l’illustration et le symbole d’édition à 351 références d’Onslaught, même si le titre est illisible. Le catalogue Scryfall local reste nécessaire. Pour les autres séries, le scanner exploite le texte et les indices de bas de carte. Choisir l’édition si elle reste incertaine et vérifier la finition. **Reprendre** permet de refaire la lecture sans rien enregistrer. Voir le [guide du scanner](docs/Replenish-fonctions.md).
+
+La version Android 0.5.1 reste compatible avec le client Windows 0.5.0 pour la synchronisation. La mise à jour conserve la base et l’appairage. Aucun coût supplémentaire.
+
+## Nouveautés 0.5.0
+
+- **Vie** suit la rotation du téléphone. Quatre touches par joueur permettent de modifier les PV de −1, +1, −5 ou +5. **CMD** sépare les dégâts de combat par commandant et partenaire.
+- **Decks → Importer** accepte un export texte de ManaBox, Moxfield ou Mythic Tools et le collage. Windows propose la liste seule ou le classement des exemplaires physiques, avec ou sans réserve. Pour une liste existante, choisir **Ajouter à la collection**. Android 0.5.1 conserve l’import de la liste seule. La synchronisation utilise les opérations existantes du journal.
+- **Cartables → Scanner** sur Android utilise CameraX et le modèle de reconnaissance de texte de ML Kit embarqué. Le catalogue Scryfall local est nécessaire. Les exemplaires sont enregistrés seulement après confirmation. Vérifier l’édition proposée et sélectionner manuellement la finition. Aucun abonnement supplémentaire.
+- [Mode d’emploi et limites](docs/Replenish-fonctions.md).
+
+## Nouveautés 0.4.0
+
+- **Séries** depuis l’écran des cartables. Filtrer, classer, vérifier la valeur et repérer les numéros manquants. Une même impression papier avance une série une seule fois, quelle que soit la finition. Les exemplaires distincts restent valorisés individuellement.
+- **Vie** propose deux à huit joueurs, des dispositions adaptées à la table, des minuteries, le choix des decks et du premier joueur, les marqueurs, les dés, une sauvegarde et les statistiques locales. Les parties utilisent un fichier SQLite séparé, `games.sqlite`, sur chaque appareil. Aucune migration de la collection ni modification des échanges entre les appareils.
+- Voir le [guide, les vérifications et la couverture fonctionnelle](docs/Replenish-fonctions.md) pour le détail des ajouts et des fonctions restant à développer.
+
+## Catalogue, images et prix
+
+1. Installer au minimum la version 0.5.0 sur **les deux appareils** avant de synchroniser. Sur Android, ouvrir **Replenish-0.5.1.apk** et choisir **Mettre à jour**, sans désinstaller. Au premier lancement sans Internet, l’ajout manuel, les decks et la synchronisation locale restent accessibles.
+2. La première ouverture connectée lance le téléchargement automatique. Sur Android, utiliser le Wi-Fi. Aux ouvertures suivantes la version est vérifiée et la bibliothèque est actualisée si une nouvelle publication existe. Les images arrivent à la consultation et restent en cache. Prévoir environ 55 Mo de transfert et de l’espace pour la base temporaire et les images. Le bouton **Actualiser** vérifie la date du fichier et recharge le taux. Une mise à jour quotidienne suffit. Les cotes de plus de 24 h sont signalées dans le catalogue, la fiche et les statistiques.
+3. Pour l'importation hors ligne, télécharger [Default Cards](https://scryfall.com/docs/api/bulk-data) puis choisir **Fichier local** avec le nom d'origine `default-cards-AAAAMMJJhhmmss.jsonl.gz`. Le taux précédent est conservé. Sans taux, les cotes en dollars américains restent visibles sur la fiche et le sous-total CAD exclut les valeurs non convertibles. **Actualiser** connecté à Internet pour obtenir le taux.
+4. Dans **Catalogue**, chercher par exemple un nom anglais avec un code d'édition ou un numéro. Sélectionner l’impression et, si nécessaire, la finition. Une boîte par couleur est proposée automatiquement. La couleur réelle de la carte prime sur l'identité couleur du commandant. Si les couleurs sont propres à chaque face, le recto sert au rangement. Les cartes multicolores et incolores ont leur propre boîte. Les noms sont triés alphabétiquement dans chaque emplacement. Un cartable ou un emplacement saisi manuellement a priorité. Vérifier le rangement puis toucher **Enregistrer**. Pour une carte absente du catalogue, choisir la boîte ou préciser un emplacement en saisie libre.
+5. Pour une ancienne carte, la correspondance par nom anglais, édition (code ou nom complet) et numéro doit être unique. Si plusieurs finitions sont possibles, la cote reste inconnue jusqu'à confirmation. Ouvrir la fiche et choisir **Associer une impression** ou **Changer d’impression** pour conserver l’identité de l’exemplaire. Une référence explicite qui manque localement ne sera jamais remplacée automatiquement par une autre.
+6. Dans **Wi-Fi**, lancer la synchronisation sur Windows puis Android. L'identifiant de l'impression et la finition choisis, les affectations, les emplacements, les estimations manuelles et les marqueurs de retrait du journal sont échangés. Un retrait retire la carte de toutes les listes sans supprimer les decks. Les deux bases de catalogue et leurs images restent indépendantes. Des dates de catalogue ou des taux différents peuvent expliquer un écart entre les appareils.
+
+### Sources et limites
+
+- [Scryfall Default Cards](https://scryfall.com/docs/api/bulk-data) donne les impressions papier en anglais ou dans leur langue disponible pour les exclusivités. La recherche porte sur les noms disponibles dans cet export. Le jeu complet de traductions françaises n’est pas inclus. Le numéro reste une chaîne. La base publique `scryfall.sqlite` est construite par lecture progressive du JSONL compressé, puis remplacée après validation. La base personnelle n'est jamais remplacée par l’importation.
+- Les [prix Scryfall](https://scryfall.com/docs/api/cards) sont des estimations. La finition détermine le champ USD, parmi `usd`, `usd_foil` et `usd_etched`. La conversion multiplie le prix par le dernier [taux indicatif USD/CAD de la Banque du Canada](https://www.bankofcanada.ca/rates/exchange/daily-exchange-rates/) via [Valet](https://www.bankofcanada.ca/valet/observations/FXUSDCAD/json?recent=1), avec arrondi au cent par exemplaire. Aucune correction pour l’état, les taxes ou le marché canadien local. La date des cotes correspond à la publication de l’export. Les prix absents ne valent jamais zéro. Dans les totaux, une estimation manuelle prime sur la cote. L’évolution historique porte sur les estimations manuelles uniquement.
+- [Règles de Scryfall](https://scryfall.com/docs/api) et [limites de débit](https://scryfall.com/docs/api/rate-limits) vérifiées le 24 décembre 2026. Les recherches sont locales. Le serveur Scryfall reçoit une requête pour le manifeste du catalogue, puis le téléchargement public si nécessaire. Les [images complètes](https://scryfall.com/docs/api/images) demandées à cards.scryfall.io lors de la consultation sont mises en cache dans `card-images`. Ces requêtes révèlent les URL des images demandées au fournisseur. Aucune liste, aucun emplacement ni aucune estimation manuelle ne lui est envoyé. Avant le premier chargement d'une image, une connexion est requise. Le cache d'images n'a pas de purge automatique.
+- Replenish est un projet de fan non officiel. Magic: The Gathering et les images de cartes sont la propriété de Wizards of the Coast. Données et images via Scryfall.
+
+### Vérifications 0.5.1
+
+Les 34 tests automatisés passent. Les compilations Android et Windows ont réussi. Sur un Samsung physique, deux lectures successives de Gravel Slinger ont proposé Onslaught nº 33 avec concordance de l’illustration et du symbole. Aucun ajout pendant les essais. Sur les images de référence de Biorhythm, le symbole d’Onslaught nº 247 est reconnu et celui de la 9e édition ne valide pas Onslaught malgré le dessin commun.
+
+Sur les 351 images de référence utilisées pour construire l’index, 347 illustrations sont reconnues, dont 287 avec le symbole. Il s’agit d’un contrôle de cohérence sur les mêmes fichiers. L’éclairage, la mise au point, la langue et l’angle de prise de vue peuvent modifier les résultats sur le téléphone.
+
+Pour reconstruire l’index sous Windows depuis `native`, fournir un catalogue local et les images recto Scryfall de taille normale nommées `<identifiant Scryfall>.jpg`. Le dernier argument facultatif sert à tester une image. Vérifier la couverture avant de remplacer l’index embarqué.
+
+```powershell
+dotnet run --project Tools/PrintIndex -c Release -- catalogue.sqlite ONS dossier-images ons.rpl essai.jpg
+```
+
+### Vérifications 0.5.0
+
+Les 30 tests .NET ont réussi. Ils incluent l’import avec réserve et finition, les entrées invalides, les rectos des cartes doubles, la comparaison au stock, la lecture simulée de texte, la distinction entre commandants et partenaires et une double synchronisation locale avec une liste de 500 lignes entre deux lots d’ajouts. Les trois exports de référence de Dina ont chacun donné 100 cartes principales, 8 cartes de réserve, une brillante et 88 lignes sur 88 identifiées avec le catalogue local en lecture seule.
+
+Windows x64 et Android ont été compilés. L’aperçu par collage sur Windows a affiché les images et la répartition 99 / 1 / 8 après sélection de Dina, sans enregistrement. L’APK de développement contient le modèle de texte latin. Son certificat correspond à celui de la version 0.4.0.
+
+À vérifier sur le S24+ après mise à jour sans désinstallation.
+
+1. Dans **Vie**, lancer une partie à deux puis essayer à quatre ou huit. Modifier chaque compteur de 1 et 5 dans les deux sens. Tourner le téléphone pendant le tour. Vérifier les sièges, l’horloge et le journal. Depuis 40 PV, entrer 5 dégâts de commandant puis 1 du partenaire. Vérifier 34 PV et CMD 5/21. Annuler deux fois et vérifier 40 PV et CMD 0/21.
+2. Dans **Decks**, ouvrir un export et sélectionner Dina avant l’enregistrement. Vérifier 99 cartes à piocher, une commandante, 8 en réserve et le stock physique inchangé. Après synchronisation, vérifier le même résultat sur l’autre appareil.
+3. Dans **Cartables**, autoriser la caméra, tester une impression récente avec code lisible et une ancienne réimpression. Vérifier le refus d’autorisation, le retour d’arrière-plan, l’édition, le numéro, la finition, la quantité et le rangement automatique. Pour une carte déjà saisie, utiliser **Reprendre** ou **Retour** pour éviter un doublon. Ni la précision de la caméra ni les changements d’orientation sur appareil réel ne sont couverts par les tests automatisés.
+
+### Vérifications 0.4.0
+
+Le 25 décembre 2026, les 23 tests .NET ont réussi. Les quatre nouveaux tests couvrent le comptage par série et la valeur des doubles, le contrôle du manifeste avec taux indisponible, les marqueurs par source et la reprise avec horloges, annulation et résultats de manches. La compilation Windows x64 autonome et le paquet de développement Android ont réussi. Le certificat de signature Android correspond à celui de la version 0.3.0.
+
+Sur Windows, l’ouverture a actualisé le catalogue local puis un nouveau lancement a conservé le même fichier. Le test des séries a confirmé la navigation depuis « Dans ma collection » vers une série et le filtre « Acquises » avec une image et des cotes. Un duel d’essai a vérifié les variations de cinq PV dans les deux sens. L’essai physique de la version 0.4 sur le téléphone et la synchronisation entre les deux appareils réels restent à faire.
+
+### Vérifications antérieures de la version 0.3.0
+
+19 tests automatisés réussis. Les nouveaux essais couvrent les finitions, l’arrondi, les couleurs, la priorité de la valeur manuelle, les prix absents, la conservation du catalogue après erreur, les cartes recto verso et le retrait d’un exemplaire lors d’une modification concurrente hors ligne. Un essai sur deux bases locales reliées en TLS vérifie la réception du retrait et de la nouvelle impression, puis une seconde synchronisation sans doublon. Les essais du catalogue réel sur Windows incluent le téléchargement, l’indexation de 111 148 impressions papier, la recherche multiéditions, la consultation de deux images complètes et l’affichage du taux daté. La validation de cette mise à jour sur le S24+ et la reprise de la synchronisation physique restent à faire.
+
+Les commandes ci-dessous sont à lancer dans le dossier native, après restauration et configuration des variables du SDK décrites dans DeckLab.ps1. Fermer l’application avant de publier. Pour préserver le chemin du pare-feu, le répertoire windows-05 testé a été installé sous le nom windows-ui. Le raccourci existant reste valide.
+
+```powershell
+dotnet test Tests --no-restore -m:1 --nologo
+dotnet publish App -f net11.0-windows10.0.19041.0 -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=false -p:ArtifactsPath="$env:LOCALAPPDATA\DeckLabDev\uiout" -o "$env:LOCALAPPDATA\DeckLabDev\windows-05" --no-restore
+$env:JAVA_TOOL_OPTIONS = '-XX:ActiveProcessorCount=3 -Xmx2200m'
+dotnet build App -f net11.0-android -c Debug --no-restore -m:2
+```
+
+## Historique du passage depuis Deck Lab
+
+1. Terminer toute synchronisation et fermer l'ancienne fenêtre Windows. Conserver toutes les bases et les applications installées. Ouvrir la nouvelle version Windows ci-dessous. Son chemin a changé. Si Windows demande une autorisation réseau, choisir uniquement le réseau domestique privé.
+2. Sur Android, ouvrir **Replenish-0.5.1.apk** et choisir **Mettre à jour**. Ne pas désinstaller l'ancienne version. Si Android refuse la mise à jour, s'arrêter et vérifier la signature.
+3. Vérifier les cartables et le statut **Appareil lié** dans Wi-Fi sur les deux appareils. Mettre à jour les deux clients avant de saisir un prix ou un type de deck. L'ancien client ignore ces champs au chargement et refuse les nouveaux événements au transfert. Le format SQLite reste au schéma 1. La synchronisation ne remplace pas une sauvegarde.
+
+## Parcours de vérification historique de l'aperçu 0.2.0
+
+- **Cartables** regroupe les exemplaires par dernier emplacement physique connu, y compris ceux placés dans un deck. Ajouter une carte avec un nom de cartable crée ce rangement à l'affichage. Ouvrir **Toute la collection** pour rechercher, filtrer et alterner entre liste et grille. Les monogrammes indiquent l'absence de photo. La fiche permet de consulter les liens, de déplacer la carte et de saisir une estimation.
+- **Decks** liste les decks par nom. Ouvrir un deck, puis **Type** pour lui attribuer un format ou une catégorie libre. Revenir à la liste et choisir **Par type**. Les decks existants restent non classés jusqu'à cette saisie. Le type n'entraîne aucune validation de règles.
+- **Stats** montre la somme des dernières estimations manuelles en CAD, le nombre d'exemplaires évalués et la répartition par emplacement. L'anneau indique la couverture des prix. Essayer deux estimations successives sur un exemplaire fictif partagé. Vérifier que son prix compte une seule fois et que la variation correspond à la différence entre première et dernière estimation. Les prix inconnus sont exclus. Cette variation n'est ni un rendement réalisé, ni une cotation de marché. Les estimations et types sont datés et échangés par le journal existant. En cas de saisies concurrentes, la date UTC la plus récente prévaut, puis l'identifiant d'événement en cas d'égalité.
+- **Tester** ouvre une table manuelle. Choisir un deck contenant des exemplaires liés. Jouer et reprendre une carte en la touchant, piocher si la bibliothèque n'est pas vide, puis redistribuer. Seuls les liens existants alimentent la main de départ de sept cartes maximum. Quitter efface cet essai sans déplacement physique.
+- L’ancien compteur en mémoire a été remplacé dans la version 0.4.0 par la sauvegarde locale décrite plus haut.
+- Android demande le portrait pour la gestion et le paysage pour la table de test. Le compteur actif suit le capteur d’orientation. Windows conserve une fenêtre redimensionnable. Vérifier sur le S24+ le retour au portrait, les contrôles à quatre et le défilement horizontal de la main.
+
+Le projet actif est [native/DeckLab.slnx](native/DeckLab.slnx). Le prototype TypeScript antérieur reste séparé. Ne pas utiliser npm pour lancer le client natif. Les deux applications ont des bases distinctes. Aucun transfert depuis le prototype n’est prévu dans cette version.
+
+## Démarrage sur ce poste
+
+Depuis la racine du dépôt, dans PowerShell 7.
+
+```powershell
+# Version Windows autonome déjà publiée. Garder les fichiers voisins avec l’exécutable.
+& "$env:LOCALAPPDATA\DeckLabDev\windows-ui\DeckLab.App.exe"
+
+# Localiser l’APK de démonstration, signé avec la clé de développement du poste.
+Get-Item "$env:LOCALAPPDATA\DeckLabDev\out\bin\DeckLab.App\debug_net11.0-android\ca.decklab.personal-Signed.apk"
+```
+
+Pour Android, transférer l’APK signé sur son téléphone et l’ouvrir avec l’installateur du système, ou connecter un seul appareil de test autorisé par USB et exécuter la commande suivante.
+
+```powershell
+pwsh -NoProfile -File .\native\DeckLab.ps1 install-android
+```
+
+Android 7.0 ou plus récent, appareil ARM64 ou émulateur x64. L’APK cible Android 17. L'accès au réseau local est demandé si nécessaire lors de la connexion. L'APK Debug sert à des essais privés. Conserver la même clé pour les mises à jour. Ne pas désinstaller une version contenant des données à conserver.
+
+## Développer et reproduire les builds
+
+Outils du poste placés dans `%LOCALAPPDATA%\DeckLabDev` pour ne pas remplacer le SDK système. Le script utilise automatiquement le SDK local, le JDK et le SDK Android, avec repli sur les outils configurés si les répertoires locaux sont absents. Les sorties et les intermédiaires Windows sont dans le sous-dossier `out`, hors de OneDrive. Prévoir un seul checkout actif à la fois avec ce chemin de compilation.
+
+Sur une nouvelle machine Windows, installer le [SDK .NET 11 x64](https://dotnet.microsoft.com/download/dotnet/11.0) et préparer les outils suivants. La première installation et la restauration des dépendances demandent Internet. L’application installée fonctionne sans Internet.
+
+```powershell
+dotnet workload install maui-windows maui-android
+# Seulement si vous acceptez la licence du SDK Android. Cette commande installe le SDK et le JDK.
+pwsh -NoProfile -File .\native\DeckLab.ps1 dependencies
+```
+
+[Licence Android](https://developer.android.com/studio/terms) · [Installation des dépendances Android](https://learn.microsoft.com/en-us/dotnet/android/getting-started/installation/dependencies)
+
+```powershell
+pwsh -NoProfile -File .\native\DeckLab.ps1 test
+pwsh -NoProfile -File .\native\DeckLab.ps1 windows
+pwsh -NoProfile -File .\native\DeckLab.ps1 android
+pwsh -NoProfile -File .\native\DeckLab.ps1 publish-windows
+```
+
+Les commandes de compilation correspondantes, avec le SDK 11.0.101, le JDK et le SDK Android disponibles dans l’environnement, sont les suivantes.
+
+```powershell
+Set-Location native
+dotnet test Tests --nologo
+dotnet build App -f net11.0-windows10.0.19041.0 -c Debug
+dotnet publish App -c Release -f net11.0-windows10.0.19041.0 -r win-x64 --self-contained true -p:PublishReadyToRun=false -p:ArtifactsPath="$env:LOCALAPPDATA\DeckLabDev\uiout" -o "$env:LOCALAPPDATA\DeckLabDev\windows-ui"
+dotnet build App -f net11.0-android -c Debug
+```
+
+## Essai Windows et Android sur Wi-Fi privé
+
+1. Démarrer une seule instance par appareil. Brancher les deux appareils sur le même réseau domestique de confiance, avec le profil Windows **Privé**. La connexion Internet peut être coupée pendant l'essai. Laisser le Wi-Fi allumé pour les transferts. Éviter les réseaux invités qui isolent les clients.
+2. Sur Windows, dans une base vide, choisir **Créer l’exemple fictif**. Vérifier Northern Beacon, LAB 007a, Classeur A. Noter l’identifiant affiché. Avec une collection existante, choisir un exemplaire de test dans **Cartables**.
+3. Ouvrir **Wi-Fi** sur les deux appareils. Sur Windows, toucher **Appairer**. Sur Android, saisir l’adresse IPv4 affichée ou coller le texte complet du QR lu par le téléphone. Toucher **Appairer**. Comparer les deux groupes de caractères sur les écrans et confirmer des deux côtés uniquement si chaque groupe correspond exactement.
+4. Appuyer sur **Synchroniser maintenant** sur Windows puis sur Android dans les deux minutes. L’appairage seul n'envoie aucune carte. Laisser les deux applications ouvertes au premier plan jusqu’au succès. Vérifier l’identifiant et l’emplacement dans **Collection** sur Android.
+5. Couper le Wi-Fi du téléphone. Créer les decks Alpha et Bravo avec **+ Deck**. Choisir **Associer** pour les deux. L’emplacement doit rester Classeur A. Le montage simultané signale une unité manquante sans achat automatique.
+6. Choisir **Placer ici** dans Alpha et confirmer. Bravo indique « À récupérer dans Alpha ». Fermer et rouvrir le client Android hors ligne. Les deux liens sont conservés.
+7. Reconnecter le Wi-Fi et répéter l'étape 4. Sur Windows, vérifier le dernier emplacement identifié, son horodatage et sa provenance. Déplacer vers Bravo puis synchroniser à nouveau. Alpha doit maintenant indiquer « À récupérer dans Bravo » sur les deux appareils.
+8. Répéter deux fois la synchronisation. Aucune duplication. Pour retirer une association réseau, choisir **Révoquer** sur chacun des deux appareils. La collection demeure intacte.
+
+### Dépannage
+
+- Le PC ouvre temporairement le port TCP 48731 sur une interface IPv4 privée portant le profil Privé, uniquement à la demande. L'application ne modifie aucun profil ni règle réseau. Si Windows le demande, autoriser l’application seulement sur le réseau privé de confiance. Aucune redirection sur le routeur.
+- Si l’adresse du PC a changé, saisir sa nouvelle adresse sur Android. Un seul appareil partenaire est pris en charge. La découverte automatique mDNS est reportée. L’adresse privée sert à trouver l’appareil, son certificat vérifié sert à l’authentifier.
+- Après une coupure, relancer le même mode des deux côtés. Les lots validés restent sur disque. Si la confirmation initiale a été interrompue sur un seul écran, révoquer le lien incomplet puis recommencer.
+- Un refus de jumelage ou une empreinte différente ne doit jamais être ignoré. Les certificats locaux ont une validité de cinq ans. La rotation des clés n’est pas encore automatisée.
+
+## Architecture et limites
+
+- [Domain](native/Domain) contient les objets métier et contrats C# sans MAUI. Le deck minimal représente sa liste de liens dans cette tranche. La création de versions et les lignes indépendantes du stock relèvent du futur deckbuilder.
+- [Persistence](native/Persistence) contient les migrations SQL embarquées, les transactions et le journal local. Le fichier `personal.sqlite` est dans `FileSystem.AppDataDirectory`. Le couple deck et exemplaire est unique. Le même exemplaire peut figurer dans d'autres decks. L'emplacement provient d'une observation physique distincte.
+- [Sync](native/Sync) échange les événements par lots de 64 sur des connexions TLS mutuellement authentifiées. Les identités et les empreintes de confiance passent par le stockage sécurisé du système. Aucun fichier SQLite actif n’est copié. À l’appairage, comparer les empreintes dérivées des certificats des deux appareils. Le QR contient une adresse et l’empreinte publique du PC. L’écoute s’arrête après une connexion ou expiration.
+- Chaque opération porte un UUID, une origine, un compteur, une horloge vectorielle et une date UTC. Les changements causaux remplacent une observation antérieure. Deux déplacements concurrents restent visibles, triés par horodatage. Un déplacement confirmé après réception des deux propositions les remplace. Le traitement complet des conflits est prévu au 1.2.
+- [App](native/App) regroupe les écrans XAML, les ressources françaises, les permissions et le stockage sécurisé. La vue de démonstration charge le petit inventaire en mémoire. Aucune performance à 50 000 exemplaires n’est annoncée. Les achats, ventes, échanges, référentiels et moteurs de jeu restent hors périmètre.
+- La base locale contient les données de démonstration en clair dans l’espace applicatif. La synchronisation ne remplace pas une sauvegarde. Sauvegarde et restauration vérifiables sont prévues au 1.3. Utiliser uniquement des exemples fictifs.
+
+## Vérification de Replenish 0.2.0
+
+Les 14 tests automatisés ont réussi le 24 décembre 2026, dont les essais sur deux bases SQLite simulant des saisies concurrentes de prix et de types de decks, la déduplication, les valeurs inconnues, les mains de 0, 2 et 10 exemplaires liés et l'annulation des changements de points de vie. Le paquet Android de développement a été compilé avec zéro erreur et zéro avertissement. L’identité de signature correspond à celle du paquet de démonstration du poste. Le nom affiché est Replenish, le numéro de version est 2 et le paquet demeure ca.decklab.personal.
+
+Commandes de vérification après restauration, depuis le dossier native avec les variables d'environnement du script DeckLab.ps1.
+
+```powershell
+dotnet test Tests --no-restore -m:1 --nologo
+dotnet build App -f net11.0-android -c Debug --no-restore -m:2
+$apk = "$env:LOCALAPPDATA\DeckLabDev\out\bin\DeckLab.App\debug_net11.0-android\ca.decklab.personal-Signed.apk"
+& "$env:JAVA_HOME\bin\java.exe" -jar "$env:ANDROID_HOME\build-tools\37.0.0\lib\apksigner.jar" verify --print-certs $apk
+& "$env:ANDROID_HOME\build-tools\37.0.0\aapt.exe" dump badging $apk
+```
+
+La fenêtre Windows autonome a été ouverte avec le titre Replenish. Vérifications visuelles réalisées sur les cartables, les prix absents, la sélection du deck, la main de deux cartes, le déplacement virtuel vers le champ de bataille et le démarrage d'un duel à 20 points. La version Android doit encore être essayée sur le téléphone.
+
+## Vérification initiale de la démonstration 1.1
+
+- Sept tests xUnit réussis. Transactions, intégrité, double affectation interdecks, réouverture, concurrence, véritable connexion TLS en boucle locale, rejet d’un appareil non reconnu, transfert bidirectionnel, interruption après COMMIT et deux reprises. Le PC et le téléphone sont représentés par deux bases indépendantes et des sockets dans le même processus de test.
+- Windows x64 compilé et publié. Écran de collection et refus d’écoute sur le profil public vérifiés avec la version Release. APK Debug compilé et signatures v2 et v3 vérifiées avec apksigner.
+- L'utilisateur a confirmé l'appairage et la synchronisation de deux exemplaires et des liens partagés entre Windows et un Samsung S24+ avec la version 1.1 de démonstration. Pour l'aperçu 0.2.0, rejouer le parcours sur les deux appareils.
+
+Replenish est un projet personnel gratuit et non officiel. L'exemple livré est fictif. Aucun visuel officiel ni catalogue commercial n’est requis pour cet incrément.

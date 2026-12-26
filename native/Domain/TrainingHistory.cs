@@ -1,0 +1,85 @@
+namespace DeckLab.Domain;
+
+public sealed partial class TrainingMatch
+{
+    // Timelines never invoke a zone change, a trigger or the agent. Cards and stack entries are immutable.
+    sealed record Frame(PracticeTable You,PracticeTable Bot,DuelStep Step,Decision Choice,bool Human,bool Land,bool HumanGain,bool BotGain,
+        bool Declaring,bool BotPassed,int Turn,int Seen,int HumanDraws,int BotDraws,int Wins,int Losses,
+        string Pool,string BotPool,string Problem,bool Assisted,int Current,HashSet<Guid> Fresh,
+        HashSet<Guid> Used,HashSet<Guid> Attack,HashSet<Guid> Drawn,HashSet<Guid> Blocked,
+        Dictionary<Guid,int> Casts,Dictionary<Guid,int> Damage,Dictionary<Guid,int> Wounds,
+        Dictionary<Guid,Guid> Blocks,List<StackItem> Stack,List<Guid> Returning,List<DuelEvent> Log);
+    sealed record Point(int Id,string Name,Guid? Card,Frame Before);
+    readonly List<Point> undo=[],redo=[];
+    int serial,current;
+    Frame Save()=>new(You.Fork(),Bot.Fork(),Step,Choice,HumanTurn,playedLand,humanGain,botGain,declaring,botPassed,turn,exposure,
+        humanDraws,botDraws,Wins,Losses,humanPool,botPool,Problem,Assisted,current,[..fresh],[..drewFromSacrifice],
+        [..attack],[..drawn],[..blocked],new(casts),new(damage),new(wounds),new(blocks),[..stack],[..returning],[..log]);
+    void Restore(Frame f)
+    {
+        You=f.You; Bot=f.Bot; Step=f.Step; Choice=f.Choice; HumanTurn=f.Human; playedLand=f.Land;humanGain=f.HumanGain;botGain=f.BotGain;
+        declaring=f.Declaring; botPassed=f.BotPassed; turn=f.Turn; exposure=f.Seen; humanDraws=f.HumanDraws;
+        botDraws=f.BotDraws; Wins=f.Wins; Losses=f.Losses; humanPool=f.Pool; botPool=f.BotPool;
+        Problem=f.Problem; current=f.Current; Assisted=f.Assisted; fresh=f.Fresh; drewFromSacrifice=f.Used;
+        attack=f.Attack; drawn=f.Drawn; blocked=f.Blocked; casts=f.Casts; damage=f.Damage; wounds=f.Wounds;
+        blocks=f.Blocks; stack=f.Stack; returning=f.Returning; log=f.Log; LastReason="";
+    }
+    void Remember(string name,Guid? card=null)
+    {
+        redo.Clear();
+        undo.Add(new(++serial,name,card,Save()));
+        current=serial;
+    }
+    public string? UndoLabel=>undo.LastOrDefault()?.Name;
+    public string? RedoLabel=>redo.LastOrDefault()?.Name;
+    public int Before(Guid id)=>undo.LastOrDefault(p=>p.Card==id)?.Id??0;
+    public bool Available(int id)=>undo.Any(p=>p.Id==id);
+    public string? Warning(int id=0)
+    {
+        var p=id==0?undo.LastOrDefault():undo.Find(p=>p.Id==id);
+        if(p==null) return null;
+        bool seen=p.Before.Seen!=exposure || p.Before.Choice==Decision.SelectCards;
+        if(!seen && !Strict && id==0) return null;
+        return $"Reprendre avant {p.Name} et annuler {undo.Count-undo.IndexOf(p)} décision(s) ? "+
+            $"Retour au tour {p.Before.Turn}, {StepName(p.Before.Step)}, {p.Before.You.Life}/{p.Before.Bot.Life} PV. "+
+            (seen?"Des actions de l’IA ou des informations révélées seront annulées. ":"")+
+            (Strict?"Le résultat passera en entraînement.":"");
+    }
+    public bool Undo(int id=0,bool confirmed=false)
+    {
+        if(undo.Count==0 || id!=0 && !Available(id) || !confirmed && Warning(id)!=null) return false;
+        Strict=false;
+        Point p;
+        do
+        {
+            p=undo[^1];undo.RemoveAt(undo.Count-1);
+            redo.Add(p with {Before=Save()});
+            Restore(p.Before);
+        } while(id!=0 && p.Id!=id);
+        Trace("Reprise en entraînement · avant "+p.Name);
+        return true;
+    }
+    public bool Redo()
+    {
+        if(redo.Count==0) return false;
+        var p=redo[^1];redo.RemoveAt(redo.Count-1);
+        undo.Add(p with {Before=Save()});
+        Restore(p.Before);
+        Trace("Rétabli en entraînement · "+p.Name);
+        return true;
+    }
+    public void Assist()
+    {
+        if(Assisted || Step==DuelStep.Result) return;
+        Remember("le passage en mode assisté");
+        Strict=false; Assisted=true;
+        Trace("Mode assisté · vérification manuelle requise",detail:Problem);
+        if(Choice==Decision.Assistance) {Choice=Decision.None;Pump();}
+    }
+    public void Correct(Action change)
+    {
+        if(!Assisted || Choice!=Decision.None || Step==DuelStep.Result) return;
+        Remember("la correction manuelle");
+        change();Trace("Correction manuelle · assisté");Check();
+    }
+}

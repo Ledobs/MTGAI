@@ -1,0 +1,59 @@
+using DeckLab.Domain;
+using DeckLab.Persistence;
+using static DeckLab.Domain.PlayZone;
+using Xunit;
+
+namespace DeckLab.Tests;
+public class DuelReplayTests(Xunit.Abstractions.ITestOutputHelper output)
+{
+    [Fact]
+    public async Task DinaRograkhReplay()
+    {
+        if(Environment.GetEnvironmentVariable("REPLENISH_FIXTURES") is not {} dir) return;
+        var data=new AnalysisSources(dir);
+        Assert.True(await data.Load(false,default,true));
+        var d=TrainingLibrary.Included.Single(d=>d.Name.Contains("Rograkh Silas Storm Combo"));
+        var lines=ListImport.Parse(File.ReadAllText(Directory.GetFiles(dir,"*MoxField*.txt").First())).Lines;
+        lines[0]=lines[0] with {Zone=DeckZone.Commander};
+        var player=new TrainingDeck("Dina","",lines);
+        Assert.Equal(99,player.Main);Assert.Single(lines,r=>r.Zone==DeckZone.Commander);
+        Assert.Contains(lines,l=>l.Name.StartsWith("Beledros") && l.Zone==DeckZone.Main);
+        Assert.Contains(lines,l=>l.Name.StartsWith("Ayara") && l.Zone==DeckZone.Main);
+        Assert.Equal("79hYZQUBdUaA9xD8zLX4vQ",d.PublicId);
+        foreach(var list in new[]{player,d})
+        {
+            var scripts=list.Lines.Where(l=>l.Zone is DeckZone.Main or DeckZone.Commander)
+                .Select(l=>TrainingOracle.Compile(data.Cards[DeckStudy.Canonical(l.Name)])).ToArray();
+            var clauses=scripts.SelectMany(s=>s.Instructions).ToArray();
+            output.WriteLine($"{list.Name} · {scripts.Length} lignes · {scripts.Count(s=>s.Status=="Pris en charge")} reconnues · {scripts.Count(s=>s.Status=="Partiel")} partielles · {scripts.Count(s=>s.Status=="Inconnu")} inconnues · {clauses.Count(c=>c.Code!=Op.Unknown)}/{clauses.Length} clauses");
+        }
+        Assert.Equal(Op.Library,TrainingOracle.Compile(data.Cards["Sylvan Library"]).Instructions.Single().Code);
+        Assert.True(TrainingOracle.Compile(data.Cards[TrainingMatch.Brewer]).Has(Op.Grow));
+        foreach(bool first in new[]{true,false})
+        {
+            var m=new TrainingMatch(player,d,data.Cards,40,false,first,52080);
+            Assert.Empty(m.You.Battlefield);Assert.Empty(m.Bot.Battlefield);
+            Assert.Equal(2,m.Bot.In(Command).Length);Assert.Single(m.You.In(Command));Assert.Equal(8,m.You.In(Reserve).Length);
+            Assert.DoesNotContain(m.Log,e=>e.Key=="BotPlay");
+            var rog=m.Bot.In(Command).Single(c=>c.Copy.Name.Contains("Rograkh"));
+            Assert.Equal("{0}",m.Rules(rog)!.Cost);Assert.Equal(0,m.Tax(rog));
+            var sw=System.Diagnostics.Stopwatch.StartNew();
+            int i=0;
+            do
+            {
+                if(m.Choice==Decision.Assistance) m.Assist();
+                else if(m.Choice==Decision.Discard) m.Discard(m.You.Hand[0].Id);
+                else m.Advance();
+                i++;
+            }while(i<80 && (!m.HumanTurn || m.Step!=DuelStep.Main || m.You.Turn<(first?2:1)));
+            sw.Stop();
+            output.WriteLine($"52080 · humain commence {first} · {i} décisions · {sw.Elapsed.TotalMilliseconds:F1} ms · {string.Join("/",m.Bot.Battlefield.Select(c=>c.Name))}");
+            foreach(var e in m.Log) output.WriteLine(e.Context+" · "+e.Key+" · "+string.Join(" ",e.Args)+" · "+e.Rule);
+            Assert.Equal(Field,m.Bot.Find(rog.Id)!.Zone);
+            Assert.Equal(2,m.Tax(rog));
+            Assert.Contains(m.Log,e=>e.Rule.Contains("107.4d") && e.Detail.Contains("aucune source"));
+            Assert.True(m.Undo(confirmed:true));Assert.Equal(d.MoxfieldUrl,m.Opponent.MoxfieldUrl);
+            Assert.True(m.Redo());Assert.Equal(d.MoxfieldUrl,m.Opponent.MoxfieldUrl);
+        }
+    }
+}

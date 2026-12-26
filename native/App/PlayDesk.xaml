@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+ xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+ xmlns:d="clr-namespace:DeckLab.Client" x:Class="DeckLab.Client.PlayDesk">
+ <ContentView.Resources>
+  <Style TargetType="Button">
+   <Setter Property="CornerRadius" Value="8"/>
+   <Setter Property="BackgroundColor" Value="#292837"/>
+   <Setter Property="TextColor" Value="#F2F0FA"/>
+   <Setter Property="Padding" Value="11,4"/>
+   <Setter Property="MinimumHeightRequest" Value="34"/>
+   <Setter Property="FontSize" Value="14"/>
+  </Style>
+ </ContentView.Resources>
+ <Grid RowDefinitions="46,Auto,*" RowSpacing="6" BackgroundColor="#101015">
+  <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="9" VerticalOptions="Center">
+   <Button Text="‹" FontSize="22" Clicked="Leave" SemanticProperties.Description="{d:Text Return}"/>
+   <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+    <Label x:Name="Title" FontAttributes="Bold" FontSize="17" LineBreakMode="TailTruncation" MaxLines="1"/>
+    <Button Grid.Column="1" x:Name="Challenge" Text="{d:Text LabMatAI}" FontAttributes="Bold" BackgroundColor="#225149" TextColor="#B2FFE5" Clicked="OpenLobby"/>
+   </Grid>
+   <HorizontalStackLayout Grid.Column="2" Spacing="2" x:Name="LifeTools">
+    <Button Text="−" Clicked="LessLife" FontSize="18" TextColor="#FFAAA6"/>
+    <Button x:Name="Vital" Clicked="EditLife" FontAttributes="Bold" FontSize="18" TextColor="#FFB4AB" BackgroundColor="#39242F"/>
+    <Button Text="+" Clicked="MoreLife" FontSize="18" TextColor="#98E9CC"/>
+   </HorizontalStackLayout>
+   <HorizontalStackLayout x:Name="Actions" Grid.Column="3" Spacing="5">
+    <Button x:Name="Backstep" Text="↶" Clicked="Undo" FontSize="20" ToolTipProperties.Text="{d:Text LabMatUndo}"/>
+    <Button x:Name="Forward" Text="↷" Clicked="Redo" FontSize="20" ToolTipProperties.Text="{d:Text LabMatRedo}"/>
+    <Button x:Name="Mull" Text="Mulligan" WidthRequest="110" Clicked="Mulligan"/>
+    <Button Text="{d:Text LabMatToken}" Clicked="Tokens"/>
+    <Button Text="{d:Text LabMatShuffle}" Clicked="Shuffle"/>
+   </HorizontalStackLayout>
+   <Button Grid.Column="4" x:Name="DrawNow" Text="{d:Text LabMatDraw}" Clicked="Draw"/>
+   <Button Grid.Column="5" x:Name="Advance" Text="{d:Text Next}" FontAttributes="Bold" TextColor="#20150A" BackgroundColor="#FFB369" Clicked="Turn"/>
+   <Button Grid.Column="6" Text="•••" Clicked="More" SemanticProperties.Description="{d:Text LabMatTools}"/>
+  </Grid>
+  <Grid Grid.Row="1" x:Name="DuelBar" IsVisible="False" RowDefinitions="36,26" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="5">
+   <Button x:Name="Rewind" Text="Annuler" Clicked="Undo"/>
+   <Button x:Name="Repeat" Grid.Column="1" Text="Rétablir" Clicked="Redo"/>
+   <Button x:Name="RivalName" Grid.Column="2" Clicked="ShowDeck" TextColor="#FFD298" FontAttributes="Bold"/>
+   <Button x:Name="Visit" Grid.Column="3" Clicked="ShowDeck"/>
+   <Button x:Name="CopyLink" Grid.Column="4" Text="Copier le lien" Clicked="CopyDeck"/>
+   <Button Grid.Column="5" Text="Arrêts" Clicked="PickStops"/>
+   <Grid x:Name="Timeline" Grid.Row="1" Grid.ColumnSpan="6" ColumnSpacing="2"/>
+  </Grid>
+  <Grid Grid.Row="2" x:Name="Surface" BackgroundColor="#14141D" IsClippedToBounds="True" SizeChanged="Resize">
+   <AbsoluteLayout x:Name="Canvas" IsClippedToBounds="True"/>
+   <Grid x:Name="Input" BackgroundColor="#01000000" Loaded="Connect" Unloaded="Disconnect"/>
+  </Grid>
+  <ContentView x:Name="Lobby" Grid.RowSpan="3" IsVisible="False" BackgroundColor="#FD101015"/>
+  <Grid x:Name="Drawer" Grid.RowSpan="3" IsVisible="False" BackgroundColor="#F7101015" Padding="18" RowDefinitions="Auto,Auto,*" RowSpacing="10">
+   <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+    <Button Clicked="Dismiss" Text="{d:Text Return}"/>
+    <Label Grid.Column="1" x:Name="PileTitle" FontSize="22" FontAttributes="Bold" />
+    <Button Grid.Column="2" x:Name="Mix" Text="{d:Text LabMatShuffle}" Clicked="Shuffle"/>
+   </Grid>
+   <Entry Grid.Row="1" x:Name="Filter" Placeholder="{d:Text LabFindRow}" TextChanged="Search" ClearButtonVisibility="WhileEditing"/>
+   <Grid Grid.Row="2" RowDefinitions="*,Auto" RowSpacing="8">
+    <ScrollView x:Name="PageScroll">
+     <Grid x:Name="Cards" ColumnSpacing="8" RowSpacing="8" VerticalOptions="Start"/>
+    </ScrollView>
+    <HorizontalStackLayout Grid.Row="1" Spacing="12" HorizontalOptions="Center">
+     <Button x:Name="PrevPage" Text="‹" Clicked="Previous"/>
+     <Label x:Name="PageCount"/>
+     <Button x:Name="NextPage" Text="›" Clicked="NextPageClick"/>
+    </HorizontalStackLayout>
+   </Grid>
+  </Grid>
+ </Grid>
+</ContentView>

@@ -1,0 +1,610 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:d="clr-namespace:DeckLab.Client"
+    x:Class="DeckLab.Client.MainPage" BackgroundColor="#101015" SafeAreaEdges="All">
+  <ContentPage.Resources>
+    <Color x:Key="Gold">#FFAA59</Color>
+    <Style TargetType="Label">
+      <Setter Property="TextColor" Value="#EDF4FA"/>
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="VerticalOptions" Value="Center"/>
+    </Style>
+    <Style TargetType="Label" x:Key="Sub">
+      <Setter Property="TextColor" Value="#ACBBD0"/>
+      <Setter Property="FontSize" Value="13"/>
+    </Style>
+    <Style TargetType="Label" x:Key="Title">
+      <Setter Property="FontAttributes" Value="Bold"/>
+      <Setter Property="FontSize" Value="23"/>
+      <Setter Property="TextColor" Value="#F2F8FF"/>
+    </Style>
+    <Style TargetType="Button" x:Key="ButtonBase">
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="BackgroundColor" Value="#29263C"/>
+      <Setter Property="TextColor" Value="#E9F2FC"/>
+      <Setter Property="MinimumHeightRequest" Value="44"/>
+      <Setter Property="Padding" Value="10,7"/>
+    </Style>
+    <Style TargetType="Button" BasedOn="{StaticResource ButtonBase}"/>
+    <Style TargetType="Button" x:Key="Primary" BasedOn="{StaticResource ButtonBase}">
+      <Setter Property="BackgroundColor" Value="{StaticResource Gold}"/>
+      <Setter Property="TextColor" Value="#24192D"/>
+      <Setter Property="FontAttributes" Value="Bold"/>
+    </Style>
+    <Style TargetType="Entry">
+      <Setter Property="BackgroundColor" Value="#1B1B23"/>
+      <Setter Property="TextColor" Value="#FFFFFF"/>
+      <Setter Property="PlaceholderColor" Value="#9DAFC4"/>
+      <Setter Property="MaxLength" Value="120"/>
+    </Style>
+    <Style TargetType="Border">
+      <Setter Property="Stroke" Value="#3D3950"/>
+      <Setter Property="BackgroundColor" Value="#1B1B23"/>
+      <Setter Property="StrokeShape" Value="RoundRectangle 16"/>
+      <Setter Property="Padding" Value="18"/>
+    </Style>
+    <DataTemplate x:Key="Mosaic" x:DataType="d:Tile">
+      <Border Padding="0" StrokeShape="RoundRectangle 12" Margin="4" HeightRequest="342">
+        <Border.GestureRecognizers><PointerGestureRecognizer PointerEntered="InspectRow"/></Border.GestureRecognizers>
+        <Grid RowDefinitions="212,*">
+          <Grid Background="{Binding Cover}" IsVisible="{Binding Placeholder}">
+            <Label Text="◇" FontSize="85" TextColor="#60FFFFFF" HorizontalTextAlignment="Center" VerticalTextAlignment="Center"/>
+            <Label Text="{Binding Initial}" FontSize="27" FontAttributes="Bold" HorizontalTextAlignment="Center"/>
+            <Label Text="{d:Text Sleeve}" FontSize="10" Margin="8,4" TextColor="#DDE6DEFC" HorizontalOptions="End" VerticalOptions="End"/>
+          </Grid>
+          <d:CardPhoto Url="{Binding ImageUrl}" Margin="6" IsVisible="{Binding HasImage}"/>
+          <VerticalStackLayout Grid.Row="1" Padding="11,8" Spacing="2">
+            <Label Text="{Binding Name}" FontAttributes="Bold" FontSize="16" LineBreakMode="TailTruncation" MaxLines="1"/>
+            <Label Text="{Binding Subtitle}" Style="{StaticResource Sub}" FontSize="12" MaxLines="1" LineBreakMode="TailTruncation"/>
+            <Label Text="{Binding Place}" FontSize="13" Margin="0,3,0,0" MaxLines="1" LineBreakMode="TailTruncation"/>
+            <Label Text="{Binding Price}" TextColor="#FCCE86" FontAttributes="Bold" FontSize="13" MaxLines="1"/>
+            <Label Text="{Binding Status}" TextColor="{Binding Accent}" FontSize="12" FontAttributes="Bold"/>
+          </VerticalStackLayout>
+        </Grid>
+      </Border>
+    </DataTemplate>
+    <DataTemplate x:Key="Compact" x:DataType="d:Tile">
+      <Border Padding="10" Margin="1,4" StrokeShape="RoundRectangle 12">
+        <Border.GestureRecognizers><PointerGestureRecognizer PointerEntered="InspectRow"/></Border.GestureRecognizers>
+        <Grid ColumnDefinitions="46,*,Auto" ColumnSpacing="12">
+          <Border Background="{Binding Cover}" IsVisible="{Binding Placeholder}" Padding="0" HeightRequest="52" StrokeShape="RoundRectangle 7">
+            <Label Text="{Binding Initial}" FontSize="21" FontAttributes="Bold" HorizontalTextAlignment="Center"/>
+          </Border>
+          <d:CardPhoto Url="{Binding ImageUrl}" IsVisible="{Binding HasImage}" HeightRequest="66"/>
+          <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
+            <Label Text="{Binding Name}" FontAttributes="Bold" FontSize="16" MaxLines="1" LineBreakMode="TailTruncation"/>
+            <Label Text="{Binding Subtitle}" Style="{StaticResource Sub}" MaxLines="1" LineBreakMode="TailTruncation"/>
+            <Label Text="{Binding Price}" TextColor="#FCCE86" IsVisible="{Binding HasPlace}" FontSize="12"/>
+            <Label Text="{Binding Place}" IsVisible="{Binding HasPlace}" FontSize="13" MaxLines="1" LineBreakMode="TailTruncation"/>
+          </VerticalStackLayout>
+          <Label Grid.Column="2" Text="{Binding Status}" TextColor="{Binding Accent}" FontAttributes="Bold" FontSize="12"/>
+        </Grid>
+      </Border>
+    </DataTemplate>
+  </ContentPage.Resources>
+  <Grid x:Name="PageFrame" MaximumWidthRequest="1340" RowDefinitions="Auto,Auto,*,Auto" Padding="14,10" RowSpacing="8" SizeChanged="ResizePage">
+    <Grid x:Name="Brand" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+      <Border StrokeThickness="0" BackgroundColor="#E4BB78" Padding="0" WidthRequest="37" HeightRequest="37" StrokeShape="RoundRectangle 10">
+        <Label Text="✦" TextColor="#291A36" FontSize="25" HorizontalTextAlignment="Center"/>
+      </Border>
+      <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+        <Label Text="{d:Text AppName}" FontSize="20" FontAttributes="Bold"/>
+        <Label x:Name="Pending" Style="{StaticResource Sub}" FontSize="12"/>
+      </VerticalStackLayout>
+      <Button Grid.Column="2" x:Name="CatalogButton" IsVisible="False" Text="{d:Text Catalog}" Clicked="OpenCatalog"/>
+      <Button x:Name="NavigationButton" Grid.Column="3" Text="{d:Text Wifi}" Clicked="Navigate"/>
+    </Grid>
+    <Label Grid.Row="1" x:Name="ErrorText" IsVisible="False" TextColor="#FFCD90"/>
+    <Grid Grid.Row="2" x:Name="Browser" IsVisible="False" RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="8" ColumnDefinitions="*,Auto">
+      <ContentView Grid.Column="1" Grid.RowSpan="5" x:Name="StockDock" IsVisible="False"/>
+      <Border Padding="0" x:Name="Banner" Stroke="#635174" HeightRequest="124">
+        <Grid>
+          <Image Source="citadel.png" Aspect="AspectFill"/>
+          <BoxView>
+            <BoxView.Background>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                <GradientStop Color="#F219142B" Offset="0"/>
+                <GradientStop Color="#8019142B" Offset="0.54"/>
+                <GradientStop Color="#0019142B" Offset="1"/>
+              </LinearGradientBrush>
+            </BoxView.Background>
+          </BoxView>
+          <VerticalStackLayout VerticalOptions="Center" Padding="17,0" Spacing="6">
+            <Label x:Name="Heading" FontSize="26" FontAttributes="Bold" MaxLines="1" LineBreakMode="TailTruncation"/>
+            <Label x:Name="Summary" TextColor="#FFE0A9" FontSize="14" MaxLines="3" FontAttributes="Bold"/>
+          </VerticalStackLayout>
+        </Grid>
+      </Border>
+      <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" x:Name="Actions">
+        <Entry x:Name="Query" TextChanged="SearchChanged" Placeholder="{d:Text Search}" FontSize="14" ClearButtonVisibility="WhileEditing" IsTextPredictionEnabled="False"/>
+        <Button Grid.Column="1" x:Name="Mode" Text="{d:Text Rows}" Clicked="ToggleMode"/>
+        <Button Grid.Column="2" x:Name="Create" Text="{d:Text NewShort}" Style="{StaticResource Primary}" Clicked="CreateItem"/>
+      </Grid>
+      <ScrollView Grid.Row="2" x:Name="Filters" Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+        <HorizontalStackLayout Spacing="6">
+          <Button Text="{d:Text All}" x:Name="AllChip" Clicked="FilterChanged"/>
+          <Button Text="{d:Text SharedOnly}" x:Name="SharedChip" Clicked="FilterChanged"/>
+          <Button Text="{d:Text Unassigned}" x:Name="FreeChip" Clicked="FilterChanged"/>
+          <Button Text="{d:Text Uncertain}" x:Name="CheckChip" Clicked="FilterChanged"/>
+          <Button x:Name="ManageScope" Text="{d:Text LabManage}" TextColor="#FFC391" IsVisible="False" Clicked="ManageShelf"/>
+        </HorizontalStackLayout>
+      </ScrollView>
+      <Grid x:Name="FolderActions" Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <Button Grid.Column="1" x:Name="StudyPhysical" Text="{d:Text LabOpen}" Clicked="OpenStudy" IsVisible="False" TextColor="{StaticResource Gold}"/>
+        <Button Grid.Column="2" x:Name="ScanButton" Text="{d:Text Scan}" Style="{StaticResource Primary}" Clicked="OpenScan" IsVisible="False"/>
+        <Button Grid.Column="1" x:Name="ImportButton" Text="{d:Text ImportDeck}" Clicked="OpenList" IsVisible="False" TextColor="{StaticResource Gold}"/>
+        <Button Grid.Column="1" Text="{d:Text Series}" x:Name="SeriesButton" Clicked="ShowSets" TextColor="{StaticResource Gold}"/>
+        <Button Text="{d:Text Overall}" x:Name="AllCardsButton" Clicked="TabChanged"/>
+        <Button Grid.Column="1" x:Name="Sort" Text="{d:Text ByType}" Clicked="SortDecks"/>
+      </Grid>
+      <CollectionView Grid.Row="4" x:Name="Results" SelectionMode="Single" SelectionChanged="OpenItem" ItemTemplate="{StaticResource Mosaic}">
+        <CollectionView.ItemsLayout>
+          <GridItemsLayout Orientation="Vertical" Span="2" x:Name="Columns"/>
+        </CollectionView.ItemsLayout>
+      </CollectionView>
+      <ScrollView Grid.Row="4" IsVisible="False" x:Name="Blank">
+        <VerticalStackLayout Padding="12,18" Spacing="14" MaximumWidthRequest="460">
+          <Label x:Name="BlankText" HorizontalTextAlignment="Center" LineHeight="1.2"/>
+          <Button x:Name="ClearFilters" Text="{d:Text FilterEmpty}" Clicked="ResetSearch"/>
+          <Button x:Name="ExampleButton" Text="{d:Text Example}" Clicked="Example"/>
+          <Label x:Name="ExampleNote" Text="{d:Text ExampleNote}" Style="{StaticResource Sub}" HorizontalTextAlignment="Center"/>
+        </VerticalStackLayout>
+      </ScrollView>
+    </Grid>
+    <ScrollView Grid.Row="2" x:Name="StatsPanel" IsVisible="False" MaximumWidthRequest="780">
+      <VerticalStackLayout Spacing="12">
+        <Label Text="{d:Text StatsTitle}" Style="{StaticResource Title}"/>
+        <Grid HeightRequest="214">
+          <GraphicsView x:Name="Ring"/>
+          <VerticalStackLayout VerticalOptions="Center" Spacing="6">
+            <Label x:Name="Amount" FontSize="19" FontAttributes="Bold" HorizontalTextAlignment="Center"/>
+            <Label x:Name="Coverage" Style="{StaticResource Sub}" HorizontalTextAlignment="Center"/>
+          </VerticalStackLayout>
+        </Grid>
+        <Label x:Name="Difference" HorizontalTextAlignment="Center" TextColor="#FFD195"/>
+        <Label x:Name="Statistics" HorizontalTextAlignment="Center"/>
+        <Label x:Name="MarketDates" TextColor="#FFCA88" HorizontalTextAlignment="Center" FontSize="13"/>
+        <Label Text="{d:Text CatalogPricing}" Style="{StaticResource Sub}" HorizontalTextAlignment="Center"/>
+        <Label Text="{d:Text ByLocation}" FontSize="19" FontAttributes="Bold"/>
+        <VerticalStackLayout x:Name="Totals" Spacing="8"/>
+      </VerticalStackLayout>
+    </ScrollView>
+    <ScrollView Grid.Row="2" x:Name="Setup" IsVisible="False" MaximumWidthRequest="740">
+      <VerticalStackLayout Spacing="12" Padding="1,2,1,20">
+        <Border Padding="0" Stroke="#735448" HeightRequest="104">
+          <Grid>
+            <Image Source="citadel.png" Aspect="AspectFill"/>
+            <BoxView>
+              <BoxView.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                  <GradientStop Color="#FD191526" Offset="0"/>
+                  <GradientStop Color="#AD191526" Offset=".48"/>
+                  <GradientStop Color="#20191526" Offset="1"/>
+                </LinearGradientBrush>
+              </BoxView.Background>
+            </BoxView>
+            <VerticalStackLayout VerticalOptions="Center" Padding="18,0" Spacing="3">
+              <Label Text="{d:Text TableLabel}" CharacterSpacing="3" FontSize="11" FontAttributes="Bold" TextColor="{StaticResource Gold}"/>
+              <Label Text="{d:Text LifeTitle}" FontSize="28" FontAttributes="Bold"/>
+            </VerticalStackLayout>
+          </Grid>
+        </Border>
+        <Button x:Name="Resume" Text="{d:Text Resume}" Clicked="ResumeMatch" Style="{StaticResource Primary}"/>
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+          <Button Text="{d:Text Book}" Clicked="ShowHistory"/>
+          <Button Grid.Column="1" Text="{d:Text StartMatch}" Clicked="BeginMatch" Style="{StaticResource Primary}"/>
+        </Grid>
+        <Border Padding="14">
+          <VerticalStackLayout Spacing="8">
+            <Grid ColumnDefinitions="2*,*" RowDefinitions="Auto,Auto" ColumnSpacing="12">
+              <Label Text="{d:Text FormatType}" Style="{StaticResource Sub}"/>
+              <Label Grid.Column="1" Text="{d:Text Starting}" Style="{StaticResource Sub}"/>
+              <Picker Grid.Row="1" x:Name="GameFormat" TextColor="White" SelectedIndexChanged="FormatChanged"/>
+              <Entry Grid.Row="1" Grid.Column="1" x:Name="StartingLife" Text="40" Keyboard="Numeric" MaxLength="3" HorizontalTextAlignment="Center" FontSize="20" TextColor="{StaticResource Gold}"/>
+            </Grid>
+            <Label Text="{d:Text Players}" Style="{StaticResource Sub}"/>
+            <Grid x:Name="PlayerChoices" ColumnDefinitions="*,*,*,*,*,*,*" ColumnSpacing="4"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto">
+              <Label Text="{d:Text Arrangement}" Style="{StaticResource Sub}"/>
+              <Label Grid.Column="1" Text="{d:Text FirstPlayer}" Style="{StaticResource Sub}"/>
+              <Picker Grid.Row="1" x:Name="Seating" TextColor="White"/>
+              <Picker Grid.Row="1" Grid.Column="1" x:Name="Starter" TextColor="White"/>
+            </Grid>
+          </VerticalStackLayout>
+        </Border>
+        <Label Text="{d:Text Roster}" FontSize="18" FontAttributes="Bold"/>
+        <VerticalStackLayout x:Name="SeatFields" Spacing="6"/>
+        <Button x:Name="OptionsButton" Text="{d:Text TableOptions}" Clicked="ToggleOptions"/>
+        <Border x:Name="OptionsPanel" IsVisible="False" Padding="14">
+          <VerticalStackLayout Spacing="8">
+            <Entry x:Name="GroupName" Placeholder="{d:Text GroupName}" MaxLength="40"/>
+            <Entry x:Name="Variant" Placeholder="{d:Text GameVariant}" MaxLength="40"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+              <Label Text="{d:Text ThemeTitle}"/>
+              <Picker x:Name="ThemePicker" Grid.Column="1" TextColor="White"/>
+              <Label Grid.Row="1" Text="{d:Text GameLimit}"/>
+              <Picker Grid.Row="1" x:Name="GameLimit" Grid.Column="1" TextColor="White"/>
+              <Label Grid.Row="2" Text="{d:Text TurnLimit}"/>
+              <Picker Grid.Row="2" x:Name="TurnLimit" Grid.Column="1" TextColor="White"/>
+              <Label Grid.Row="3" Text="{d:Text Chess}"/>
+              <Picker Grid.Row="3" x:Name="BankLimit" Grid.Column="1" TextColor="White"/>
+              <Label Grid.Row="4" Text="{d:Text BestThree}"/>
+              <Switch Grid.Row="4" Grid.Column="1" x:Name="BestThree" OnColor="{StaticResource Gold}"/>
+            </Grid>
+          </VerticalStackLayout>
+        </Border>
+        <Button Text="{d:Text StartMatch}" Clicked="BeginMatch" Style="{StaticResource Primary}"/>
+        <Label Text="{d:Text LifeHelp}" Style="{StaticResource Sub}"/>
+      </VerticalStackLayout>
+    </ScrollView>
+    <Grid Grid.RowSpan="4" x:Name="Match" SizeChanged="ResizeTable" IsVisible="False" RowDefinitions="*,Auto,*" RowSpacing="5" BackgroundColor="#101015">
+      <Grid x:Name="FarSeats" ColumnSpacing="6"/>
+      <Grid x:Name="TableBar" Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="5" RowSpacing="3">
+        <Button x:Name="MenuAction" Text="{d:Text GameMenu}" Clicked="GameMenu"/>
+        <Label Grid.Column="1" x:Name="Turn" FontAttributes="Bold" FontSize="15" MaxLines="1" LineBreakMode="TailTruncation" HorizontalTextAlignment="Center"/>
+        <Button Grid.Column="2" x:Name="ClockButton" FontAttributes="Bold" TextColor="{StaticResource Gold}" BackgroundColor="#251E20" Clicked="ToggleClock"/>
+        <Button Grid.Column="3" x:Name="Undo" Text="{d:Text Undo}" Clicked="UndoLife"/>
+        <Button Grid.Column="4" x:Name="PassTurn" Text="{d:Text Next}" Style="{StaticResource Primary}" Clicked="Advance"/>
+        <Button Grid.Column="5" x:Name="StopMatch" IsVisible="{OnPlatform Android=False, Default=True}" Text="{d:Text EndMatch}" Clicked="FinishGame"/>
+      </Grid>
+      <Grid Grid.Row="2" x:Name="NearSeats" ColumnSpacing="6"/>
+    </Grid>
+    <Grid Grid.RowSpan="4" x:Name="TablePanel" IsVisible="False">
+      <ContentView x:Name="DeskHost" IsVisible="{OnPlatform WinUI=True, Default=False}"/>
+    <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" RowSpacing="5" IsVisible="{OnPlatform WinUI=False, Default=True}">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+        <Button Text="{d:Text Return}" Clicked="ReturnTable"/>
+        <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+          <Label Text="{d:Text Practice}" CharacterSpacing="2" FontSize="11" TextColor="#F5CA85"/>
+          <Label x:Name="TableName" FontSize="20" FontAttributes="Bold" MaxLines="1" LineBreakMode="TailTruncation"/>
+        </VerticalStackLayout>
+        <Button Grid.Column="2" Text="{d:Text OtherDeck}" Clicked="EndPractice"/>
+      </Grid>
+      <Border Grid.Row="1" Padding="0" Stroke="#A88154">
+        <Grid>
+          <Image Source="citadel.png" Aspect="AspectFill" Opacity="0.55"/>
+          <Grid RowDefinitions="Auto,*" Padding="6" RowSpacing="2">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
+              <Label x:Name="FieldLabel" TextColor="#FFE1A6" FontAttributes="Bold"/>
+            </Grid>
+            <Label Grid.Row="1" x:Name="DropHint" HorizontalTextAlignment="Center" Text="{d:Text Drop}"/>
+            <ScrollView Grid.Row="1" Orientation="Horizontal">
+              <HorizontalStackLayout x:Name="Field" VerticalOptions="Center" Spacing="8"/>
+            </ScrollView>
+          </Grid>
+        </Grid>
+      </Border>
+      <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+        <Label x:Name="HandLabel" FontAttributes="Bold" FontSize="17" TextColor="#FFCA90"/>
+        <Button Grid.Column="3" Text="{d:Text Reset}" Clicked="RestartPractice"/>
+        <Button Grid.Column="4" x:Name="DrawButton" Style="{StaticResource Primary}" Clicked="DrawCard"/>
+      </Grid>
+      <Grid Grid.Row="3" x:Name="HandZone" HeightRequest="152">
+        <Label x:Name="HandHint" Text="{d:Text NoHand}" HorizontalTextAlignment="Center"/>
+        <ScrollView Orientation="Horizontal">
+          <HorizontalStackLayout x:Name="Hand" Spacing="6" Padding="4"/>
+        </ScrollView>
+      </Grid>
+      <VerticalStackLayout Grid.Row="4" x:Name="GameHelp" Spacing="2">
+        <Label x:Name="PracticeHint" Text="{d:Text Touch}" HorizontalTextAlignment="Center" FontSize="14"/>
+        <Label Text="{d:Text Simulated}" HorizontalTextAlignment="Center" Style="{StaticResource Sub}"/>
+      </VerticalStackLayout>
+    </Grid>
+    </Grid>
+    <ScrollView Grid.Row="2" x:Name="Scroll" IsVisible="False" MaximumWidthRequest="780">
+      <VerticalStackLayout Spacing="14" Padding="0,4,0,8">
+        <VerticalStackLayout x:Name="InventoryPanel" Spacing="14" IsVisible="False">
+          <Border x:Name="Form" IsVisible="False">
+            <VerticalStackLayout Spacing="10">
+              <Label Text="{d:Text New}" FontSize="18" FontAttributes="Bold"/>
+              <Button x:Name="FindPrinting" Text="{d:Text SelectPrint}" Clicked="OpenCatalog"/>
+              <Label x:Name="PickLabel" IsVisible="False" TextColor="#FFCA88"/>
+              <Button x:Name="FreeText" Text="{d:Text KeepManual}" IsVisible="False" Clicked="ClearPrinting"/>
+              <Label Text="{d:Text Name}" Style="{StaticResource Sub}"/>
+              <Entry x:Name="CardName" Placeholder="{d:Text CardHint}"/>
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                <Entry x:Name="SetCode" Placeholder="{d:Text Edition}"/>
+                <Entry x:Name="CardNumber" Grid.Column="1" Placeholder="{d:Text Number}"/>
+              </Grid>
+              <Label Text="{d:Text StorageRule}" Style="{StaticResource Sub}"/>
+              <Picker x:Name="DefaultBox" Title="{d:Text ChooseBox}" TextColor="White"/>
+              <Entry x:Name="Place" Placeholder="{d:Text CustomPlace}"/>
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                <Button Text="{d:Text Cancel}" Clicked="HideForm"/>
+                <Button Grid.Column="1" Text="{d:Text Save}" Clicked="SaveCopy" Style="{StaticResource Primary}"/>
+              </Grid>
+            </VerticalStackLayout>
+          </Border>
+          <VerticalStackLayout x:Name="Active" Spacing="14" IsVisible="False">
+            <Border BackgroundColor="#201B32" Stroke="#604B76">
+              <VerticalStackLayout Spacing="10">
+                <Label x:Name="Metadata" TextColor="{StaticResource Gold}" FontSize="12" CharacterSpacing="1"/>
+                <Label x:Name="ActiveName" Style="{StaticResource Title}"/>
+                <d:CardPhoto x:Name="PreviewCard" HeightRequest="322">
+                  <d:CardPhoto.GestureRecognizers><TapGestureRecognizer Tapped="ReadCurrent"/></d:CardPhoto.GestureRecognizers>
+                </d:CardPhoto>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <Button Text="{d:Text LabRead}" Clicked="ReadCurrent" IsVisible="{OnPlatform WinUI=True, Default=False}"/>
+                  <Button Grid.Column="1" Text="{d:Text LabDeleteCopy}" Clicked="RemovePhysical" TextColor="#FF9A91" IsVisible="{OnPlatform WinUI=True, Default=False}"/>
+                </Grid>
+                <Button x:Name="OtherFace" Clicked="Flip" Text="{d:Text FlipCard}"/>
+                <Label x:Name="Estimate" TextColor="#FFCE88" FontSize="17" FontAttributes="Bold"/>
+                <Label x:Name="Origin" Style="{StaticResource Sub}"/>
+                <Button x:Name="MatchButton" Text="{d:Text Identify}" Clicked="OpenCatalog"/>
+                <Label Text="{d:Text Credit}" FontSize="11" Style="{StaticResource Sub}"/>
+                <BoxView Color="#453659" HeightRequest="1" Margin="0,4"/>
+                <Label Text="{d:Text Locate}" Style="{StaticResource Sub}"/>
+                <Label x:Name="CurrentPlace" FontAttributes="Bold" FontSize="19"/>
+                <Label x:Name="Stamp" Style="{StaticResource Sub}"/>
+                <Label x:Name="Warning" TextColor="#FFD083" IsVisible="False"/>
+                <Button Text="{d:Text Move}" HorizontalOptions="Start" Clicked="MoveToPlace"/>
+                <Label Text="{d:Text ManualPrice}" Style="{StaticResource Sub}"/>
+                <Label x:Name="CardValue" FontSize="20" FontAttributes="Bold"/>
+                <Button Text="{d:Text Appraise}" HorizontalOptions="Start" Clicked="EditValue"/>
+                <Label x:Name="HistoryText" Style="{StaticResource Sub}"/>
+              </VerticalStackLayout>
+            </Border>
+          </VerticalStackLayout>
+          <Border x:Name="Links">
+            <VerticalStackLayout Spacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <Label Text="{d:Text Decks}" VerticalOptions="Center" FontSize="20" FontAttributes="Bold"/>
+                <Button Grid.Column="1" Text="{d:Text NewDeck}" Clicked="NewDeck"/>
+              </Grid>
+              <Label x:Name="DeckHelp" Style="{StaticResource Sub}"/>
+              <VerticalStackLayout x:Name="DeckRows" Spacing="10"/>
+              <Label x:Name="Shortage" TextColor="#FFCE83" IsVisible="False"/>
+            </VerticalStackLayout>
+          </Border>
+        </VerticalStackLayout>
+        <VerticalStackLayout x:Name="SyncPanel" IsVisible="False" Spacing="14">
+          <Label Text="{d:Text Sync}" Style="{StaticResource Title}"/>
+          <Border>
+            <VerticalStackLayout Spacing="14">
+              <Label x:Name="Trust" TextColor="{StaticResource Gold}" FontAttributes="Bold" FontSize="18"/>
+              <Label x:Name="LastSuccess" Style="{StaticResource Sub}"/>
+              <Label Text="{d:Text ExplainShort}" LineHeight="1.2"/>
+              <VerticalStackLayout x:Name="Phone" Spacing="6">
+                <Label Text="{d:Text LocalIP}" Style="{StaticResource Sub}"/>
+                <Entry x:Name="Target" Placeholder="{d:Text IPHint}" IsTextPredictionEnabled="False"/>
+              </VerticalStackLayout>
+              <Button x:Name="StartButton" Clicked="StartSync" Style="{StaticResource Primary}"/>
+              <ActivityIndicator x:Name="Spinner" IsVisible="False" Color="{StaticResource Gold}"/>
+              <Label x:Name="SyncStatus" FontAttributes="Bold" HorizontalTextAlignment="Center"/>
+              <VerticalStackLayout x:Name="Invitation" IsVisible="False" Spacing="12">
+                <Image x:Name="Qr" WidthRequest="190" HeightRequest="190"/>
+                <Label Text="{d:Text QR}" Style="{StaticResource Sub}"/>
+              </VerticalStackLayout>
+              <Button x:Name="RevokeButton" Text="{d:Text Refuse}" TextColor="#FFABAA" Clicked="Revoke"/>
+            </VerticalStackLayout>
+          </Border>
+          <Label Text="{d:Text SyncDetail}" Style="{StaticResource Sub}"/>
+        </VerticalStackLayout>
+        <Label Text="{d:Text About}" Style="{StaticResource Sub}" FontSize="11" HorizontalTextAlignment="Center"/>
+      </VerticalStackLayout>
+    </ScrollView>
+    <Grid Grid.Row="3" x:Name="Tabs" ColumnDefinitions="1.3*,*,*,*,*" ColumnSpacing="4" IsVisible="False">
+      <Button Text="{d:Text Binders}" x:Name="PlacesTab" Clicked="TabChanged" FontSize="13" Padding="1,6"/>
+      <Button Text="{d:Text Decks}" Grid.Column="1" x:Name="DeckTab" Clicked="TabChanged" FontSize="13" Padding="1,6"/>
+      <Button Text="{d:Text Stats}" Grid.Column="2" x:Name="StatsTab" Clicked="TabChanged" FontSize="13" Padding="1,6"/>
+      <Button Text="{d:Text Try}" Grid.Column="3" x:Name="PlayTab" Clicked="TabChanged" FontSize="13" Padding="1,6"/>
+      <Button Text="{d:Text Life}" Grid.Column="4" x:Name="LifeTab" Clicked="TabChanged" FontSize="13" Padding="1,6"/>
+    </Grid>
+    <Grid x:Name="ListPanel" Grid.RowSpan="4" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="9" BackgroundColor="#101015" IsVisible="False">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <Button Text="{d:Text Return}" Clicked="CloseList"/>
+        <Label Grid.Column="1" x:Name="ListTitle" Style="{StaticResource Title}" MaxLines="1" LineBreakMode="TailTruncation"/>
+        <Button Grid.Column="2" x:Name="ChooseFile" Text="{d:Text OpenTxt}" Clicked="PickList"/>
+        <Button Grid.Column="2" x:Name="ManageList" Text="{d:Text LabManageDeck}" Clicked="ManageSaved" IsVisible="False" TextColor="#FFC391"/>
+      </Grid>
+      <Entry Grid.Row="1" x:Name="ListName" MaxLength="100" Placeholder="{d:Text DeckName}"/>
+      <Label Grid.Row="2" x:Name="ListSummary" TextColor="#FFCD90" FontSize="14"/>
+      <Editor Grid.Row="3" x:Name="PasteArea" Placeholder="{d:Text PasteHere}" MaxLength="256001" TextColor="White" BackgroundColor="#1C1C26" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
+      <Grid Grid.Row="3" x:Name="ListArea" ColumnDefinitions="*,Auto" IsVisible="False">
+      <Grid RowDefinitions="Auto,*" RowSpacing="6">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" x:Name="ListTools" IsVisible="False">
+        <Entry x:Name="LineQuery" Placeholder="{d:Text LabFindRow}" ClearButtonVisibility="WhileEditing" TextChanged="RowsChanged"/>
+        <Button Grid.Column="1" x:Name="PickZone" Clicked="FilterZone" Text="{d:Text LabAllZones}"/>
+      </Grid>
+      <CollectionView Grid.Row="1" x:Name="DeckContents" IsVisible="False" SelectionMode="Single" SelectionChanged="ToggleCommander">
+        <CollectionView.EmptyView><Label HorizontalTextAlignment="Center" Text="{d:Text NoResults}"/></CollectionView.EmptyView>
+        <CollectionView.ItemTemplate>
+          <DataTemplate x:DataType="d:ListRow">
+            <Border Padding="8,5" Margin="0,2" StrokeThickness="0" StrokeShape="RoundRectangle 10">
+              <Border.GestureRecognizers><PointerGestureRecognizer PointerEntered="InspectRow"/></Border.GestureRecognizers>
+              <Grid ColumnDefinitions="62,*,Auto,Auto" ColumnSpacing="10" HeightRequest="90">
+                <d:CardPhoto Url="{Binding Image}" IsVisible="{Binding HasImage}"/>
+                <VerticalStackLayout VerticalOptions="Center" Grid.Column="1" Spacing="2">
+                  <Label Text="{Binding Title}" FontAttributes="Bold" FontSize="16" MaxLines="2" LineBreakMode="TailTruncation"/>
+                  <Label Text="{Binding Type}" Style="{StaticResource Sub}" MaxLines="1" LineBreakMode="TailTruncation"/>
+                  <Label Text="{Binding Details}" TextColor="{Binding Ink}" FontSize="12" MaxLines="2"/>
+                </VerticalStackLayout>
+                <Label Grid.Column="2" Text="{Binding Stock}" TextColor="#C6D3E7" FontSize="13"/>
+                <Button Grid.Column="3" Text="•••" IsVisible="{Binding Editable}" Clicked="ManageRow" CommandParameter="{Binding Index}"
+                    SemanticProperties.Description="{d:Text LabRowMenu}" WidthRequest="44" Padding="0"/>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </CollectionView.ItemTemplate>
+      </CollectionView>
+      </Grid>
+      <ContentView Grid.Column="1" x:Name="ListDock" IsVisible="False"/>
+      </Grid>
+      <Grid Grid.Row="4" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+        <Button x:Name="EditList" Text="{d:Text EditList}" Clicked="EditText"/>
+        <Button x:Name="FileList" Text="{d:Text LabFileDeck}" Clicked="FileExisting" IsVisible="False"/>
+        <Button Grid.Column="1" x:Name="StudyList" Text="{d:Text LabOpen}" TextColor="{StaticResource Gold}" Clicked="OpenStudy" IsVisible="False"/>
+        <Button Grid.Column="2" x:Name="ListAction" Style="{StaticResource Primary}" Clicked="ListNext"/>
+      </Grid>
+    </Grid>
+    <Grid x:Name="ScanPanel" Grid.RowSpan="4" BackgroundColor="#101015" IsVisible="False" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <Button Text="{d:Text Return}" Clicked="CloseScan"/>
+        <Label Grid.Column="1" Text="{d:Text Scan}" Style="{StaticResource Title}"/>
+        <Button Grid.Column="2" Text="{d:Text Catalog}" Clicked="ScanFallback"/>
+      </Grid>
+      <Grid Grid.Row="1" x:Name="CameraArea" MaximumWidthRequest="440" HorizontalOptions="Fill">
+        <ContentView x:Name="CameraHost"/>
+        <Border Stroke="#FFBA76" StrokeThickness="2" Margin="8" BackgroundColor="Transparent" InputTransparent="True" Padding="0"/>
+      </Grid>
+      <Grid Grid.Row="1" x:Name="ScanReview" IsVisible="False" RowDefinitions="*,Auto,Auto,Auto" RowSpacing="6">
+        <d:CardPhoto x:Name="ScanPhoto"/>
+        <Label Grid.Row="1" x:Name="ScanTitle" FontAttributes="Bold" FontSize="18" HorizontalTextAlignment="Center"/>
+        <Button Grid.Row="2" x:Name="ScanEdition" Clicked="OtherEdition" TextColor="{StaticResource Gold}"/>
+        <Grid Grid.Row="3" ColumnDefinitions="*,Auto,44,Auto" ColumnSpacing="5">
+          <Button x:Name="ScanFinish" Clicked="OtherFinish" Padding="4" FontSize="13"/>
+          <Button Grid.Column="1" Text="−" Clicked="LessScan"/>
+          <Label Grid.Column="2" x:Name="ScanCount" FontSize="18" HorizontalTextAlignment="Center"/>
+          <Button Grid.Column="3" Text="+" Clicked="MoreScan"/>
+        </Grid>
+      </Grid>
+      <Label Grid.Row="2" x:Name="ScanHint" HorizontalTextAlignment="Center" TextColor="#FFCE9C" FontSize="13"/>
+      <VerticalStackLayout Grid.Row="3" Spacing="6">
+        <Entry x:Name="ScanLocation" Placeholder="{d:Text StorageAuto}" MaxLength="100"/>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+          <Button Text="{d:Text ScanAgain}" Clicked="RestartScan"/>
+          <Button Grid.Column="1" x:Name="ScanAccept" Style="{StaticResource Primary}" Text="{d:Text AddNext}" Clicked="SaveScan"/>
+        </Grid>
+      </VerticalStackLayout>
+    </Grid>
+    <Grid x:Name="SetsPanel" Grid.RowSpan="4" BackgroundColor="#101015" IsVisible="False" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" RowSpacing="7">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+        <Button Text="{d:Text Return}" Clicked="CloseSets"/>
+        <Label x:Name="SetHeading" Grid.Column="1" Text="{d:Text Series}" Style="{StaticResource Title}" MaxLines="2" LineBreakMode="TailTruncation"/>
+      </Grid>
+      <Entry Grid.Row="1" x:Name="SetQuery" ClearButtonVisibility="WhileEditing" TextChanged="FilterSets"/>
+      <Grid Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="6">
+        <Picker x:Name="PrintFilter" Grid.ColumnSpan="2" IsVisible="False" TextColor="White" BackgroundColor="#222128" SelectedIndexChanged="FilterSets"/>
+        <Picker x:Name="SetFilter" TextColor="White" BackgroundColor="#222128" SelectedIndexChanged="FilterSets"/>
+        <Picker x:Name="SetOrder" Grid.Column="1" TextColor="#FFCA88" BackgroundColor="#222128" SelectedIndexChanged="FilterSets"/>
+      </Grid>
+      <Label x:Name="SetNote" Grid.Row="3" Style="{StaticResource Sub}"/>
+      <CollectionView x:Name="SetList" Grid.Row="4" SelectionMode="Single" SelectionChanged="PickSet">
+        <CollectionView.ItemTemplate>
+          <DataTemplate x:DataType="d:SetRow">
+            <Border Margin="0,2" Padding="10,8" StrokeThickness="0" StrokeShape="RoundRectangle 10">
+              <Grid ColumnDefinitions="51,*,70,12" ColumnSpacing="8">
+                <Border BackgroundColor="#302939" StrokeThickness="0" Padding="0" HeightRequest="38" StrokeShape="RoundRectangle 9">
+                  <Label Text="{Binding Set.Code}" TextColor="#FFBF80" FontAttributes="Bold" FontSize="13" HorizontalTextAlignment="Center"/>
+                </Border>
+                <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                  <Label Text="{Binding Set.Name}" FontSize="16" FontAttributes="Bold" MaxLines="2" LineBreakMode="TailTruncation"/>
+                  <Label Text="{Binding Date}" Style="{StaticResource Sub}"/>
+                  <Label Text="{Binding Amount}" TextColor="#77DEBA" FontSize="12"/>
+                </VerticalStackLayout>
+                <Grid Grid.Column="2" HeightRequest="70" WidthRequest="70">
+                  <GraphicsView Drawable="{Binding .}" InputTransparent="True"/>
+                  <VerticalStackLayout VerticalOptions="Center">
+                    <Label Text="{Binding Percent}" FontSize="13" FontAttributes="Bold" HorizontalTextAlignment="Center"/>
+                    <Label Text="{Binding Counts}" FontSize="10" HorizontalTextAlignment="Center"/>
+                  </VerticalStackLayout>
+                </Grid>
+                <Label Grid.Column="3" Text="›" FontSize="22" TextColor="#ACBBD0"/>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </CollectionView.ItemTemplate>
+      </CollectionView>
+      <CollectionView Grid.Row="4" IsVisible="False" x:Name="Checklist" SelectionMode="Single" SelectionChanged="ChoosePrinting">
+          <CollectionView.ItemTemplate>
+            <DataTemplate x:DataType="d:PrintRow">
+              <Border Padding="8" Margin="1,4" StrokeShape="RoundRectangle 10">
+                <Grid ColumnDefinitions="76,*" ColumnSpacing="12" HeightRequest="108">
+                  <d:CardPhoto Url="{Binding Front}"/>
+                  <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
+                    <Label Text="{Binding Name}" FontAttributes="Bold" FontSize="16" MaxLines="2" LineBreakMode="TailTruncation"/>
+                    <Label Text="{Binding Detail}" Style="{StaticResource Sub}" MaxLines="2" LineBreakMode="TailTruncation"/>
+                    <Label Text="{Binding Prices}" FontSize="12" TextColor="#FFCA88" MaxLines="2" LineBreakMode="TailTruncation"/>
+                  </VerticalStackLayout>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </CollectionView.ItemTemplate>
+        </CollectionView>
+      <Label Grid.Row="5" Text="{d:Text SetCredit}" Style="{StaticResource Sub}" FontSize="11"/>
+    </Grid>
+    <Grid x:Name="CatalogPanel" Grid.RowSpan="4" BackgroundColor="#101015" IsVisible="False" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto" RowSpacing="8" Padding="2">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+        <Button Text="{d:Text Return}" Clicked="CloseCatalog"/>
+        <Label Grid.Column="1" Text="{d:Text CatalogTitle}" FontSize="20" FontAttributes="Bold"/>
+      </Grid>
+      <VerticalStackLayout Grid.Row="1" Spacing="3">
+        <Label x:Name="CatalogSummary" TextColor="#FFCA88" FontAttributes="Bold" FontSize="14"/>
+        <Label x:Name="RateText" Style="{StaticResource Sub}"/>
+        <Label x:Name="CatalogMessage" TextColor="#F8C781" FontSize="13" IsVisible="False"/>
+      </VerticalStackLayout>
+      <Grid Grid.Row="2" ColumnDefinitions="*,*,Auto" ColumnSpacing="8">
+        <Button x:Name="UpdateCatalog" Style="{StaticResource Primary}" Text="{d:Text Download}" Clicked="UpdateCards"/>
+        <Button Grid.Column="1" x:Name="ImportCatalog" Text="{d:Text LocalFile}" Clicked="UpdateCards"/>
+        <ActivityIndicator Grid.Column="2" x:Name="ImportSpinner" Color="{StaticResource Gold}"/>
+      </Grid>
+      <Entry Grid.Row="3" x:Name="CatalogQuery" Placeholder="{d:Text CatalogSearch}" ClearButtonVisibility="WhileEditing" TextChanged="SearchCatalog"/>
+      <Grid Grid.Row="4">
+        <Label x:Name="CatalogHint" VerticalOptions="Center" HorizontalTextAlignment="Center" Margin="10" LineHeight="1.3"/>
+        <CollectionView x:Name="PrintList" SelectionMode="Single" SelectionChanged="ChoosePrinting">
+          <CollectionView.ItemTemplate>
+            <DataTemplate x:DataType="d:PrintRow">
+              <Border Padding="8" Margin="1,4" StrokeShape="RoundRectangle 10">
+                <Grid ColumnDefinitions="76,*" ColumnSpacing="12" HeightRequest="108">
+                  <d:CardPhoto Url="{Binding Front}"/>
+                  <VerticalStackLayout Grid.Column="1" Spacing="4" VerticalOptions="Center">
+                    <Label Text="{Binding Name}" FontAttributes="Bold" FontSize="16" MaxLines="2" LineBreakMode="TailTruncation"/>
+                    <Label Text="{Binding Detail}" Style="{StaticResource Sub}" MaxLines="2" LineBreakMode="TailTruncation"/>
+                    <Label Text="{Binding Prices}" FontSize="12" TextColor="#FFCA88" MaxLines="2" LineBreakMode="TailTruncation"/>
+                  </VerticalStackLayout>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </CollectionView.ItemTemplate>
+        </CollectionView>
+      </Grid>
+      <Grid Grid.Row="5" x:Name="Pagination" ColumnDefinitions="*,Auto,*" ColumnSpacing="10">
+        <Button x:Name="PreviousPage" Text="{d:Text PrevPage}" Clicked="TurnPage"/>
+        <Label Grid.Column="1" x:Name="PageNumber" FontSize="13"/>
+        <Button x:Name="NextPage" Grid.Column="2" Text="{d:Text NextPage}" Clicked="TurnPage"/>
+      </Grid>
+      <Label Grid.Row="6" Text="{d:Text Credit}" Style="{StaticResource Sub}" FontSize="11"/>
+    </Grid>
+    <Grid Grid.RowSpan="4" x:Name="StudyPanel" BackgroundColor="#101015" IsVisible="False" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+        <Button Text="{d:Text Return}" Clicked="CloseStudy"/>
+        <Label Grid.Column="1" x:Name="StudyHeading" Style="{StaticResource Title}" MaxLines="1" LineBreakMode="TailTruncation"/>
+        <Button Grid.Column="2" x:Name="StudyLeader" Text="{d:Text Commander}" Clicked="SetLeader"/>
+        <Button Grid.Column="3" x:Name="StudyRefresh" Text="{d:Text LabRefresh}" Clicked="ReloadStudy"/>
+      </Grid>
+      <ScrollView Grid.Row="1" Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+        <HorizontalStackLayout x:Name="StudyTabs" Spacing="6"/>
+      </ScrollView>
+      <ScrollView Grid.Row="2" x:Name="StudyScroll">
+        <VerticalStackLayout x:Name="StudyBody" Spacing="12" Padding="0,2,10,20"/>
+      </ScrollView>
+      <Label Grid.Row="3" x:Name="StudyNote" Style="{StaticResource Sub}"/>
+    </Grid>
+    <Grid x:Name="Reader" Grid.RowSpan="4" IsVisible="False" BackgroundColor="#0C0C13" RowDefinitions="Auto,*" RowSpacing="12">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+        <Button Text="{d:Text Return}" Clicked="CloseReader"/>
+        <Label x:Name="ReaderTitle" Grid.Column="1" Style="{StaticResource Title}" LineBreakMode="TailTruncation" MaxLines="1"/>
+        <Button Grid.Column="2" Text="{d:Text FlipCard}" x:Name="ReaderFlip" Clicked="FlipReader"/>
+        <Button Grid.Column="3" x:Name="ReaderZoom" Text="{d:Text LabZoom}" Clicked="ZoomReader"/>
+      </Grid>
+      <Grid Grid.Row="1" x:Name="ReaderBody" ColumnDefinitions="1.1*,*" ColumnSpacing="18">
+        <d:CardPhoto x:Name="ReaderPhoto"/>
+        <Border Grid.Column="1" x:Name="ReaderInfo" Padding="22">
+          <ScrollView x:Name="ReaderScroll">
+            <VerticalStackLayout Spacing="16">
+              <Label x:Name="ReaderSet" TextColor="{StaticResource Gold}" FontSize="16" FontAttributes="Bold"/>
+              <Label x:Name="ReaderType" FontSize="21" FontAttributes="Bold"/>
+              <BoxView HeightRequest="1" Color="#423F51"/>
+              <Label x:Name="ReaderText" LineHeight="1.3" FontSize="20"/>
+              <Label x:Name="ReaderPrice" FontSize="16" TextColor="#91E6BF"/>
+              <Button x:Name="ReaderAction" Style="{StaticResource Primary}" Clicked="ReaderExecute"/>
+              <Label Text="{d:Text Credit}" Style="{StaticResource Sub}" FontSize="12"/>
+            </VerticalStackLayout>
+          </ScrollView>
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
+</ContentPage>

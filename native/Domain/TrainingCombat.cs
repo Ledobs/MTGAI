@@ -1,0 +1,129 @@
+using static DeckLab.Domain.PlayZone;
+
+namespace DeckLab.Domain;
+
+public sealed partial class TrainingMatch
+{
+    public bool Ready(PlayCard c)=>c.Zone==Field && Creature(c) && !c.Tapped && !Sick(c) && !Has(c,"Defender");
+    bool CanBlock(PlayCard d,PlayCard a)=>d.Zone==Field && Creature(d) && !d.Tapped && !Can(d,Op.NoBlock) &&
+        (!Has(a,"Flying") || Has(d,"Flying") || Has(d,"Reach")) &&
+        Rules(a)?.Text.Contains("can't be blocked.")!=true;
+    public string ToggleAttack(PlayCard c)
+    {
+        if(!declaring || Step!=DuelStep.Attack || You.Find(c.Id) is not {} a || !Ready(a))
+            return Refuse("NotReady","508.1a · 302.6");
+        if(!attack.Remove(a.Id)) attack.Add(a.Id);
+        return "";
+    }
+    public string Block(Guid attacker,PlayCard blocker)
+    {
+        if(!declaring || Step!=DuelStep.Block || !attack.Contains(attacker) || Bot.Find(attacker) is not {} a ||
+            You.Find(blocker.Id) is not {} d || !CanBlock(d,a)) return Refuse("BadBlock","509.1a");
+        if(blocks.GetValueOrDefault(d.Id)==attacker) blocks.Remove(d.Id);
+        else blocks[d.Id]=attacker;
+        return "";
+    }
+    bool Lethal(PlayCard from,PlayCard to)=>Power(from)>0 && (Has(from,"Deathtouch") || Power(from)>=Health(to));
+    void AutoAttack()
+    {
+        var army=Bot.In(Field).Where(c=>Ready(c) && Power(c)>0).OrderByDescending(Threat).ToArray();
+        var defense=You.In(Field).Where(c=>Creature(c) && !c.Tapped).ToArray();
+        foreach(var c in army)
+        {
+            bool bad=defense.Any(d=>CanBlock(d,c) && Lethal(d,c) && !Lethal(c,d));
+            if(bad && army.Length<=defense.Length && You.Life>Power(c)) continue;
+            if(!Has(c,"Vigilance") && Bot.Life<=defense.Sum(Power) && attack.Count==army.Length-1 &&
+                army.Sum(Power)<You.Life && defense.Length>0) continue;
+            attack.Add(c.Id);
+        }
+    }
+    void AutoBlock()
+    {
+        var defenders=Bot.In(Field).Where(c=>Creature(c) && !c.Tapped).ToList();
+        foreach(var a in You.In(Field).Where(c=>attack.Contains(c.Id)).OrderByDescending(Threat))
+        {
+            var options=defenders.Where(d=>CanBlock(d,a)).OrderByDescending(d=>!Lethal(a,d))
+                .ThenByDescending(d=>Lethal(d,a)).ThenBy(Threat).ToArray();
+            int count=Has(a,"Menace")?2:1;
+            if(options.Length<count) continue;
+            bool lethal=attack.Sum(id=>Power(You.Find(id)!))>=Bot.Life || CommanderDamage(a)+Power(a)>=21;
+            if(count==1 && !Lethal(options[0],a) && options.Length>1 && Power(options[0])+Power(options[1])>=Health(a))
+                count=2;
+            if(count==1 && Lethal(a,options[0]) && !Lethal(options[0],a) && Bot.Life>Power(a)+6 && !lethal) continue;
+            foreach(var d in options.Take(count)){blocks[d.Id]=a.Id;defenders.Remove(d);}
+        }
+    }
+    void Declare()
+    {
+        foreach(var id in attack)
+        {
+            var a=Active.Find(id)!;
+            if(!Has(a,"Vigilance")) Active.Change(id,tap:true);
+        }
+        Trace(Who(HumanTurn)+" · "+attack.Count+" attaquant(s) → "+Who(!HumanTurn),"508.1f",
+            string.Join(", ",attack.Select(id=>Active.Find(id)!.Copy.Name)));
+    }
+    void ConfirmBlocks()
+    {
+        foreach(var (defender,attacker) in blocks)
+        {
+            blocked.Add(attacker);
+            if(Find(attacker) is {} a && Find(defender) is {} d)
+                Trace(d.Copy.Name+" bloque "+a.Copy.Name,"509.1a");
+        }
+    }
+    bool HasInitiative()=>attack.Concat(blocks.Keys).Any(id=>Find(id) is {Zone:Field} c && (Has(c,"First strike") || Has(c,"Double strike")));
+    public string Forecast=>string.Join("  ·  ",attack.Select((id,i)=>
+    {
+        var a=Find(id)!;
+        var ds=Defenders(a);
+        int face=ds.Length==0 && !blocked.Contains(id)?Power(a):Has(a,"Trample")?Math.Max(0,Power(a)-ds.Sum(d=>Required(a,d))):0;
+        return $"#{i+1} {a.Copy.Name.Split(',')[0]} → {Who(!HumanTurn)} ≈ {face} ({ds.Length} bloc.)";
+    }));
+    PlayCard[] Defenders(PlayCard a)=>blocks.Where(b=>b.Value==a.Id).Select(b=>Find(b.Key)).OfType<PlayCard>().Where(d=>d.Zone==Field).ToArray();
+    int Required(PlayCard a,PlayCard d)=>Math.Min(Has(a,"Deathtouch")?1:int.MaxValue,Math.Max(0,Health(d)-wounds.GetValueOrDefault(d.Id)));
+    void Wound(Guid id,int n)=>wounds[id]=wounds.GetValueOrDefault(id)+n;
+    void Deaths(HashSet<Guid>? lethal=null)
+    {
+        var witnesses=Active.In(Field).Concat(Side(!HumanTurn).In(Field)).ToArray();
+        foreach(var c in witnesses.Where(Creature))
+            if(Health(c)<=0 || !Has(c,"Indestructible") && (lethal?.Contains(c.Id)==true || wounds.GetValueOrDefault(c.Id)>=Health(c)))
+                Leave(You.Find(c.Id)!=null?You:Bot,c,witnesses:witnesses);
+    }
+    void CombatDamage(bool first)
+    {
+        var other=Side(!HumanTurn);
+        HashSet<Guid> lethal=[];
+        bool Strikes(PlayCard c)=>Has(c,"Double strike") || Has(c,"First strike")==first;
+        void Hit(PlayCard source,PlayCard target,int n)
+        {
+            if(n<=0) return;
+            Wound(target.Id,n);
+            if(Has(source,"Deathtouch")) lethal.Add(target.Id);
+            Trace(source.Copy.Name+" → "+target.Copy.Name+" · "+n+" blessures","510.1c · 510.4");
+        }
+        int total=0;
+        foreach(var id in attack)
+        {
+            if(Active.Find(id) is not {Zone:Field} a) continue;
+            var ds=Defenders(a);
+            int remaining=Strikes(a)?Power(a):0;
+            int dealt=0;
+            foreach(var d in ds)
+            {
+                int n=d==ds[^1] && !Has(a,"Trample")?remaining:Math.Min(remaining,Required(a,d));
+                Hit(a,d,n);remaining-=n;dealt+=n;
+                if(!Strikes(d)) continue;
+                Hit(d,a,Power(d));
+                if(Has(d,"Lifelink")) Gain(other,Power(d));
+            }
+            int face=!blocked.Contains(id) || Has(a,"Trample")?remaining:0;
+            if(Has(a,"Lifelink")) Gain(Active,face+dealt);
+            if(a.Commander) damage[id]=CommanderDamage(a)+face;
+            total+=face;
+        }
+        other.Adjust(-total);
+        Trace(Who(!HumanTurn)+" subit "+total+" blessures","510.1 · 702.19b · 903.10a");
+        Deaths(lethal);Check();
+    }
+}

@@ -1,0 +1,772 @@
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Collection" xml:space="preserve"><value>Collection</value></data>
+  <data name="Sync" xml:space="preserve"><value>Synchronisation</value></data>
+  <data name="Wifi" xml:space="preserve"><value>Wi-Fi</value></data>
+  <data name="Name" xml:space="preserve"><value>Nom anglais de la carte</value></data>
+  <data name="NewCopy" xml:space="preserve"><value>Ajouter une carte</value></data>
+  <data name="Edition" xml:space="preserve"><value>Édition</value></data>
+  <data name="Number" xml:space="preserve"><value>Numéro</value></data>
+  <data name="Location" xml:space="preserve"><value>Emplacement</value></data>
+  <data name="Save" xml:space="preserve"><value>Enregistrer</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Annuler</value></data>
+  <data name="Choose" xml:space="preserve"><value>Choisir un exemplaire</value></data>
+  <data name="Add" xml:space="preserve"><value>Ajouter</value></data>
+  <data name="Copies" xml:space="preserve"><value>exemplaires</value></data>
+  <data name="Copy" xml:space="preserve"><value>exemplaire</value></data>
+  <data name="Decks" xml:space="preserve"><value>Decks</value></data>
+  <data name="Linked" xml:space="preserve"><value>Decks liés</value></data>
+  <data name="NewDeck" xml:space="preserve"><value>+ Deck</value></data>
+  <data name="Assign" xml:space="preserve"><value>Associer</value></data>
+  <data name="Move" xml:space="preserve"><value>Déplacer</value></data>
+  <data name="Locate" xml:space="preserve"><value>Dernier emplacement identifié</value></data>
+  <data name="Confirm" xml:space="preserve"><value>Confirmer</value></data>
+  <data name="To" xml:space="preserve"><value>Déplacer cet exemplaire vers « {0} » ?</value></data>
+  <data name="Ready" xml:space="preserve"><value>Prête</value></data>
+  <data name="In" xml:space="preserve"><value>Dans ce deck</value></data>
+  <data name="Get" xml:space="preserve"><value>À récupérer dans {0}</value></data>
+  <data name="Shared" xml:space="preserve"><value>Montage simultané impossible • il manque {0} exemplaire(s) pour ces decks.</value></data>
+  <data name="Check" xml:space="preserve"><value>Emplacement à confirmer</value></data>
+  <data name="NoDeck" xml:space="preserve"><value>Crée un deck pour y associer cet exemplaire.</value></data>
+  <data name="EmptyTitle" xml:space="preserve"><value>Ton premier exemplaire</value></data>
+  <data name="Empty" xml:space="preserve"><value>Ajoute une carte, associe-la à plusieurs decks et garde son emplacement à jour.</value></data>
+  <data name="Example" xml:space="preserve"><value>Créer l’exemple fictif</value></data>
+  <data name="Demo" xml:space="preserve"><value>Northern Beacon</value></data>
+  <data name="Binder" xml:space="preserve"><value>Classeur A</value></data>
+  <data name="NewDeckTitle" xml:space="preserve"><value>Créer un deck</value></data>
+  <data name="DeckName" xml:space="preserve"><value>Nom du deck</value></data>
+  <data name="DeckHint" xml:space="preserve"><value>Ex. Alpha</value></data>
+  <data name="LinkHint" xml:space="preserve"><value>L’association conserve l’emplacement actuel.</value></data>
+  <data name="DeckCount" xml:space="preserve"><value>{0} deck(s) lié(s)</value></data>
+  <data name="Position" xml:space="preserve"><value>Classeur ou boîte</value></data>
+  <data name="Here" xml:space="preserve"><value>Cet appareil</value></data>
+  <data name="There" xml:space="preserve"><value>Autre appareil</value></data>
+  <data name="At" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="Unknown" xml:space="preserve"><value>Aucune synchronisation</value></data>
+  <data name="Last" xml:space="preserve"><value>Dernier succès · {0}</value></data>
+  <data name="Pending" xml:space="preserve"><value>{0} à envoyer</value></data>
+  <data name="Clean" xml:space="preserve"><value>À jour localement</value></data>
+  <data name="Manage" xml:space="preserve"><value>Liaison privée</value></data>
+  <data name="Explain" xml:space="preserve"><value>Sur le même Wi-Fi privé, lance l’opération sur Windows puis sur Android. Compare les deux codes avant de confirmer.</value></data>
+  <data name="Pair" xml:space="preserve"><value>Appairer</value></data>
+  <data name="Paired" xml:space="preserve"><value>Appareil lié</value></data>
+  <data name="NotPaired" xml:space="preserve"><value>Aucun appareil lié</value></data>
+  <data name="Start" xml:space="preserve"><value>Synchroniser maintenant</value></data>
+  <data name="Wait" xml:space="preserve"><value>En attente sur {0} · 2 min</value></data>
+  <data name="Joining" xml:space="preserve"><value>Connexion à {0}…</value></data>
+  <data name="Connected" xml:space="preserve"><value>Appairage confirmé. Lance la synchronisation sur les deux appareils.</value></data>
+  <data name="Done" xml:space="preserve"><value>Synchronisation terminée</value></data>
+  <data name="Refuse" xml:space="preserve"><value>Révoquer</value></data>
+  <data name="Unpair" xml:space="preserve"><value>Retirer la confiance accordée à cet appareil ? Les données locales seront conservées.</value></data>
+  <data name="Verify" xml:space="preserve"><value>Comparer les codes</value></data>
+  <data name="Compare" xml:space="preserve"><value>Les deux écrans doivent afficher exactement la même paire.
+
+{0}</value></data>
+  <data name="LocalIP" xml:space="preserve"><value>Adresse privée du PC</value></data>
+  <data name="IPHint" xml:space="preserve"><value>192.168.1.10 ou texte du QR</value></data>
+  <data name="QR" xml:space="preserve"><value>Saisis l’adresse sur Android ou copie le contenu du QR avec le lecteur du téléphone.</value></data>
+  <data name="Link" xml:space="preserve"><value>Associer à {0}</value></data>
+  <data name="Missing" xml:space="preserve"><value>Indique le nom et l’emplacement.</value></data>
+  <data name="Error" xml:space="preserve"><value>Opération impossible</value></data>
+  <data name="Retry" xml:space="preserve"><value>Vérifie la connexion, le mode choisi sur les deux appareils et le pare-feu du réseau privé. Puis réessaie.</value></data>
+  <data name="Auth" xml:space="preserve"><value>Appairage refusé ou certificat non reconnu. Vérifie les deux appareils.</value></data>
+  <data name="Expired" xml:space="preserve"><value>Session annulée ou expirée. Tu peux reprendre sans doublon.</value></data>
+  <data name="Private" xml:space="preserve"><value>Aucune interface privée disponible. Windows doit être connecté à ton réseau domestique de confiance, avec le profil Privé.</value></data>
+  <data name="NeedWifi" xml:space="preserve"><value>Connecte le téléphone au Wi-Fi privé du PC.</value></data>
+  <data name="NeedPermission" xml:space="preserve"><value>Autorise l’accès au réseau local pour effectuer la synchronisation.</value></data>
+  <data name="WrongIP" xml:space="preserve"><value>Saisis l’adresse IPv4 privée affichée par le PC.</value></data>
+  <data name="LoadError" xml:space="preserve"><value>Impossible d’ouvrir la base locale. Les données existantes ont été conservées.</value></data>
+  <data name="Tag" xml:space="preserve"><value>LABORATOIRE PERSONNEL</value></data>
+  <data name="ExampleNote" xml:space="preserve"><value>Carte fictive · LAB 007a · Classeur A</value></data>
+  <data name="DeckExists" xml:space="preserve"><value>Ce nom de deck est déjà utilisé.</value></data>
+  <data name="MissingKey" xml:space="preserve"><value>Clé de l’appareil indisponible. Vérifie le stockage sécurisé avant de réappairer.</value></data>
+  <data name="Ok" xml:space="preserve"><value>OK</value></data>
+  <data name="About" xml:space="preserve"><value>Projet personnel gratuit et non officiel · Données sur cet appareil</value></data>
+  <data name="MoveDeck" xml:space="preserve"><value>Placer ici</value></data>
+  <data name="SyncDetail" xml:space="preserve"><value>Les données restent sur tes appareils. Chaque transfert est chiffré et nécessite un appareil appairé.</value></data>
+  <data name="Pick" xml:space="preserve"><value>Exemplaire actif</value></data>
+  <data name="Home" xml:space="preserve"><value>Inventaire</value></data>
+  <data name="Back" xml:space="preserve"><value>Retour</value></data>
+  <data name="Close" xml:space="preserve"><value>Fermer</value></data>
+  <data name="Unpaired" xml:space="preserve"><value>Liaison révoquée.</value></data>
+  <data name="CardHint" xml:space="preserve"><value>Ex. Northern Beacon</value></data>
+  <data name="ConfirmPlace" xml:space="preserve"><value>Confirmer cet emplacement</value></data>
+  <data name="NoCopy" xml:space="preserve"><value>Crée un exemplaire pour commencer.</value></data>
+  <data name="New" xml:space="preserve"><value>Nouvel exemplaire</value></data>
+  <data name="Select" xml:space="preserve"><value>Sélectionner</value></data>
+  <data name="Saved" xml:space="preserve"><value>Exemplaire ajouté</value></data>
+  <data name="When" xml:space="preserve"><value>{0} · {1} · {2}</value></data>
+  <data name="Conflict" xml:space="preserve"><value>Deux déplacements ont été enregistrés hors ligne. Vérifie l’emplacement physique, puis confirme-le.</value></data>
+  <data name="LocalLabel" xml:space="preserve"><value>LOCAL</value></data>
+  <data name="Some" xml:space="preserve"><value>{0} exemplaires · {1} decks</value></data>
+  <data name="FailedStorage" xml:space="preserve"><value>Ouverture du stockage sécurisé impossible.</value></data>
+  <data name="Offline" xml:space="preserve"><value>Hors ligne</value></data>
+  <data name="OpenSync" xml:space="preserve"><value>Gérer la synchronisation</value></data>
+  <data name="PickHelp" xml:space="preserve"><value>Une carte physique peut servir dans plusieurs listes.</value></data>
+  <data name="Clear" xml:space="preserve"><value>Effacer</value></data>
+  <data name="Unresolved" xml:space="preserve"><value>Choisis un emplacement à confirmer.</value></data>
+  <data name="Serial" xml:space="preserve"><value>Exemplaire nº {0}</value></data>
+  <data name="GoBack" xml:space="preserve"><value>‹  Collection</value></data>
+  <data name="Browse" xml:space="preserve"><value>Ma collection</value></data>
+  <data name="Places" xml:space="preserve"><value>Rangements</value></data>
+  <data name="Try" xml:space="preserve"><value>Tester</value></data>
+  <data name="TryTitle" xml:space="preserve"><value>Table de test</value></data>
+  <data name="TryHint" xml:space="preserve"><value>Choisis un deck pour piocher jusqu’à sept cartes liées. Les emplacements physiques restent intacts.</value></data>
+  <data name="ChooseDeck" xml:space="preserve"><value>Choisir un deck</value></data>
+  <data name="Search" xml:space="preserve"><value>Carte, édition, rangement ou deck</value></data>
+  <data name="All" xml:space="preserve"><value>Toutes</value></data>
+  <data name="Unassigned" xml:space="preserve"><value>Sans deck</value></data>
+  <data name="SharedOnly" xml:space="preserve"><value>Partagées</value></data>
+  <data name="Uncertain" xml:space="preserve"><value>À vérifier</value></data>
+  <data name="Rows" xml:space="preserve"><value>Liste</value></data>
+  <data name="Tiles" xml:space="preserve"><value>Grille</value></data>
+  <data name="CopiesOne" xml:space="preserve"><value>1 exemplaire</value></data>
+  <data name="CopiesMany" xml:space="preserve"><value>{0} exemplaires</value></data>
+  <data name="SharedOne" xml:space="preserve"><value>1 partagée</value></data>
+  <data name="SharedMany" xml:space="preserve"><value>{0} partagées</value></data>
+  <data name="Dashboard" xml:space="preserve"><value>{0}   ·   {1}</value></data>
+  <data name="StatusFree" xml:space="preserve"><value>Sans deck</value></data>
+  <data name="StatusUsed" xml:space="preserve"><value>1 deck</value></data>
+  <data name="StatusShared" xml:space="preserve"><value>{0} decks</value></data>
+  <data name="Sleeve" xml:space="preserve"><value>Sans image</value></data>
+  <data name="NoResults" xml:space="preserve"><value>Aucun résultat. Essaie un autre filtre ou efface ta recherche.</value></data>
+  <data name="NoPlans" xml:space="preserve"><value>Crée un deck, puis ouvre une carte de la collection pour l’y associer.</value></data>
+  <data name="NoPlaces" xml:space="preserve"><value>Les rangements apparaissent dès que tu ajoutes une carte.</value></data>
+  <data name="EmptyPlan" xml:space="preserve"><value>Aucune carte liée. Ouvre une fiche dans Collection pour associer une carte.</value></data>
+  <data name="PlaceKind" xml:space="preserve"><value>Rangement physique</value></data>
+  <data name="DeckKind" xml:space="preserve"><value>Dans le deck</value></data>
+  <data name="PlanKind" xml:space="preserve"><value>Liste de deck</value></data>
+  <data name="PlanPreview" xml:space="preserve"><value>Tester ce deck</value></data>
+  <data name="Reset" xml:space="preserve"><value>Nouvelle main</value></data>
+  <data name="Draw" xml:space="preserve"><value>Piocher ({0})</value></data>
+  <data name="Hand" xml:space="preserve"><value>Main  ·  {0}</value></data>
+  <data name="Field" xml:space="preserve"><value>Champ de bataille  ·  {0}</value></data>
+  <data name="Touch" xml:space="preserve"><value>Touche une carte pour la jouer ou la reprendre.</value></data>
+  <data name="Practice" xml:space="preserve"><value>ESSAI MANUEL</value></data>
+  <data name="Simulated" xml:space="preserve"><value>Exemplaires liés uniquement · Sans règles automatiques</value></data>
+  <data name="Return" xml:space="preserve"><value>‹  Retour</value></data>
+  <data name="OtherDeck" xml:space="preserve"><value>Changer</value></data>
+  <data name="CountTitle" xml:space="preserve"><value>{0}  ·  {1}</value></data>
+  <data name="NoHand" xml:space="preserve"><value>Main vide</value></data>
+  <data name="Drop" xml:space="preserve"><value>Joue une carte de ta main</value></data>
+  <data name="ExplainShort" xml:space="preserve"><value>Lance l’opération sur Windows, puis sur Android. Lors de l’appairage, compare les deux codes.</value></data>
+  <data name="FolderHint" xml:space="preserve"><value>Ouvre un rangement pour voir les cartes qui s’y trouvent.</value></data>
+  <data name="PlansHint" xml:space="preserve"><value>Une carte peut être associée à plusieurs decks.</value></data>
+  <data name="NoTest" xml:space="preserve"><value>Associe des exemplaires à un deck pour commencer.</value></data>
+  <data name="EmptyDeck" xml:space="preserve"><value>Deck vide</value></data>
+  <data name="NewShort" xml:space="preserve"><value>+ Carte</value></data>
+  <data name="Ref" xml:space="preserve"><value>{0}  ·  nº {1}</value></data>
+  <data name="FilterEmpty" xml:space="preserve"><value>Effacer les filtres</value></data>
+  <data name="AppName" xml:space="preserve"><value>Replenish</value></data>
+<data name="Binders" xml:space="preserve"><value>Cartables</value></data>
+  <data name="Stats" xml:space="preserve"><value>Stats</value></data>
+  <data name="Life" xml:space="preserve"><value>Vie</value></data>
+  <data name="LifeTitle" xml:space="preserve"><value>Compteur de vie</value></data>
+  <data name="LifeHelp" xml:space="preserve"><value>Touche un nom pour gérer les marqueurs et les dégâts de commandant. Les parties restent sur cet appareil. Les variantes sont des notes libres.</value></data>
+  <data name="StartMatch" xml:space="preserve"><value>Commencer</value></data>
+  <data name="Resume" xml:space="preserve"><value>Reprendre</value></data>
+  <data name="Players" xml:space="preserve"><value>Joueurs</value></data>
+  <data name="Starting" xml:space="preserve"><value>Points de vie</value></data>
+  <data name="Replace" xml:space="preserve"><value>Remplacer la partie en cours et ses statistiques ?</value></data>
+  <data name="Turn" xml:space="preserve"><value>Tour {0}</value></data>
+  <data name="Next" xml:space="preserve"><value>Tour suivant</value></data>
+  <data name="Undo" xml:space="preserve"><value>Annuler</value></data>
+  <data name="Player" xml:space="preserve"><value>Joueur {0}</value></data>
+  <data name="DeltaLife" xml:space="preserve"><value>+{0} gagnés   ·   −{1} perdus</value></data>
+  <data name="Appraise" xml:space="preserve"><value>Saisir la valeur</value></data>
+  <data name="ManualValue" xml:space="preserve"><value>Valeur estimée · CAD</value></data>
+  <data name="PricePrompt" xml:space="preserve"><value>Estimation pour cet exemplaire physique en $ CA</value></data>
+  <data name="BadPrice" xml:space="preserve"><value>Entre un montant positif ou nul avec deux décimales au maximum.</value></data>
+  <data name="UnknownPrice" xml:space="preserve"><value>Valeur inconnue</value></data>
+  <data name="Priced" xml:space="preserve"><value>{0} sur {1} évalués</value></data>
+  <data name="StatsTitle" xml:space="preserve"><value>Valeur de la collection</value></data>
+  <data name="StatsHelp" xml:space="preserve"><value>Estimations manuelles en dollars canadiens. Les exemplaires partagés sont comptés une seule fois.</value></data>
+  <data name="ByLocation" xml:space="preserve"><value>Par emplacement</value></data>
+  <data name="NoChange" xml:space="preserve"><value>Deux estimations d’un même exemplaire permettent de suivre son évolution.</value></data>
+  <data name="NoPrices" xml:space="preserve"><value>Aucun prix saisi</value></data>
+  <data name="StatsNames" xml:space="preserve"><value>{0} noms distincts   ·   {1} decks</value></data>
+  <data name="FormatType" xml:space="preserve"><value>Type</value></data>
+  <data name="ByType" xml:space="preserve"><value>Par type</value></data>
+  <data name="ByName" xml:space="preserve"><value>Par nom</value></data>
+  <data name="SetType" xml:space="preserve"><value>Type de deck</value></data>
+  <data name="EnterType" xml:space="preserve"><value>Format ou catégorie du deck</value></data>
+  <data name="Unclassified" xml:space="preserve"><value>Non classé</value></data>
+  <data name="FormatHint" xml:space="preserve"><value>Ex. Commander, Modern ou Casual</value></data>
+  <data name="Lookup" xml:space="preserve"><value>Rechercher</value></data>
+  <data name="AllBins" xml:space="preserve"><value>Cartables et emplacements</value></data>
+  <data name="StatsEmpty" xml:space="preserve"><value>Ouvre une carte dans Cartables pour saisir sa valeur.</value></data>
+  <data name="Overall" xml:space="preserve"><value>Toute la collection</value></data>
+  <data name="Markup" xml:space="preserve"><value>Depuis la première estimation · {0} sur {1} exemplaire(s) comparables</value></data>
+<data name="Catalog" xml:space="preserve"><value>Catalogue</value></data>
+  <data name="CatalogTitle" xml:space="preserve"><value>Catalogue Scryfall</value></data>
+  <data name="CatalogSearch" xml:space="preserve"><value>Nom anglais, édition ou numéro</value></data>
+  <data name="CatalogStatus" xml:space="preserve"><value>{0:N0} impressions papier · {1}</value></data>
+  <data name="CatalogEmpty" xml:space="preserve"><value>Télécharge le catalogue pour rechercher une impression. Tu peux aussi importer le fichier Default Cards de Scryfall.</value></data>
+  <data name="Download" xml:space="preserve"><value>Télécharger</value></data>
+  <data name="Update" xml:space="preserve"><value>Actualiser</value></data>
+  <data name="LocalFile" xml:space="preserve"><value>Fichier local</value></data>
+  <data name="CatalogNotice" xml:space="preserve"><value>Default Cards · environ 55 Mo. Les recherches restent locales. Les images consultées sont demandées à Scryfall, puis conservées sur cet appareil.</value></data>
+  <data name="NoMatches" xml:space="preserve"><value>Aucune impression trouvée. Essaie le nom anglais ou le code de l’édition.</value></data>
+  <data name="DownloadWait" xml:space="preserve"><value>Téléchargement du catalogue et du taux USD/CAD…</value></data>
+  <data name="Indexing" xml:space="preserve"><value>Importation · {0:N0} impressions</value></data>
+  <data name="CatalogError" xml:space="preserve"><value>Mise à jour impossible. Vérifie la connexion et l’espace libre. Le catalogue précédent est conservé. Attends 30 secondes avant de réessayer.</value></data>
+  <data name="FileHint" xml:space="preserve"><value>Choisis le fichier Scryfall original default-cards-AAAAMMJJhhmmss.jsonl.gz, sans le renommer. Le taux déjà disponible sera conservé.</value></data>
+  <data name="Skipped" xml:space="preserve"><value>Importation annulée.</value></data>
+  <data name="PriceOld" xml:space="preserve"><value>Cotes de plus de 24 h</value></data>
+  <data name="FxUnknown" xml:space="preserve"><value>Taux USD/CAD indisponible</value></data>
+  <data name="FxLabel" xml:space="preserve"><value>Banque du Canada · 1 $ US = {0} $ CA · {1}</value></data>
+  <data name="PriceSource" xml:space="preserve"><value>Scryfall · {0} · {1}</value></data>
+  <data name="Credit" xml:space="preserve"><value>Magic: The Gathering et images © Wizards of the Coast. Données et images via Scryfall. Projet non officiel.</value></data>
+  <data name="SelectPrint" xml:space="preserve"><value>Choisir une impression</value></data>
+  <data name="Identify" xml:space="preserve"><value>Associer une impression</value></data>
+  <data name="OtherPrint" xml:space="preserve"><value>Changer d’impression</value></data>
+  <data name="KeepManual" xml:space="preserve"><value>Saisie libre</value></data>
+  <data name="PickFinish" xml:space="preserve"><value>Choisis la finition</value></data>
+  <data name="nonfoil" xml:space="preserve"><value>Ordinaire</value></data>
+  <data name="foil" xml:space="preserve"><value>Brillante (foil)</value></data>
+  <data name="etched" xml:space="preserve"><value>Gravée (etched)</value></data>
+  <data name="NotMatched" xml:space="preserve"><value>Impression à identifier</value></data>
+  <data name="NeedsFinish" xml:space="preserve"><value>Finition à confirmer</value></data>
+  <data name="ApplyPrint" xml:space="preserve"><value>Associer {0} à cet exemplaire de {1} ? Les liens, l’emplacement et les estimations manuelles seront conservés.</value></data>
+  <data name="ChosenPrint" xml:space="preserve"><value>{0} · {1} nº {2} · {3}</value></data>
+  <data name="FlipCard" xml:space="preserve"><value>Retourner la carte</value></data>
+  <data name="NoPhoto" xml:space="preserve"><value>Image indisponible</value></data>
+  <data name="CatalogUnavailable" xml:space="preserve"><value>Impossible de lire le catalogue local. La collection reste accessible.</value></data>
+  <data name="ManualUsed" xml:space="preserve"><value>Estimation manuelle prioritaire</value></data>
+  <data name="PriceNone" xml:space="preserve"><value>Cote indisponible</value></data>
+  <data name="QuoteDetail" xml:space="preserve"><value>{0} $ US ≈ {1}</value></data>
+  <data name="PrevPage" xml:space="preserve"><value>Précédente</value></data>
+  <data name="NextPage" xml:space="preserve"><value>Suivante</value></data>
+  <data name="PageNo" xml:space="preserve"><value>Page {0}</value></data>
+  <data name="ManualPrice" xml:space="preserve"><value>Valeur retenue · CAD</value></data>
+  <data name="KnownTotal" xml:space="preserve"><value>{0} évalués · {1} sans prix</value></data>
+  <data name="MarketLabel" xml:space="preserve"><value>Cote Scryfall</value></data>
+  <data name="NoRate" xml:space="preserve"><value>{0} $ US · conversion indisponible</value></data>
+  <data name="ChooseLabel" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="CatalogRow" xml:space="preserve"><value>{0} · {1}  ·  {2} nº {3}</value></data>
+  <data name="OfflineLoad" xml:space="preserve"><value>Importation du fichier local…</value></data>
+  <data name="ImageOnly" xml:space="preserve"><value>Illustration recto ou verso de la carte</value></data>
+  <data name="RefreshPrompt" xml:space="preserve"><value>Les cotes proviennent de Scryfall et le taux de la Banque du Canada. Chaque appareil télécharge son propre catalogue. Utilise le Wi-Fi pour environ 55 Mo.</value></data>
+  <data name="CatalogHelp" xml:space="preserve"><value>Choisis une impression pour l’ajouter à la collection.</value></data>
+  <data name="StaleTotal" xml:space="preserve"><value>Cotes Scryfall de plus de 24 h. Actualise le catalogue.</value></data>
+  <data name="CatalogPricing" xml:space="preserve"><value>Les montants sont des estimations en dollars canadiens. La saisie manuelle prévaut sur Scryfall. Chaque exemplaire physique compte une seule fois.</value></data>
+  <data name="CompareManual" xml:space="preserve"><value>Variation des estimations manuelles · {0} sur {1} exemplaire(s) comparables</value></data>
+  <data name="RateDate" xml:space="preserve"><value>{0:yyyy-MM-dd}</value></data>
+  <data name="MissingStats" xml:space="preserve"><value>Ouvre une carte pour préciser son impression ou saisir une valeur manuelle.</value></data>
+  <data name="UnknownFx" xml:space="preserve"><value>Taux manquant. Actualise en ligne pour convertir les prix.</value></data>
+  <data name="PendingRef" xml:space="preserve"><value>Référence absente du catalogue local. Actualise le catalogue.</value></data>
+<data name="StorageRule" xml:space="preserve"><value>Boîte par couleur par défaut. Un emplacement personnalisé a priorité.</value></data>
+  <data name="CustomPlace" xml:space="preserve"><value>Cartable ou autre emplacement (facultatif)</value></data>
+  <data name="ChooseBox" xml:space="preserve"><value>Choisir la boîte par couleur</value></data>
+  <data name="BoxW" xml:space="preserve"><value>Boîte blanche</value></data>
+  <data name="BoxU" xml:space="preserve"><value>Boîte bleue</value></data>
+  <data name="BoxB" xml:space="preserve"><value>Boîte noire</value></data>
+  <data name="BoxR" xml:space="preserve"><value>Boîte rouge</value></data>
+  <data name="BoxG" xml:space="preserve"><value>Boîte verte</value></data>
+  <data name="BoxM" xml:space="preserve"><value>Boîte multicolore</value></data>
+  <data name="BoxC" xml:space="preserve"><value>Boîte incolore</value></data>
+  <data name="MissingStorage" xml:space="preserve"><value>Indique le nom, puis choisis une boîte ou précise un emplacement.</value></data>
+  <data name="ManualChange" xml:space="preserve"><value>Deux estimations manuelles du même exemplaire permettent de comparer son évolution.</value></data>
+<data name="Series" xml:space="preserve"><value>Séries</value></data>
+  <data name="ByDate" xml:space="preserve"><value>Plus récentes</value></data>
+  <data name="SetAlpha" xml:space="preserve"><value>De A à Z</value></data>
+  <data name="ByCompletion" xml:space="preserve"><value>Progression</value></data>
+  <data name="ByAmount" xml:space="preserve"><value>Valeur connue</value></data>
+  <data name="AllSets" xml:space="preserve"><value>Toutes les séries</value></data>
+  <data name="StartedSets" xml:space="preserve"><value>Dans ma collection</value></data>
+  <data name="PartialSets" xml:space="preserve"><value>À compléter</value></data>
+  <data name="FullSets" xml:space="preserve"><value>Complètes</value></data>
+  <data name="AllPrints" xml:space="preserve"><value>Toutes les cartes</value></data>
+  <data name="MissingPrints" xml:space="preserve"><value>Manquantes</value></data>
+  <data name="HavePrints" xml:space="preserve"><value>Acquises</value></data>
+  <data name="FindInSet" xml:space="preserve"><value>Carte ou numéro</value></data>
+  <data name="FindSet" xml:space="preserve"><value>Rechercher une série ou un code</value></data>
+  <data name="ReadingSets" xml:space="preserve"><value>Lecture des séries…</value></data>
+  <data name="SetSummary" xml:space="preserve"><value>{0} séries  ·  {1} impressions acquises  ·  {2} cartes à identifier au total</value></data>
+  <data name="ChecklistSummary" xml:space="preserve"><value>{0} / {1} acquises   ·   {2} manquantes   ·   {3} affichées</value></data>
+  <data name="SetCredit" xml:space="preserve"><value>Scryfall · Impressions papier distinctes. La valeur inclut les doubles. * Estimation partielle.</value></data>
+  <data name="WaitWifi" xml:space="preserve"><value>Le catalogue se mettra à jour à la connexion au Wi-Fi. Tu peux aussi lancer le téléchargement manuellement.</value></data>
+  <data name="WorkingCatalog" xml:space="preserve"><value>Scryfall…</value></data>
+  <data name="AlertCatalog" xml:space="preserve"><value>Catalogue !</value></data>
+  <data name="EuroPrices" xml:space="preserve"><value>Cardmarket · Ordinaire {0} €   ·   Brillante {1} €</value></data>
+  <data name="OwnedPrint" xml:space="preserve"><value>Exemplaires en collection · {0}</value></data>
+<data name="TableLabel" xml:space="preserve"><value>PARTIE SUR TABLE</value></data>
+  <data name="Book" xml:space="preserve"><value>Mes parties</value></data>
+  <data name="Arrangement" xml:space="preserve"><value>Disposition</value></data>
+  <data name="FirstPlayer" xml:space="preserve"><value>Premier joueur</value></data>
+  <data name="Roster" xml:space="preserve"><value>Joueurs et decks</value></data>
+  <data name="TableOptions" xml:space="preserve"><value>Thème, minuteries et variantes   ›</value></data>
+  <data name="GroupName" xml:space="preserve"><value>Nom du groupe (facultatif)</value></data>
+  <data name="GameVariant" xml:space="preserve"><value>Variante (facultatif)</value></data>
+  <data name="ThemeTitle" xml:space="preserve"><value>Ambiance</value></data>
+  <data name="GameLimit" xml:space="preserve"><value>Durée totale</value></data>
+  <data name="TurnLimit" xml:space="preserve"><value>Par tour</value></data>
+  <data name="Chess" xml:space="preserve"><value>Temps par joueur</value></data>
+  <data name="BestThree" xml:space="preserve"><value>Deux de trois</value></data>
+  <data name="GameMenu" xml:space="preserve"><value>☰  Partie</value></data>
+  <data name="EndMatch" xml:space="preserve"><value>Terminer</value></data>
+  <data name="CustomGame" xml:space="preserve"><value>Libre</value></data>
+  <data name="Opposite" xml:space="preserve"><value>Face à face</value></data>
+  <data name="Adjacent" xml:space="preserve"><value>Vis-à-vis latéral</value></data>
+  <data name="CameraLayout" xml:space="preserve"><value>Même sens</value></data>
+  <data name="Citadel" xml:space="preserve"><value>Citadelle</value></data>
+  <data name="Twilight" xml:space="preserve"><value>Crépuscule</value></data>
+  <data name="Ink" xml:space="preserve"><value>Encre</value></data>
+  <data name="NoLimit" xml:space="preserve"><value>Sans</value></data>
+  <data name="NoPlan" xml:space="preserve"><value>Sans deck</value></data>
+  <data name="RollFirst" xml:space="preserve"><value>Au hasard</value></data>
+  <data name="SeatNumber" xml:space="preserve"><value>Place {0}</value></data>
+  <data name="InvalidLife" xml:space="preserve"><value>Choisis entre 1 et 999 points de vie.</value></data>
+  <data name="GameError" xml:space="preserve"><value>Impossible de lire ou d’enregistrer la partie sur cet appareil.</value></data>
+  <data name="TurnClock" xml:space="preserve"><value>Tour {0}</value></data>
+  <data name="SeatClock" xml:space="preserve"><value>Joueur {0}</value></data>
+  <data name="PoisonBadge" xml:space="preserve"><value>Poison {0}</value></data>
+  <data name="DamageBadge" xml:space="preserve"><value>Cmd {0}</value></data>
+  <data name="GameNo" xml:space="preserve"><value>Manche {0}</value></data>
+  <data name="Commander" xml:space="preserve"><value>Commandant</value></data>
+  <data name="Partner" xml:space="preserve"><value>Partenaire</value></data>
+  <data name="Poison" xml:space="preserve"><value>Poison</value></data>
+  <data name="Energy" xml:space="preserve"><value>Énergie</value></data>
+  <data name="Experience" xml:space="preserve"><value>Expérience</value></data>
+  <data name="Ring" xml:space="preserve"><value>Anneau</value></data>
+  <data name="Storm" xml:space="preserve"><value>Déluge</value></data>
+  <data name="Monarch" xml:space="preserve"><value>Monarque</value></data>
+  <data name="Initiative" xml:space="preserve"><value>Initiative</value></data>
+  <data name="DayNight" xml:space="preserve"><value>Jour et nuit</value></data>
+  <data name="Day" xml:space="preserve"><value>Jour</value></data>
+  <data name="Night" xml:space="preserve"><value>Nuit</value></data>
+  <data name="DamageFrom" xml:space="preserve"><value>Qui a infligé les dégâts ? Les PV seront ajustés.</value></data>
+  <data name="PauseLeave" xml:space="preserve"><value>Sauvegarder et quitter</value></data>
+  <data name="Counters" xml:space="preserve"><value>Marqueurs et dégâts</value></data>
+  <data name="Roll" xml:space="preserve"><value>Lancer un dé</value></data>
+  <data name="Log" xml:space="preserve"><value>Journal · 30 dernières actions</value></data>
+  <data name="Coin" xml:space="preserve"><value>Pile ou face</value></data>
+  <data name="Heads" xml:space="preserve"><value>Face</value></data>
+  <data name="Tails" xml:space="preserve"><value>Pile</value></data>
+  <data name="LifeUnit" xml:space="preserve"><value>PV</value></data>
+  <data name="Winner" xml:space="preserve"><value>Qui a gagné la manche ?</value></data>
+  <data name="DrawGame" xml:space="preserve"><value>Partie nulle</value></data>
+  <data name="WinnerLine" xml:space="preserve"><value>Victoire de {0}</value></data>
+  <data name="SaveResult" xml:space="preserve"><value>Enregistrer le résultat</value></data>
+  <data name="NoGames" xml:space="preserve"><value>Aucun résultat pour cette catégorie sur cet appareil.</value></data>
+  <data name="ByPerson" xml:space="preserve"><value>Par joueur</value></data>
+  <data name="ByPlan" xml:space="preserve"><value>Par deck</value></data>
+  <data name="BySeat" xml:space="preserve"><value>Par ordre de jeu</value></data>
+  <data name="ByGroup" xml:space="preserve"><value>Par groupe</value></data>
+  <data name="ByVersus" xml:space="preserve"><value>Par confrontation</value></data>
+  <data name="PastGames" xml:space="preserve"><value>Historique</value></data>
+  <data name="WinLine" xml:space="preserve"><value>{0}   ·   {1}/{2}   ·   {3} %   ·   {4}</value></data>
+  <data name="GameStatsHint" xml:space="preserve"><value>Victoires / participations  ·  Taux  ·  Durée moyenne par tour</value></data>
+<data name="AddNext" xml:space="preserve"><value>Ajouter et continuer</value></data>
+  <data name="BadList" xml:space="preserve"><value>Lecture impossible. Choisis un fichier texte UTF-8 ou colle la liste.</value></data>
+  <data name="CameraDenied" xml:space="preserve"><value>Autorise la caméra dans les paramètres de Replenish ou utilise le catalogue.</value></data>
+  <data name="CameraInfo" xml:space="preserve"><value>Cadre une carte à la fois. ML Kit lit son texte sur cet appareil. Les images de la caméra ne sont ni enregistrées ni envoyées. Google peut recevoir des données d’utilisation et de performance.</value></data>
+  <data name="CheckList" xml:space="preserve"><value>Aperçu</value></data>
+  <data name="ChooseEdition" xml:space="preserve"><value>Choisir l’édition et le numéro</value></data>
+  <data name="DuplicateList" xml:space="preserve"><value>Cette liste existe déjà. Enregistrer une autre version sous ce nom ?</value></data>
+  <data name="EditList" xml:space="preserve"><value>Modifier</value></data>
+  <data name="FrameCard" xml:space="preserve"><value>Cadre la carte entière, droite et sans reflet. Garde le bas lisible.  ·  {0} ajoutées</value></data>
+  <data name="ImportDeck" xml:space="preserve"><value>Importer</value></data>
+  <data name="ImportHint" xml:space="preserve"><value>ManaBox, Moxfield ou Mythic Tools. Ouvre un fichier .txt ou colle ta liste. L’import ne crée aucune carte physique.</value></data>
+  <data name="InStock" xml:space="preserve"><value>Stock&#10;{0}/{1}</value></data>
+  <data name="ListCounts" xml:space="preserve"><value>Principal {0}  ·  Commandement {1}  ·  Réserve {2}  ·  {3} lignes sans impression identifiée</value></data>
+  <data name="ListErrors" xml:space="preserve"><value>Vérifie les lignes {0}. Exemple attendu : 1 Biorhythm (ONS) 247</value></data>
+  <data name="ListLimits" xml:space="preserve"><value>Il faut au moins une carte principale. Maximum de 500 lignes de cartes, 2 000 cartes et 256 ko.</value></data>
+  <data name="ListTag" xml:space="preserve"><value>Liste  ·  {0}</value></data>
+  <data name="OpenTxt" xml:space="preserve"><value>Ouvrir .txt</value></data>
+  <data name="PasteHere" xml:space="preserve"><value>1 Dina, Essence Brewer (SOC) 1&#10;11 Forest&#10;...&#10;&#10;Sideboard:&#10;1 Swamp</value></data>
+  <data name="PickLeader" xml:space="preserve"><value>Touche une carte principale en un seul exemplaire pour la désigner comme commandant ou la remettre dans le deck. Le stock reste inchangé.</value></data>
+  <data name="Scan" xml:space="preserve"><value>Scanner</value></data>
+  <data name="ScanAgain" xml:space="preserve"><value>Reprendre</value></data>
+  <data name="ScanError" xml:space="preserve"><value>Caméra indisponible. Réessaie ou utilise le catalogue.</value></data>
+  <data name="ScanPlace" xml:space="preserve"><value>Indique un emplacement pour cette carte.</value></data>
+  <data name="ScanWait" xml:space="preserve"><value>Préparation du scanner…  ·  {0} ajoutées</value></data>
+  <data name="StorageAuto" xml:space="preserve"><value>Emplacement facultatif · boîte par couleur par défaut</value></data>
+  <data name="UniqueName" xml:space="preserve"><value>Choisis un nom de deck qui n’est pas déjà utilisé.</value></data>
+  <data name="ZoneMain" xml:space="preserve"><value>Principal</value></data>
+  <data name="ZoneCommander" xml:space="preserve"><value>Commandant</value></data>
+  <data name="ZoneSideboard" xml:space="preserve"><value>Réserve</value></data>
+  <data name="ZoneMaybe" xml:space="preserve"><value>À évaluer</value></data>
+  <data name="ZoneCompanion" xml:space="preserve"><value>Compagnon</value></data>
+  <data name="SaveList" xml:space="preserve"><value>Importer le deck</value></data>
+  <data name="TestList" xml:space="preserve"><value>Tester le deck</value></data>
+  <data name="PrintRead" xml:space="preserve"><value>Édition reconnue · Vérifie la finition. Stock {0} · Ajoutées {1}</value></data>
+  <data name="CheckPrint" xml:space="preserve"><value>Vérifie la carte, l’édition et la finition. Stock {0} · Ajoutées {1}</value></data>
+  <data name="PickPrint" xml:space="preserve"><value>Plusieurs impressions possibles. Touche l’édition pour choisir. · {1} ajoutées</value></data>
+  <data name="DamageHelp" xml:space="preserve"><value>Dégâts de combat reçus par {0}. Choisis la source. Chaque point retire aussi 1 PV.</value></data>
+  <data name="DamageShort" xml:space="preserve"><value>CMD {0}/21</value></data>
+  <data name="DamageLong" xml:space="preserve"><value>CMD · J{0}{1}  {2}/21</value></data>
+  <data name="LifeHint" xml:space="preserve"><value>PV de {0}</value></data>
+  <data name="DamageAccess" xml:space="preserve"><value>Dégâts de commandant reçus par {0}, maximum individuel {1} sur 21</value></data>
+  <data name="ScanFocus" xml:space="preserve"><value>Analyse {0} · Centre la carte dans le cadre. Touche le titre pour faire la mise au point.</value></data>
+  <data name="ScanLight" xml:space="preserve"><value>Analyse {0} · Évite les ombres et les reflets. Si nécessaire, cherche le nom dans Catalogue.</value></data>
+  <data name="ScanChecking" xml:space="preserve"><value>Vérification de {0}… Garde la carte immobile.</value></data>
+  <data name="ScanSymbol" xml:space="preserve"><value>Illustration et symbole reconnus · Vérifie la finition. Stock {0} · Ajoutées {1}</value></data>
+  <data name="ScanArt" xml:space="preserve"><value>Illustration reconnue · Confirme l’édition en touchant son nom. Ajoutées {1}</value></data>
+  <data name="LabOpen" xml:space="preserve"><value>Analyser</value></data>
+  <data name="LabRefresh" xml:space="preserve"><value>Actualiser les données</value></data>
+  <data name="LabReadOnly" xml:space="preserve"><value>Les essais ne modifient ni le deck ni la collection.</value></data>
+  <data name="LabLoading" xml:space="preserve"><value>Préparation de l’analyse locale…</value></data>
+  <data name="LabLoadHint" xml:space="preserve"><value>Le premier chargement peut prendre une minute. En l’absence de cache, Replenish télécharge les données publiques de Scryfall et Commander Spellbook. Tu peux revenir à la liste à tout moment.</value></data>
+  <data name="LabPartial" xml:space="preserve"><value>Données partielles ou actualisation impossible.</value></data>
+  <data name="LabSource" xml:space="preserve"><value>Scryfall Oracle · {0}     /     Commander Spellbook · {1}     /     {2:N0} combinaisons indexées     •     Dates de téléchargement local</value></data>
+  <data name="LabFailed" xml:space="preserve"><value>Opération impossible. Réessaie ou actualise les données.</value></data>
+  <data name="LabPick" xml:space="preserve"><value>Ajouter ou retirer un commandant pour cette analyse</value></data>
+  <data name="LabOverview" xml:space="preserve"><value>Diagnostic</value></data>
+  <data name="LabMana" xml:space="preserve"><value>Mana et tirages</value></data>
+  <data name="LabRoles" xml:space="preserve"><value>Rôles et synergies</value></data>
+  <data name="LabCombo" xml:space="preserve"><value>Combos</value></data>
+  <data name="LabInventory" xml:space="preserve"><value>Collection et pistes</value></data>
+  <data name="LabResults" xml:space="preserve"><value>Résultats</value></data>
+  <data name="LabEmpty" xml:space="preserve"><value>Ce deck ne contient encore aucune carte à analyser.</value></data>
+  <data name="LabUnknown" xml:space="preserve"><value>{0} carte(s) sans valeur de mana connue. Résultats partiels · {1}</value></data>
+  <data name="LabAnalysis" xml:space="preserve"><value>ANALYSE DU DECK    /    SIMULATION LOCALE</value></data>
+  <data name="LabNoLeader" xml:space="preserve"><value>Liste sans commandant</value></data>
+  <data name="LabZones" xml:space="preserve"><value>Bibliothèque {0}    ·    Commandement {1}    /    Hors calcul • réserve et compagnon {2}    ·    pistes {3}</value></data>
+  <data name="LabLeaderHint" xml:space="preserve"><value>Si tu joues en Commander, choisis ton commandant ci-dessus pour l’exclure des tirages et filtrer les combos par identité couleur.</value></data>
+  <data name="LabSize" xml:space="preserve"><value>Cartes du deck</value></data>
+  <data name="LabLands" xml:space="preserve"><value>Terrains</value></data>
+  <data name="LabAverage" xml:space="preserve"><value>Mana moyen hors terrains</value></data>
+  <data name="LabComplete" xml:space="preserve"><value>Combos complets</value></data>
+  <data name="LabChecks" xml:space="preserve"><value>Contrôles de format</value></data>
+  <data name="LabFormat" xml:space="preserve"><value>Format</value></data>
+  <data name="LabAny" xml:space="preserve"><value>Choisir un format</value></data>
+  <data name="LabSizeFault" xml:space="preserve"><value>{0} cartes dans le deck. Cible de {1}.</value></data>
+  <data name="LabLeaderFault" xml:space="preserve"><value>Vérifie la zone de commandement.</value></data>
+  <data name="LabSideFault" xml:space="preserve"><value>Plus de 15 cartes en réserve.</value></data>
+  <data name="LabSideNote" xml:space="preserve"><value>La réserve et le compagnon sont exclus des contrôles Commander.</value></data>
+  <data name="LabDuplicate" xml:space="preserve"><value>{0} · vérifier le nombre d’exemplaires autorisés.</value></data>
+  <data name="LabOffColor" xml:space="preserve"><value>{0} · hors identité couleur.</value></data>
+  <data name="LabCaveat" xml:space="preserve"><value>Contrôles indicatifs de taille, doublons et légalités Oracle. L’identité couleur dépend du commandant choisi. Les exceptions, partenaires et brackets restent à vérifier.</value></data>
+  <data name="LabNextSteps" xml:space="preserve"><value>Main de départ</value></data>
+  <data name="LabKeep" xml:space="preserve"><value>{0:P1} de chances d’avoir 2 à 4 terrains</value></data>
+  <data name="LabRoleOdds" xml:space="preserve"><value>{0} · {1} dans la bibliothèque   /   {2:P0} d’en voir au moins une sur 7</value></data>
+  <data name="LabStockHint" xml:space="preserve"><value>{0} exemplaire(s) à trouver dans la collection.</value></data>
+  <data name="LabExplore" xml:space="preserve"><value>Tester la base de mana   ›</value></data>
+  <data name="LabCurve" xml:space="preserve"><value>Courbe de mana</value></data>
+  <data name="LabLegend" xml:space="preserve"><value>Total par coût   •   permanents en mauve + éphémères et rituels en orange</value></data>
+  <data name="LabCurveData" xml:space="preserve"><value>Total {0}  ·  Moyenne {1:N2}  ·  Médiane {2}  ·  Avec terrains {3:N2}</value></data>
+  <data name="LabBalance" xml:space="preserve"><value>Besoins et production</value></data>
+  <data name="LabBalanceHint" xml:space="preserve"><value>Symboles hybrides répartis entre leurs couleurs. Sources potentielles, sans garantie de disponibilité immédiate.</value></data>
+  <data name="LabColorRow" xml:space="preserve"><value>{0}  ·  {1:0.##} symboles  /  {2} sources dont {3} terrains</value></data>
+  <data name="LabColorW" xml:space="preserve"><value>Blanc</value></data>
+  <data name="LabColorU" xml:space="preserve"><value>Bleu</value></data>
+  <data name="LabColorB" xml:space="preserve"><value>Noir</value></data>
+  <data name="LabColorR" xml:space="preserve"><value>Rouge</value></data>
+  <data name="LabColorG" xml:space="preserve"><value>Vert</value></data>
+  <data name="LabColorC" xml:space="preserve"><value>Incolore</value></data>
+  <data name="LabAccess" xml:space="preserve"><value>Au moins un terrain de cette couleur sur 7 cartes · {0:P1}</value></data>
+  <data name="LabNoOdds" xml:space="preserve"><value>Les probabilités exigent au moins 7 cartes en bibliothèque et leurs valeurs de mana.</value></data>
+  <data name="LabOdds" xml:space="preserve"><value>Simulation des sorties</value></data>
+  <data name="LabOddsHint" xml:space="preserve"><value>Calcul exact sans remise. On échange des sorts contre des terrains ou l’inverse, à taille constante. Sans mulligan, rampe, pioche supplémentaire ni vérification des couleurs.</value></data>
+  <data name="LabTurn" xml:space="preserve"><value>Tour {0}</value></data>
+  <data name="LabChange" xml:space="preserve"><value>{0} terrain(s)</value></data>
+  <data name="LabDrawFirst" xml:space="preserve"><value>Pioche au tour 1</value></data>
+  <data name="LabHit" xml:space="preserve"><value>Au moins {0} terrains sur {1} cartes vues    •    {2} terrains → {3:P1}    /    Deck actuel {4:P1}</value></data>
+  <data name="LabFirstHand" xml:space="preserve"><value>Sur les 7 premières cartes    ·    0 à 1 terrain {0:P1}    ·    2 à 4 terrains {1:P1}    ·    5 à 7 terrains {2:P1}</value></data>
+  <data name="LabProfile" xml:space="preserve"><value>Profil stratégique</value></data>
+  <data name="LabHeuristic" xml:space="preserve"><value>Détection par indices dans le texte Oracle. Une carte peut servir plusieurs rôles. Déplie un rôle pour vérifier ses cartes. Les paires proposées sont des pistes de jeu.</value></data>
+  <data name="LabTypes" xml:space="preserve"><value>Types de cartes</value></data>
+  <data name="LabExamples" xml:space="preserve"><value>À examiner ensemble · {0} + {1}</value></data>
+  <data name="LabRamp" xml:space="preserve"><value>Accélération</value></data>
+  <data name="LabDraw" xml:space="preserve"><value>Pioche</value></data>
+  <data name="LabRemove" xml:space="preserve"><value>Interaction ciblée</value></data>
+  <data name="LabSweep" xml:space="preserve"><value>Gestion de masse</value></data>
+  <data name="LabTutor" xml:space="preserve"><value>Recherche</value></data>
+  <data name="LabProtect" xml:space="preserve"><value>Protection</value></data>
+  <data name="LabLifeGain" xml:space="preserve"><value>Gain de vie</value></data>
+  <data name="LabDrain" xml:space="preserve"><value>Perte de vie adverse</value></data>
+  <data name="LabSacrifice" xml:space="preserve"><value>Sacrifice</value></data>
+  <data name="LabDeath" xml:space="preserve"><value>Déclenchements de mort</value></data>
+  <data name="LabTokens" xml:space="preserve"><value>Jetons</value></data>
+  <data name="LabGrave" xml:space="preserve"><value>Récursion</value></data>
+  <data name="LabCounters" xml:space="preserve"><value>Marqueurs</value></data>
+  <data name="LabNoData" xml:space="preserve"><value>Données de combos indisponibles. Utilise Actualiser les données.</value></data>
+  <data name="LabGap0" xml:space="preserve"><value>Complets</value></data>
+  <data name="LabGap1" xml:space="preserve"><value>À une carte</value></data>
+  <data name="LabGap2" xml:space="preserve"><value>À deux cartes</value></data>
+  <data name="LabSearch" xml:space="preserve"><value>Carte ou effet en anglais · Entrée pour filtrer</value></data>
+  <data name="LabOnlyOwned" xml:space="preserve"><value>Pièces manquantes en stock</value></data>
+  <data name="LabComboHint" xml:space="preserve"><value>Combos à cartes nommées. Complet signifie que les cartes figurent dans la liste. Vérifie les prérequis et les zones de départ dans Commander Spellbook. Les textes source restent en anglais.</value></data>
+  <data name="LabPage" xml:space="preserve"><value>{0} résultats     ·     Page {1} sur {2}</value></data>
+  <data name="LabAvailable" xml:space="preserve"><value>En collection · {0}</value></data>
+  <data name="LabNeed" xml:space="preserve"><value>À trouver · {0}</value></data>
+  <data name="LabSteps" xml:space="preserve"><value>Voir les étapes</value></data>
+  <data name="LabOwned" xml:space="preserve"><value>Exemplaires possédés</value></data>
+  <data name="LabPrice" xml:space="preserve"><value>Valeur estimée · {0}/{1} cotés</value></data>
+  <data name="LabStockMethod" xml:space="preserve"><value>Stock par nom, toutes éditions et finitions confondues, y compris les cartes partagées. La valeur utilise seulement les impressions et finitions cotées de la liste.</value></data>
+  <data name="LabShortlist" xml:space="preserve"><value>Cartes à envisager</value></data>
+  <data name="LabSuggestionHint" xml:space="preserve"><value>Classées par disponibilité puis par nombre de combos complétés. ✓ indique une carte de ta collection. Vérifie la légalité avant toute modification.</value></data>
+  <data name="LabUnlock" xml:space="preserve"><value>{0} combo(s)   ›</value></data>
+  <data name="LabMissing" xml:space="preserve"><value>Cartes manquantes</value></data>
+  <data name="LabCopy" xml:space="preserve"><value>Copier la liste</value></data>
+  <data name="LabCopied" xml:space="preserve"><value>Liste copiée</value></data>
+  <data name="LabRecordHint" xml:space="preserve"><value>Manches terminées dans le compteur local. Les duels et tables multijoueurs sont inclus. Les manches où plusieurs joueurs utilisent ce même deck sont exclues.</value></data>
+  <data name="LabPreview" xml:space="preserve"><value>Enregistre ce deck puis sélectionne-le dans le compteur de vie pour suivre ses résultats.</value></data>
+  <data name="LabNoGames" xml:space="preserve"><value>Aucune manche terminée pour ce deck sur ce PC.</value></data>
+  <data name="LabTotal" xml:space="preserve"><value>Toutes les manches</value></data>
+  <data name="LabFirst" xml:space="preserve"><value>En commençant</value></data>
+  <data name="LabLater" xml:space="preserve"><value>En jouant après</value></data>
+  <data name="LabRecord" xml:space="preserve"><value>{0} manche(s)   ·   {1} victoire(s)   /   {2} défaite(s)   /   {3} nulle(s)</value></data>
+  <data name="LabProducerList" xml:space="preserve"><value>Sources · {0}</value></data>
+  <data name="LabTrial" xml:space="preserve"><value>Essai temporaire   /   {0}</value></data>
+  <data name="LabDelta" xml:space="preserve"><value>Mana moyen {0} → {1}   ·   Terrains {2} → {3}   ·   Combos complets {4} → {5}</value></data>
+  <data name="LabUndoTrial" xml:space="preserve"><value>Rétablir la liste</value></data>
+  <data name="LabSwap" xml:space="preserve"><value>Essayer</value></data>
+  <data name="LabSwapPick" xml:space="preserve"><value>Quelle carte remplacer par {0} dans la simulation ?</value></data>
+  <data name="LabLocB" xml:space="preserve"><value>Champ de bataille</value></data>
+  <data name="LabLocH" xml:space="preserve"><value>Main</value></data>
+  <data name="LabLocG" xml:space="preserve"><value>Cimetière</value></data>
+  <data name="LabLocE" xml:space="preserve"><value>Exil</value></data>
+  <data name="LabLocL" xml:space="preserve"><value>Bibliothèque</value></data>
+  <data name="LabLocC" xml:space="preserve"><value>Zone de commandement</value></data>
+  <data name="LabLocS" xml:space="preserve"><value>Pile</value></data>
+  <data name="LabStored" xml:space="preserve"><value>Deck : {0}</value></data>
+  <data name="LabFileDeck" xml:space="preserve"><value>Ajouter à la collection</value></data>
+  <data name="LabImportHint" xml:space="preserve"><value>ManaBox, Moxfield ou Mythic Tools. Ouvre un fichier .txt ou colle ta liste. À l’import, tu pourras aussi ranger les cartes dans la collection.</value></data>
+  <data name="LabFileQuestion" xml:space="preserve"><value>Ajouter les cartes de « {0} » à ta collection ?</value></data>
+  <data name="LabMainOnly" xml:space="preserve"><value>Oui, principal et commandants</value></data>
+  <data name="LabWithSide" xml:space="preserve"><value>Oui, avec réserve et compagnon</value></data>
+  <data name="LabListOnly" xml:space="preserve"><value>Non, importer la liste seule</value></data>
+  <data name="LabFilePreview" xml:space="preserve"><value>{0} nouveaux exemplaires&#10;{1} à déplacer depuis un rangement&#10;{2} déjà dans ce deck&#10;{3} liés sans déplacement (autre deck ou conflit)&#10;{4} nouveaux sans impression confirmée&#10;&#10;Les exemplaires de même édition et finition sont réutilisés. Sans édition, toute impression de même finition convient. Les pistes sont exclues.</value></data>
+  <data name="LabFinishError" xml:space="preserve"><value>Finition impossible à confirmer pour « {0} ». Vérifie l’édition ou actualise le catalogue. Aucun changement enregistré.</value></data>
+  <data name="LabOptimize" xml:space="preserve"><value>Optimiser</value></data>
+  <data name="LabPower" xml:space="preserve"><value>Puissance estimée · Replenish</value></data>
+  <data name="LabBracket" xml:space="preserve"><value>Bracket Commander suggéré</value></data>
+  <data name="LabBracket2" xml:space="preserve"><value>Battlecruiser</value></data>
+  <data name="LabBracket3" xml:space="preserve"><value>Clash</value></data>
+  <data name="LabBracket4" xml:space="preserve"><value>High-Power</value></data>
+  <data name="LabBracket5" xml:space="preserve"><value>Unlimited</value></data>
+  <data name="LabPowerDelta" xml:space="preserve"><value>Puissance et bracket   {0}   →   {1}</value></data>
+  <data name="LabIncompletePower" xml:space="preserve"><value>Évaluation suspendue. Actualise Oracle et Commander Spellbook et vérifie les cartes non reconnues.</value></data>
+  <data name="LabExplainScore" xml:space="preserve"><value>Détail des points</value></data>
+  <data name="LabFormula" xml:space="preserve"><value>Vitesse {0}/20 · proportion de sorts de valeur 0 à 2&#10;Accès {1}/20 · pioche + 2 × recherche&#10;Accélération {2}/15 · sources hors terrains&#10;Interaction {3}/15 · retrait + protection + 2 × nettoyage&#10;Impact {4}/10 · 2 × Game Changers&#10;Combos {5}/20 · recettes complètes + 3 × paires à fort impact&#10;&#10;Chaque axe est plafonné. Les rôles se recoupent. Les prérequis, le pilotage et le tour de victoire ne sont pas simulés.</value></data>
+  <data name="LabEvidence" xml:space="preserve"><value>{0} Game Changers   ·   {1} mana rapide   ·   {2} paires à vérifier</value></data>
+  <data name="LabFast" xml:space="preserve"><value>Mana rapide</value></data>
+  <data name="LabExtra" xml:space="preserve"><value>Tours supplémentaires</value></data>
+  <data name="LabDenial" xml:space="preserve"><value>Déni de terrains possible</value></data>
+  <data name="LabPair" xml:space="preserve"><value>Paires</value></data>
+  <data name="LabReasons" xml:space="preserve"><value>Voir les cartes et les critères</value></data>
+  <data name="LabBracketNeeds" xml:space="preserve"><value>Choisis le format Commander et désigne le commandant pour estimer le bracket.</value></data>
+  <data name="LabBracketGuide" xml:space="preserve"><value>Grille bêta Wizards du 14 décembre 2026. Par défaut 2, le 1 dépend du thème choisi. Le 3 accepte jusqu’à trois Game Changers sans mana rapide. Le 4 permet jusqu’à six, dont trois de mana rapide. Une paire à fort impact ou plusieurs cartes de tours supplémentaires suggèrent au moins 4. Au-delà des plafonds ou en cas de déni massif de terrains, vérifier le 5. Confirme les prérequis des paires, le rythme et les intentions avec la table. Le 5 n’implique pas nécessairement le cEDH.</value></data>
+  <data name="LabEstimate" xml:space="preserve"><value>Estimation locale. Le bracket dépend aussi du plan de jeu. Le score ne prédit pas le taux de victoire.</value></data>
+  <data name="LabOpenSlots" xml:space="preserve"><value>Effets à vérifier   {0}</value></data>
+  <data name="LabSlotHint" xml:space="preserve"><value>Ces recettes exigent des effets génériques. Vérifie leurs conditions et les cartes pouvant les remplir. Elles sont exclues du score et des combos complets.</value></data>
+  <data name="LabCheckSlots" xml:space="preserve"><value>Cartes nommées réunies</value></data>
+  <data name="LabSlots" xml:space="preserve"><value>Effet requis · {0}</value></data>
+  <data name="LabChooseFormat" xml:space="preserve"><value>Format requis</value></data>
+  <data name="LabFormatNeeded" xml:space="preserve"><value>Dans la vue d’ensemble, choisis ton format. En Commander, sélectionne aussi ton commandant pour filtrer les couleurs.</value></data>
+  <data name="LabEndTrial" xml:space="preserve"><value>Annule l’essai pour choisir un autre remplacement.</value></data>
+  <data name="LabCut" xml:space="preserve"><value>Carte à remplacer</value></data>
+  <data name="LabToBuy" xml:space="preserve"><value>Manquante</value></data>
+  <data name="LabAutoCut" xml:space="preserve"><value>Choix auto</value></data>
+  <data name="LabAutoHint" xml:space="preserve"><value>{0:N0} cartes Oracle distinctes. Le choix automatique protège le commandant et les terrains, puis privilégie la carte qui défait le moins de combos et remplit le moins de rôles détectés.</value></data>
+  <data name="LabOriginal" xml:space="preserve"><value>{0}   /   {1}</value></data>
+  <data name="LabPool" xml:space="preserve"><value>{0:N0} options examinées en {1}. Le classement tient compte des combos, des rôles communs, des synergies et du coût de mana. Vérifie le texte des cartes avant tout achat.</value></data>
+  <data name="LabBest" xml:space="preserve"><value>Meilleure synergie estimée</value></data>
+  <data name="LabBudget" xml:space="preserve"><value>Alternative moins chère</value></data>
+  <data name="LabOnHand" xml:space="preserve"><value>En collection   ·   0 $ CA à acheter</value></data>
+  <data name="LabComboImpact" xml:space="preserve"><value>Combos après échange   +{0}   /   −{1}</value></data>
+  <data name="LabPartners" xml:space="preserve"><value>Avec {0}</value></data>
+  <data name="LabSave" xml:space="preserve"><value>Économie sur le premier choix   ·   {0}</value></data>
+  <data name="LabOracle" xml:space="preserve"><value>Texte Oracle</value></data>
+  <data name="LabTryCut" xml:space="preserve"><value>Essayer à la place de {0}</value></data>
+  <data name="LabNoMatch" xml:space="preserve"><value>Aucune suggestion compatible avec cette carte et ce format.</value></data>
+  <data name="LabAlreadyFree" xml:space="preserve"><value>Le premier choix est déjà en collection. Son coût d’acquisition est nul.</value></data>
+  <data name="LabNoPrice" xml:space="preserve"><value>Prix du premier choix inconnu. Impossible de confirmer une économie.</value></data>
+  <data name="LabNoBudget" xml:space="preserve"><value>Aucune option comparable à un prix inférieur vérifié.</value></data>
+  <data name="LabCollectionPick" xml:space="preserve"><value>Autre option en collection</value></data>
+  <data name="LabPriceBasis" xml:space="preserve"><value>Prix Scryfall du {0}, convertis en $ CA. Minimum connu parmi les éditions et finitions, hors livraison. Une carte en collection peut déjà servir dans un autre deck. Une fonction similaire ne garantit pas le même effet.</value></data>
+  <data name="LabTooMany" xml:space="preserve"><value>Plus de deux commandants sont enregistrés. Vérifie les zones avant d’interpréter le rapport.</value></data>
+  <data name="LabOnlyFirst" xml:space="preserve"><value>Simuler avec {0} comme seul commandant</value></data>
+  <data name="LabSoloNote" xml:space="preserve"><value>Simulation avec {0} uniquement en zone de commandement. La liste enregistrée reste intacte.</value></data>
+  <data name="LabLeaderCheck" xml:space="preserve"><value>Tu as marqué plus de deux commandants. Pour en retirer, annule puis clique sur les lignes concernées. Conserver ces zones quand même ?</value></data>
+  <data name="LabRemoveGame" xml:space="preserve"><value>Supprimer cette partie</value></data>
+  <data name="LabGameConfirm" xml:space="preserve"><value>Supprimer définitivement « {0} » de l’historique local et de ses statistiques ?</value></data>
+  <data name="LabDelete" xml:space="preserve"><value>Supprimer</value></data>
+  <data name="LabManage" xml:space="preserve"><value>Gérer</value></data>
+  <data name="LabManageDeck" xml:space="preserve"><value>Gérer le deck</value></data>
+  <data name="LabRead" xml:space="preserve"><value>Agrandir la carte</value></data>
+  <data name="LabDeleteCopy" xml:space="preserve"><value>Supprimer cet exemplaire</value></data>
+  <data name="LabFindRow" xml:space="preserve"><value>Chercher par nom, type ou édition</value></data>
+  <data name="LabAllZones" xml:space="preserve"><value>Toutes les sections</value></data>
+  <data name="LabRowMenu" xml:space="preserve"><value>Options de la carte</value></data>
+  <data name="LabZoom" xml:space="preserve"><value>Image seule</value></data>
+  <data name="LabRules" xml:space="preserve"><value>Afficher le texte</value></data>
+  <data name="LabNoRules" xml:space="preserve"><value>Aucun texte de règles disponible pour cette carte dans le catalogue local.</value></data>
+  <data name="LabPracticeHint" xml:space="preserve"><value>Survole pour prévisualiser. Clique sur la carte pour la lire.</value></data>
+  <data name="LabPlayCard" xml:space="preserve"><value>Jouer</value></data>
+  <data name="LabTakeBack" xml:space="preserve"><value>Reprendre</value></data>
+  <data name="LabUnsorted" xml:space="preserve"><value>À ranger</value></data>
+  <data name="LabOtherBox" xml:space="preserve"><value>Autres cartes</value></data>
+  <data name="LabDetach" xml:space="preserve"><value>Délier</value></data>
+  <data name="LabDetachConfirm" xml:space="preserve"><value>Délier l’exemplaire de « {0} » du deck « {1} » ? Il reste dans ta collection. S’il y est rangé, il retourne dans sa boîte par couleur. La liste importée reste intacte.</value></data>
+  <data name="LabPcOnly" xml:space="preserve"><value>Les anciennes versions Android ne montrent pas encore les retraits de la liste ou des liens.</value></data>
+  <data name="LabRemoveLine" xml:space="preserve"><value>Retirer toute la ligne (×{0})</value></data>
+  <data name="LabMinusOne" xml:space="preserve"><value>Retirer 1 du deck</value></data>
+  <data name="LabEditDeck" xml:space="preserve"><value>Retirer du deck</value></data>
+  <data name="LabReduce" xml:space="preserve"><value>Retirer {0} × {1} de la section « {2} » du deck « {3} » ? Les exemplaires restent dans ta collection. Ceux rangés dans ce deck retournent dans leur boîte par couleur.</value></data>
+  <data name="LabClearZone" xml:space="preserve"><value>Vider la section « {0} » ({1})</value></data>
+  <data name="LabClearRows" xml:space="preserve"><value>Vider toute la section « {0} » du deck « {1} » ({2} cartes), y compris les lignes masquées par la recherche ? Les cartes restent dans ta collection. Celles rangées dans ce deck retournent dans leur boîte par couleur.</value></data>
+  <data name="LabDeleteDeck" xml:space="preserve"><value>Supprimer le deck</value></data>
+  <data name="LabDeleteDeckConfirm" xml:space="preserve"><value>Supprimer « {0} », sa liste et ses liens ? Les exemplaires restent dans ta collection. Les cartes rangées dans ce deck retournent dans leur boîte par couleur. Cette suppression est définitive.</value></data>
+  <data name="LabDeleteCopyConfirm" xml:space="preserve"><value>Supprimer définitivement de la collection cet exemplaire de {0} ({1} {2} · {3}) rangé dans « {4} » ? Liens retirés avec cet exemplaire — {5}. Les listes importées sont conservées.</value></data>
+  <data name="LabAllInPlace" xml:space="preserve"><value>{0} · {1} exemplaires au total</value></data>
+  <data name="LabErasePlace" xml:space="preserve"><value>Supprimer tous les exemplaires</value></data>
+  <data name="LabSortOut" xml:space="preserve"><value>Vider et reclasser par couleur</value></data>
+  <data name="LabEraseConfirm" xml:space="preserve"><value>Supprimer définitivement les {0} exemplaires de « {1} » de la collection, y compris les cartes masquées par les filtres ? Leurs liens seront retirés. Les listes importées restent intactes.</value></data>
+  <data name="LabSortConfirm" xml:space="preserve"><value>Déplacer les {0} exemplaires de « {1} » vers leurs boîtes par couleur ? Les cartes sans couleur connue ou déjà dans leur boîte vont dans « À ranger » ou « Autres cartes ». Les liens avec les decks restent intacts.</value></data>
+  <data name="LabMatUndo" xml:space="preserve"><value>Annuler</value></data>
+  <data name="LabMatRedo" xml:space="preserve"><value>Rétablir</value></data>
+  <data name="LabMatToken" xml:space="preserve"><value>Jeton</value></data>
+  <data name="LabMatShuffle" xml:space="preserve"><value>Mélanger</value></data>
+  <data name="LabMatDraw" xml:space="preserve"><value>Piocher</value></data>
+  <data name="LabMatTools" xml:space="preserve"><value>Actions de jeu</value></data>
+  <data name="LabMatTurn" xml:space="preserve"><value>Tour {0}</value></data>
+  <data name="LabMatLife" xml:space="preserve"><value>{0} PV</value></data>
+  <data name="LabMatDrop" xml:space="preserve"><value>Glisse une carte ici pour la jouer</value></data>
+  <data name="LabMatGestures" xml:space="preserve"><value>Clic pour jouer ou engager   ·   Clic droit pour les actions   ·   Survol pour lire</value></data>
+  <data name="LabMatLibrary" xml:space="preserve"><value>Bibliothèque</value></data>
+  <data name="LabMatGraveyard" xml:space="preserve"><value>Cimetière</value></data>
+  <data name="LabMatExile" xml:space="preserve"><value>Exil</value></data>
+  <data name="LabMatCommand" xml:space="preserve"><value>Commandant</value></data>
+  <data name="LabMatReserve" xml:space="preserve"><value>Réserve</value></data>
+  <data name="LabMatRead" xml:space="preserve"><value>Agrandir la carte</value></data>
+  <data name="LabMatToHand" xml:space="preserve"><value>Mettre en main</value></data>
+  <data name="LabMatPlay" xml:space="preserve"><value>Jouer</value></data>
+  <data name="LabMatTapped" xml:space="preserve"><value>Jouer engagée</value></data>
+  <data name="LabMatTap" xml:space="preserve"><value>Engager</value></data>
+  <data name="LabMatUntap" xml:space="preserve"><value>Dégager</value></data>
+  <data name="LabMatIncrease" xml:space="preserve"><value>Ajouter un marqueur</value></data>
+  <data name="LabMatDecrease" xml:space="preserve"><value>Retirer un marqueur</value></data>
+  <data name="LabMatFlip" xml:space="preserve"><value>Transformer</value></data>
+  <data name="LabMatThaw" xml:space="preserve"><value>Autoriser le dégagement</value></data>
+  <data name="LabMatFreeze" xml:space="preserve"><value>Garder engagée au prochain tour et aux suivants</value></data>
+  <data name="LabMatCopy" xml:space="preserve"><value>Créer une copie</value></data>
+  <data name="LabMatRemove" xml:space="preserve"><value>Retirer le jeton</value></data>
+  <data name="LabMatTop" xml:space="preserve"><value>Dessus de la bibliothèque</value></data>
+  <data name="LabMatBottom" xml:space="preserve"><value>Dessous de la bibliothèque</value></data>
+  <data name="LabMatInspect" xml:space="preserve"><value>Explorer la pile</value></data>
+  <data name="LabMatLook" xml:space="preserve"><value>Regarder la première carte</value></data>
+  <data name="LabMatMill" xml:space="preserve"><value>Meuler une carte</value></data>
+  <data name="LabMatPoison" xml:space="preserve"><value>Poison</value></data>
+  <data name="LabMatEnergy" xml:space="preserve"><value>Énergie</value></data>
+  <data name="LabMatPest" xml:space="preserve"><value>Parasite 1/1</value></data>
+  <data name="LabMatSaproling" xml:space="preserve"><value>Saprobionte 1/1</value></data>
+  <data name="LabMatTreasure" xml:space="preserve"><value>Trésor</value></data>
+  <data name="LabMatFood" xml:space="preserve"><value>Nourriture</value></data>
+  <data name="LabMatOther" xml:space="preserve"><value>Personnaliser…</value></data>
+  <data name="LabMatName" xml:space="preserve"><value>Nom et force/endurance</value></data>
+  <data name="LabMatFinish" xml:space="preserve"><value>Terminer cet essai ?</value></data>
+  <data name="LabMatTemporary" xml:space="preserve"><value>Le plateau et son historique seront effacés. Ta collection et ton deck resteront intacts.</value></data>
+  <data name="LabMatUntapAll" xml:space="preserve"><value>Tout dégager</value></data>
+  <data name="LabMatDie" xml:space="preserve"><value>Lancer un dé à 20 faces</value></data>
+  <data name="LabMatBigger" xml:space="preserve"><value>Agrandir les permanents</value></data>
+  <data name="LabMatSmaller" xml:space="preserve"><value>Réduire les permanents</value></data>
+  <data name="LabMatHelp" xml:space="preserve"><value>Gestes et raccourcis</value></data>
+  <data name="LabMatKeys" xml:space="preserve"><value>Glisse une carte vers sa destination. Clique sur le titre d’une pile pour l’explorer. Le clic droit affiche les actions disponibles.&#10;&#10;Sur une carte survolée&#10;V  Agrandir    B  Jouer    T  Engager ou dégager&#10;H  Main    G  Cimetière    E  Exil    C  Commandement&#10;L  Dessus    Maj+L  Dessous    X  Copier    F  Transformer&#10;+ ou −  Marqueurs&#10;&#10;D  Piocher    S  Mélanger    U  Tout dégager&#10;N  Tour suivant, dégagement et pioche&#10;Ctrl+Z  Annuler    Ctrl+Y  Rétablir&#10;&#10;Le mulligan redonne sept cartes. Mets ensuite les cartes de ton choix sous la bibliothèque. Les effets et les coûts se gèrent à la main.</value></data>
+  <data name="LabMatRestart" xml:space="preserve"><value>Recommencer l’essai</value></data>
+  <data name="LabMatAI" xml:space="preserve"><value>Défier l’IA</value></data>
+  <data name="LabMatDuelTitle" xml:space="preserve"><value>Face à l’IA   ·   {0}</value></data>
+  <data name="LabMatSettings" xml:space="preserve"><value>FORMAT ET MANCHES</value></data>
+  <data name="LabMatRival" xml:space="preserve"><value>DECK ADVERSE</value></data>
+  <data name="LabMatConstructed" xml:space="preserve"><value>Construit  ·  60 cartes et plus  ·  20 PV</value></data>
+  <data name="LabMatOne" xml:space="preserve"><value>Manche unique</value></data>
+  <data name="LabMatThree" xml:space="preserve"><value>Deux manches gagnantes</value></data>
+  <data name="LabMatRandomFirst" xml:space="preserve"><value>Premier joueur au hasard</value></data>
+  <data name="LabMatMeFirst" xml:space="preserve"><value>Je commence</value></data>
+  <data name="LabMatAiFirst" xml:space="preserve"><value>L’IA commence</value></data>
+  <data name="LabMatPrecon" xml:space="preserve"><value>Préconstruit</value></data>
+  <data name="LabMatCollection" xml:space="preserve"><value>Mes decks</value></data>
+  <data name="LabMatPublic" xml:space="preserve"><value>Moxfield  ·  tirage public</value></data>
+  <data name="LabMatFiles" xml:space="preserve"><value>Tirage parmi mes exports Moxfield</value></data>
+  <data name="LabMatStart" xml:space="preserve"><value>Lancer le duel</value></data>
+  <data name="LabMatPreNote" xml:space="preserve"><value>Listes MTGJSON d’origine. Les préconstruits historiques peuvent contenir des cartes sorties du format.</value></data>
+  <data name="LabMatLocalNote" xml:space="preserve"><value>Les decks de taille compatible sont proposés, y compris le tien pour un match miroir.</value></data>
+  <data name="LabMatPublicNote" xml:space="preserve"><value>Tirage de listes Moxfield publiques via l’archive cEDH de Konrad Höffner. Une copie est incluse pour jouer hors ligne.</value></data>
+  <data name="LabMatSixtyNote" xml:space="preserve"><value>Le tirage direct nécessite un accès approuvé par Moxfield. Choisis le format précis ou utilise le tirage parmi tes exports. Le choix générique recherche des decks Standard.</value></data>
+  <data name="LabMatFileNote" xml:space="preserve"><value>Sélectionne un ou plusieurs fichiers .txt. Pour une liste de 100 cartes sans section Commander, la première créature légendaire est retenue si elle est en première ligne.</value></data>
+  <data name="LabMatChooseFiles" xml:space="preserve"><value>Choisir les fichiers et lancer</value></data>
+  <data name="LabMatModel" xml:space="preserve"><value>Entraînement 1 contre 1. Le mana, les combats et certains sorts sont simulés. Les capacités complexes, la pile et les combos restent partiels. Le journal et le menu ••• permettent de suivre et d’ajuster les effets.</value></data>
+  <data name="LabMatInvalid" xml:space="preserve"><value>Cette liste contient {0} cartes principales et {1} commandant(s). Prévois 100 cartes commandant compris, ou au moins 60 cartes sans commandant.</value></data>
+  <data name="LabMatLoading" xml:space="preserve"><value>Préparation des deux bibliothèques et lecture des cartes Scryfall…</value></data>
+  <data name="LabMatNoOracle" xml:space="preserve"><value>Catalogue Oracle indisponible. Actualise les données dans Analyse puis réessaie.</value></data>
+  <data name="LabMatNoPublic" xml:space="preserve"><value>Aucune liste publique accessible pour ce format. Utilise le tirage parmi tes exports Moxfield ou choisis un autre adversaire.</value></data>
+  <data name="LabMatMissing" xml:space="preserve"><value>Cartes absentes des données Oracle. Actualise l’analyse. Exemples — {0}</value></data>
+  <data name="LabMatNoRival" xml:space="preserve"><value>Aucune liste compatible et complète dans la sélection.</value></data>
+  <data name="LabMatUnlisted" xml:space="preserve"><value>Scryfall signale au moins une carte non autorisée ou inconnue dans ce format. Continuer en entraînement libre ?</value></data>
+  <data name="LabMatPracticeOnly" xml:space="preserve"><value>Entraînement libre</value></data>
+  <data name="LabMatRetry" xml:space="preserve"><value>Préparation interrompue. Vérifie les données de la liste et réessaie.</value></data>
+  <data name="LabMatJournal" xml:space="preserve"><value>Journal IA</value></data>
+  <data name="LabMatAll" xml:space="preserve"><value>Tous / aucun</value></data>
+  <data name="LabMatQuit" xml:space="preserve"><value>Retour au test libre</value></data>
+  <data name="LabMatResetBlocks" xml:space="preserve"><value>Effacer les blocs</value></data>
+  <data name="LabMatRematch" xml:space="preserve"><value>Revanche</value></data>
+  <data name="LabMatGoOpening" xml:space="preserve"><value>Garder la main</value></data>
+  <data name="LabMatGoMain" xml:space="preserve"><value>Combat</value></data>
+  <data name="LabMatGoAttack" xml:space="preserve"><value>Résoudre</value></data>
+  <data name="LabMatGoSecond" xml:space="preserve"><value>Fin du tour</value></data>
+  <data name="LabMatGoBlock" xml:space="preserve"><value>Résoudre les blocs</value></data>
+  <data name="LabMatGoResult" xml:space="preserve"><value>Manche suivante</value></data>
+  <data name="LabMatEnemy" xml:space="preserve"><value>IA   ·   {0}     |     {1} PV     ·     Main  {2}     ·     Bibliothèque  {3}     ·     Cimetière  {4}</value></data>
+  <data name="LabMatBottomOwed" xml:space="preserve"><value>Clique sur {0} carte(s) à placer sous la bibliothèque, puis garde ta main.</value></data>
+  <data name="LabMatFirst" xml:space="preserve"><value>Tu commences. Garde ta main ou demande un mulligan.</value></data>
+  <data name="LabMatSecondPlayer" xml:space="preserve"><value>L’IA commence après ton choix de main.</value></data>
+  <data name="LabMatSelectBlock" xml:space="preserve"><value>Blocage de {0}   ·   Clique sur ta créature pour l’assigner ou la retirer.</value></data>
+  <data name="LabMatHintMain" xml:space="preserve"><value>Phase principale   ·   Joue un terrain et tes sorts. Le mana est payé automatiquement.</value></data>
+  <data name="LabMatHintAttack" xml:space="preserve"><value>Attaque   ·   Clique sur tes attaquants, puis sur Résoudre. L’IA choisit ses blocs.</value></data>
+  <data name="LabMatHintSecond" xml:space="preserve"><value>Après le combat   ·   Joue tes derniers sorts ou passe la main à l’IA.</value></data>
+  <data name="LabMatHintBlock" xml:space="preserve"><value>Défense   ·   Clique sur un attaquant orange puis sur ton bloqueur. Un bloqueur par attaquant.</value></data>
+  <data name="LabMatPickEnemy" xml:space="preserve"><value>Sélectionne d’abord une créature attaquante de l’IA.</value></data>
+  <data name="LabMatChooseAttack" xml:space="preserve"><value>Choisir cet attaquant</value></data>
+  <data name="LabMatManualOut" xml:space="preserve"><value>Effet manuel · retirer du champ</value></data>
+  <data name="LabMatManualTap" xml:space="preserve"><value>Effet manuel · engager ou dégager</value></data>
+  <data name="LabMatEnemyLife" xml:space="preserve"><value>Ajuster les PV de l’IA</value></data>
+  <data name="LabMatManualDraw" xml:space="preserve"><value>Piocher pour un effet</value></data>
+  <data name="LabMatDamage" xml:space="preserve"><value>Dégâts de commandant</value></data>
+  <data name="LabMatCmdDetails" xml:space="preserve"><value>{0} · {1} — {2}/21 infligés · taxe +{3}</value></data>
+  <data name="LabMatConcede" xml:space="preserve"><value>Concéder la manche</value></data>
+  <data name="LabMatForfeit" xml:space="preserve"><value>Accorder cette manche à l’IA ?</value></data>
+  <data name="LabMatCannot" xml:space="preserve"><value>Action indisponible.</value></data>
+  <data name="LabMatMustBottom" xml:space="preserve"><value>Place les cartes du mulligan sous la bibliothèque en cliquant dessus.</value></data>
+  <data name="LabMatMainOnly" xml:space="preserve"><value>Garde ta main et joue pendant ta phase principale.</value></data>
+  <data name="LabMatLandUsed" xml:space="preserve"><value>Tu as déjà joué ton terrain ce tour-ci.</value></data>
+  <data name="LabMatNeedMana" xml:space="preserve"><value>Mana disponible insuffisant. Vérifie les couleurs et les sources dégagées.</value></data>
+  <data name="LabMatNotReady" xml:space="preserve"><value>Cette créature ne peut pas attaquer ce tour-ci.</value></data>
+  <data name="LabMatBadBlock" xml:space="preserve"><value>Ce blocage est impossible. Vérifie le vol, la portée et l’engagement.</value></data>
+  <data name="LabMatYouStart" xml:space="preserve"><value>Manche {0} · Tu commences</value></data>
+  <data name="LabMatBotStart" xml:space="preserve"><value>Manche {0} · L’IA commence</value></data>
+  <data name="LabMatWin" xml:space="preserve"><value>Victoire   ·   {0} – {1}</value></data>
+  <data name="LabMatLoss" xml:space="preserve"><value>Défaite   ·   {0} – {1}</value></data>
+  <data name="LabMatDrawGame" xml:space="preserve"><value>Manche nulle   ·   {0} – {1}</value></data>
+  <data name="LabMatBegin" xml:space="preserve"><value>À toi · Tour {0}</value></data>
+  <data name="LabMatYouPlay" xml:space="preserve"><value>Tu joues {0}</value></data>
+  <data name="LabMatBotPlay" xml:space="preserve"><value>IA · {0}</value></data>
+  <data name="LabMatRamp" xml:space="preserve"><value>Terrain cherché · {0}</value></data>
+  <data name="LabMatPartial" xml:space="preserve"><value>Effet non résolu automatiquement · {0}</value></data>
+  <data name="LabMatOut" xml:space="preserve"><value>Sortie du champ · {0}</value></data>
+  <data name="LabMatYourAttack" xml:space="preserve"><value>Tes attaquants · {0}</value></data>
+  <data name="LabMatTheirAttack" xml:space="preserve"><value>Attaquants IA · {0}</value></data>
+  <data name="LabMatPair" xml:space="preserve"><value>{1} bloque {0}</value></data>
+  <data name="LabMatDealt" xml:space="preserve"><value>Dégâts infligés · {0}</value></data>
+  <data name="LabMatTaken" xml:space="preserve"><value>Dégâts reçus · {0}</value></data>
+  <data name="LabMatThinking" xml:space="preserve"><value>Tour IA · {0}</value></data>
+  <data name="LabMatFirstChoice" xml:space="preserve"><value>Qui commence la prochaine manche ?</value></data>
+  <data name="LabMatSwap" xml:space="preserve"><value>Échanger une carte</value></data>
+  <data name="LabMatTemporarySwap" xml:space="preserve"><value>Les changements de réserve s’appliquent aux manches suivantes du match seulement.</value></data>
+  <data name="LabMatOutCard" xml:space="preserve"><value>Du deck vers la réserve</value></data>
+  <data name="LabMatInCard" xml:space="preserve"><value>De la réserve vers le deck</value></data>
+  <data name="LabMatNoVictim" xml:space="preserve"><value>Il faut une autre créature à sacrifier.</value></data>
+  <data name="LabMatNotReadyDina" xml:space="preserve"><value>Dina doit être dégagée et ne plus avoir le mal d’invocation.</value></data>
+  <data name="LabMatActivate" xml:space="preserve"><value>Activer Dina · 2 manas et engagement</value></data>
+  <data name="LabMatVictim" xml:space="preserve"><value>Créature à sacrifier</value></data>
+  <data name="LabMatRecipient" xml:space="preserve"><value>Créature qui reçoit les marqueurs</value></data>
+  <data name="LabMatDinaGain" xml:space="preserve"><value>Dina · +{1} PV et {1} marqueur(s) sur {0}</value></data>
+  <data name="LabMatDinaDraw" xml:space="preserve"><value>Dina · une carte piochée</value></data>
+  <data name="LabMatSacrifice" xml:space="preserve"><value>Sacrifier pour un effet</value></data>
+  <data name="LabMatDrain" xml:space="preserve"><value>{0} · drain de 1 PV</value></data>
+  <data name="LabMatSoldier" xml:space="preserve"><value>Emmara · soldat 1/1 avec lien de vie</value></data>
+</root>

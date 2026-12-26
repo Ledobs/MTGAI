@@ -1,0 +1,49 @@
+#if WINDOWS
+using DeckLab.Domain;
+using DeckLab.Persistence;
+using static DeckLab.Domain.PlayZone;
+namespace DeckLab.Client;
+public partial class PlayDesk
+{
+    internal static Window Sandbox(string dir,string mode)
+    {
+        var page=new ContentPage();
+        var win=new Window(page){Title="Replenish · "+mode,Width=mode=="precon"?1920:1422,Height=mode=="precon"?1080:768};
+        page.Loaded+=async (_,_)=>{
+            var cache=Path.Combine(Path.GetTempPath(),"ReplenishDuelImages");
+            Directory.CreateDirectory(cache);
+            CardPhoto.Network=new(new ScryfallStore(Path.Combine(cache,"empty.sqlite")),cache);
+            var data=new AnalysisSources(dir);
+            await Task.Run(()=>data.Load(false,default,true));
+            var lines=ListImport.Parse(File.ReadAllText(Directory.GetFiles(dir,"*MoxField*.txt").First())).Lines;
+            lines[0]=lines[0] with {Zone=DeckZone.Commander};
+            var player=new TrainingDeck("Dina-blood-massacre","Commander",lines);
+            var other=TrainingLibrary.Included.First(d=>d.Name.Contains("Rograkh Silas Storm Combo"));
+            if(mode=="precon") other=TrainingLibrary.Included.First(d=>d.Source=="SCD");
+            if(mode=="local") other=player;
+            if(mode=="60") player=other=TrainingLibrary.Included.First(d=>d.Fits(false));
+            var m=new TrainingMatch(player,other,data.Cards,mode=="60"?20:40,false,mode!="rog",52080);
+            if(mode=="sylvan")
+            {
+                m.Advance();
+                var t=m.You;
+                foreach(var card in t.In(Hand)) t.Move(card.Id,Library,bottom:true);
+                foreach(string name in new[]{"Forest","Forest","Sylvan Library","Blood Artist"})
+                    t.Move(t.In(Library).First(c=>c.Copy.Name==name).Id,name=="Forest"?Field:Hand,
+                        t.Battlefield.Count==0?0:.15,.5);
+                m.Stops.Add(DuelStep.Draw);
+            }
+            var id=Guid.NewGuid();
+            var view=new Snapshot(Array.Empty<Copy>(),new Deck[]{new(id,player.Name,player.Source)},0,null){Lists=new Dictionary<Guid,DeckLine[]>{{id,player.Lines}}};
+            var desk=new PlayDesk(m.You,player.Name,view,id,data,()=>win.Page=new ContentPage(),()=>{},()=>false,(_,_,_)=>{}) {duel=m};
+            page.Content=desk;
+            if(mode=="lobby")
+            {
+                desk.duel=null;
+                desk.Loaded+=(_,_)=>desk.OpenLobby(null,EventArgs.Empty);
+            }
+        };
+        return win;
+    }
+}
+#endif

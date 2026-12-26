@@ -1,0 +1,298 @@
+using DeckLab.Domain;
+using DeckLab.Persistence;
+using static DeckLab.Client.Words;
+
+namespace DeckLab.Client;
+
+public partial class PlayDesk
+{
+    TrainingMatch? duel;
+    Guid? selectedAttacker;
+    string message="";
+    static Button DuelButton(string text,Action click,bool primary=false)
+    {
+        var button=new Button{Text=text,MinimumHeightRequest=40,FontAttributes=FontAttributes.Bold};
+        if(primary) {button.BackgroundColor=Color.FromArgb("#FFB369");button.TextColor=Color.FromArgb("#211426");}
+        button.Clicked+=(_,_)=>click();
+        return button;
+    }
+    static Label Line(string text,string ink="#EDECF7",double size=15)=>new()
+        {Text=text,TextColor=Color.FromArgb(ink),FontSize=size,LineBreakMode=LineBreakMode.WordWrap};
+    void Overlay(View content)
+    {
+        ClearPointer();
+        if(content.Parent is Grid old) old.Remove(content);
+        Lobby.Content=new ScrollView{Content=new Grid{Padding=22,MaximumWidthRequest=810,
+            HorizontalOptions=LayoutOptions.Fill,Children={content}}};
+        Lobby.IsVisible=true;
+    }
+    void CloseOverlay() {Lobby.IsVisible=false;Lobby.Content=null;}
+    static Picker PickOne(string[] names,int first=0)=>new()
+    {
+        ItemsSource=names,SelectedIndex=first,FontSize=16,TextColor=Colors.White,
+        BackgroundColor=Color.FromArgb("#252438"),HeightRequest=44
+    };
+
+    void OpenLobby(object? sender,EventArgs e)
+    {
+        if(duel!=null) { Journal();return; }
+        if(TrainingDeck.From(collection,playerId) is not {} player) return;
+        bool commander=player.Leaders>0;
+        if(!player.Fits(commander))
+        {
+            Info(M("AI"),M("Invalid",player.Main,player.Leaders));return;
+        }
+        var format=PickOne(commander?["Commander  ·  40 PV · maison à deux, première pioche et mulligan gratuit","Duel Commander historique · 20 PV · maison"]:
+            [M("Constructed"),"Standard","Pioneer","Modern","Legacy","Vintage","Pauper"]);
+        if(!commander && Array.FindIndex(format.ItemsSource.Cast<string>().ToArray(),x=>x.Equals(player.Source,StringComparison.OrdinalIgnoreCase)) is int known && known>0)
+            format.SelectedIndex=known;
+        var series=PickOne([M("One"),M("Three")],commander?0:1);
+        var coin=PickOne([M("RandomFirst"),M("MeFirst"),M("AiFirst")]);
+        var precons=TrainingLibrary.Included.Where(d=>d.Source!="Moxfield" && d.Fits(commander)).ToArray();
+        var local=collection.Decks.Select(d=>TrainingDeck.From(collection,d.Id)!).Where(d=>d.Fits(commander))
+            .OrderBy(d=>d.Name).ToArray();
+        var sources=new List<string>{M("Precon"),M("Collection"),M("Public"),M("Files")};
+        if(commander) sources.Add("Archive cEDH hors ligne · choisir une liste");
+        var archive=TrainingLibrary.Included.Where(d=>d.Source=="Moxfield").OrderBy(d=>d.Name).ToArray();
+        var source=PickOne(sources.ToArray());
+        var mode=PickOne(["Entraînement · reprises permises","Simulation stricte · validation locale"]);
+        var seed=new Entry{Placeholder="Graine facultative · 52080 pour reproduire le duel",TextColor=Colors.White};
+        var choice=PickOne(precons.Select(d=>d.Name).ToArray());
+        var note=Line("","#AABED7",14);
+        var warning=Line("","#FFCC91");
+        var run=DuelButton(M("Start"),()=>{},true);
+        var back=DuelButton(T("Return"),CloseOverlay);
+        var setup=new VerticalStackLayout{Spacing=9};
+        var section=new Grid{ColumnDefinitions={new(GridLength.Star),new(GridLength.Star)},ColumnSpacing=12};
+        section.Add(series);
+        section.Add(coin,1);
+        setup.Add(back);
+        setup.Add(Line(M("DuelTitle",deck),"#FFCB91",24));
+        setup.Add(Line(M("Settings"),"#AEBDD3",13));
+        setup.Add(format);setup.Add(mode);setup.Add(seed);
+        setup.Add(section);
+        setup.Add(Line(M("Rival"),"#AEBDD3",13));
+        setup.Add(source);setup.Add(choice);setup.Add(note);
+        setup.Add(Line(M("Model"),"#D2CFE7",14));
+        setup.Add(warning);setup.Add(run);
+        void RefreshChoice()
+        {
+            int kind=source.SelectedIndex;
+            choice.IsVisible=kind is 0 or 1 or 4;
+            choice.ItemsSource=kind==4?archive.Select(d=>d.Name).ToArray():kind==0?precons.Select(x=>x.Name+"   ·   "+x.Source).ToArray():
+                local.Select(x=>x.Name+"   ·   "+(x.Main+x.Leaders)).ToArray();
+            choice.SelectedIndex=choice.Items.Count==0?-1:0;
+            note.Text=kind switch {
+                0=>M("PreNote"),1=>M("LocalNote"),2=>M(commander?"PublicNote":"SixtyNote"),4=>"Copie cEDH du 25 décembre 2026",_=>M("FileNote") };
+            warning.Text="";
+            run.Text=kind==3?M("ChooseFiles"):M("Start");
+        }
+        RefreshChoice();
+        source.SelectedIndexChanged+=(_,_)=>RefreshChoice();
+        run.Clicked+=async (_,_)=>
+        {
+            int kind=source.SelectedIndex, i=choice.SelectedIndex;
+            if((kind<2 || kind==4) && i<0) return;
+            setup.IsEnabled=false;
+            warning.Text=M("Loading");
+            try
+            {
+                var formatKey=commander?"commander":format.SelectedIndex==0?"":format.Items[format.SelectedIndex].ToLowerInvariant();
+                using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(90));
+                var ct=timeout.Token;
+                if(analysis.Cards.Count==0) await Task.Run(()=>analysis.Load(false,ct,oracleOnly:true),ct);
+                var index=analysis.Cards;
+                if(index.Count==0) {warning.Text=M("NoOracle");return;}
+                bool Fits(TrainingDeck d)=>d.Fits(commander) && d.Missing(index).Length==0;
+
+                TrainingDeck? other=null;
+                if(kind==0) other=precons[i];
+                if(kind==1) other=local[i];
+                if(kind==4) other=archive[i];
+                if(kind==2)
+                {
+                    TrainingDeck[] pool=[];
+                    string? agent=Environment.GetEnvironmentVariable("REPLENISH_MOXFIELD_AGENT");
+                    if(!string.IsNullOrWhiteSpace(agent))
+                    {
+                        try { other=await TrainingLibrary.Live(agent,formatKey==""?"standard":formatKey,ct); }
+                        catch(Exception ex) when(!ct.IsCancellationRequested) {System.Diagnostics.Debug.WriteLine(ex.Message);}
+                    }
+                    if(other==null && commander)
+                    {
+                        try {pool=await TrainingLibrary.Latest(ct);}
+                        catch(Exception ex) when(!ct.IsCancellationRequested) {System.Diagnostics.Debug.WriteLine(ex.Message);}
+                        if(!pool.Any(Fits)) pool=TrainingLibrary.Included.Where(x=>x.Source=="Moxfield").ToArray();
+                        other=pool.Where(Fits).OrderBy(_=>Random.Shared.Next()).FirstOrDefault();
+                    }
+                    if(other==null) {warning.Text=M("NoPublic");return;}
+                }
+                if(kind==3)
+                {
+                    var files=await FilePicker.Default.PickMultipleAsync(new PickOptions{PickerTitle=T("OpenTxt")});
+                    List<TrainingDeck> pool=[];
+                    if(files==null) return;
+                    foreach(var file in files.Take(150))
+                    {
+                        var f=new FileInfo(file.FullPath);
+                        if(f.Length>256000 || !f.Extension.Equals(".txt",StringComparison.OrdinalIgnoreCase)) continue;
+                        var parsed=ListImport.Parse(await File.ReadAllTextAsync(f.FullName,ct));
+                        if(!parsed.Valid) continue;
+                        var lines=parsed.Lines;
+                        if(commander && !lines.Any(l=>l.Zone==DeckZone.Commander) &&
+                            lines[0] is {Zone:DeckZone.Main,Quantity:1} first &&
+                            index.GetValueOrDefault(first.Name)?.Type.Contains("Legendary Creature")==true)
+                            lines[0]=first with {Zone=DeckZone.Commander};
+                        TrainingDeck item=new(System.IO.Path.GetFileNameWithoutExtension(f.Name),"TXT",lines);
+                        if(Fits(item)) pool.Add(item);
+                    }
+                    other=pool.OrderBy(_=>Random.Shared.Next()).FirstOrDefault();
+                }
+                if(other==null) {warning.Text=M("NoRival");return;}
+                string[] missing=[..player.Missing(index),..other.Missing(index)];
+                if(missing.Length>0){warning.Text=M("Missing",string.Join(", ",missing.Take(4)));return;}
+                if(game.CanUndo && !await Owner.DisplayAlertAsync(M("Finish"),M("Temporary"),T("Ok"),T("Cancel"))) return;
+                if(!IsLoaded) return;
+                string profile=commander && format.SelectedIndex==1?"duel":formatKey;
+                int? shuffle=int.TryParse(seed.Text,out var n)?n:null;
+                if(!string.IsNullOrWhiteSpace(seed.Text) && shuffle==null){warning.Text="Graine entière requise.";return;}
+                Preview(player,other,profile,mode.SelectedIndex==1,()=>
+                {
+                    duel=new(player,other,index,commander && format.SelectedIndex==0?40:20,
+                        series.SelectedIndex==1,coin.SelectedIndex switch {1=>true,2=>false,_=>Random.Shared.Next(2)==0},
+                        shuffle,mode.SelectedIndex==1,profile);
+                    SyncDesk();
+                },()=>Overlay(setup));
+            }
+            catch(OperationCanceledException) {warning.Text=M("Retry");}
+            catch(Exception ex) { System.Diagnostics.Debug.WriteLine(ex);warning.Text=M("Retry"); }
+            finally { setup.IsEnabled=true;if(warning.Text==M("Loading")) warning.Text=""; }
+        };
+        Overlay(setup);
+    }
+    string EventText(DuelEvent item)=>item.Key switch {
+        "Trace"=>item.Args[0].ToString()!,
+        "Refused"=>"Refus · "+Issue(item.Args[0].ToString()!),
+        _=>M(item.Key,item.Args)};
+    async void OpenUrl(string url)
+    {
+        try {if(!await Launcher.Default.OpenAsync(new Uri(url))) Info("Lien","Navigateur indisponible.");}
+        catch(Exception){Info("Lien","Impossible d’ouvrir la page. Tu peux copier son adresse.");}
+    }
+    async void CopyUrl(TrainingDeck d)
+    {
+        if(d.MoxfieldUrl is not {} url) return;
+        try {await Clipboard.Default.SetTextAsync(url);message="Lien copié · "+url;Render();}
+        catch(Exception){Info("Copier le lien",url);}
+    }
+    void ShowDeck(object? sender,EventArgs e)
+    {
+        var d=duel!.Opponent;
+        if(d.MoxfieldUrl is {} url) OpenUrl(url);else LocalDeck(d,CloseOverlay);
+    }
+    void CopyDeck(object? sender,EventArgs e)=>CopyUrl(duel!.Opponent);
+    void DeckLinks(VerticalStackLayout body,TrainingDeck d,Action back)
+    {
+        if(d.MoxfieldUrl is {} url)
+        {
+            body.Add(DuelButton(d.Name,()=>OpenUrl(url)));
+            var row=new HorizontalStackLayout{Spacing=8};
+            row.Add(DuelButton("Voir sur Moxfield ↗",()=>OpenUrl(url)));
+            row.Add(DuelButton("Copier le lien",()=>CopyUrl(d)));body.Add(row);
+        }
+        else body.Add(Line(d.Name+" · Lien Moxfield indisponible","#FFCB91",17));
+        body.Add(Line((d.Revision!=null?"Archive cEDH · "+d.Revision[..Math.Min(8,d.Revision.Length)]:d.Source)+
+            (d.Copied!=null?" · copie "+d.Copied:"")+(d.ListDate!=null?" · liste "+d.ListDate:"")));
+        body.Add(DuelButton("Liste locale et couverture Oracle",()=>LocalDeck(d,back)));
+    }
+    Script? ReadProgram(string name)=>analysis.Cards.TryGetValue(DeckStudy.Canonical(name),out var r)?TrainingOracle.Compile(r):null;
+    string Coverage(TrainingDeck d)
+    {
+        var cards=d.Lines.Where(l=>l.Zone is DeckZone.Main or DeckZone.Commander).Select(l=>ReadProgram(l.Name)).ToArray();
+        var clauses=cards.OfType<Script>().SelectMany(s=>s.Instructions).ToArray();
+        return $"{cards.Count(s=>s?.Status=="Pris en charge")}/{cards.Length} lignes reconnues · {cards.Count(s=>s?.Status=="Partiel")} partielles · {cards.Count(s=>s==null || s.Status=="Inconnu")} inconnues · {clauses.Count(o=>o.Code!=Op.Unknown)}/{clauses.Length} clauses";
+    }
+    void LocalDeck(TrainingDeck d,Action back)
+    {
+        var body=new VerticalStackLayout{Spacing=8};
+        body.Add(DuelButton("Retour",back));body.Add(Line(d.Name,"#FFCB91",21));
+        body.Add(Line(Coverage(d)));
+        foreach(var l in d.Lines)
+        {
+            var p=ReadProgram(l.Name);
+            body.Add(Line($"{l.Quantity} × {l.Name} · {(l.Zone==DeckZone.Commander?"Commandement":l.Zone==DeckZone.Main?"Deck":"Réserve")} · {p?.Status??"Absent"}","#9AEDD5"));
+            if(p!=null) body.Add(Line(string.Join("\n",p.Instructions.Select(i=>(i.Code==Op.Unknown?"? ":"✓ ")+i.Clause)),"#D0CBDD",14));
+        }
+        Overlay(body);
+    }
+    void Preview(TrainingDeck player,TrainingDeck other,string profile,bool strict,Action start,Action back)
+    {
+        var body=new VerticalStackLayout{Spacing=8};
+        body.Add(DuelButton("Retour au choix",back));
+        body.Add(Line((profile==""?"Construit libre":profile)+" · Oracle local "+analysis.OracleDate?.ToString("yyyy-MM-dd"),"#FFCB91",20));
+        DeckLinks(body,other,()=>Overlay(body));body.Add(Line(Coverage(other)));
+        body.Add(DuelButton(player.Name+" · couverture",()=>LocalDeck(player,()=>Overlay(body))));
+        body.Add(Line(Coverage(player)));
+        var issues=new[]{player,other}.SelectMany(d=>TrainingOracle.Verify(d,analysis.Cards,profile).Select(i=>d.Name+" · "+i)).ToArray();
+        if(issues.Length>0) body.Add(Line("Profil non validé · "+string.Join(" / ",issues.Take(8)),"#FFC589"));
+        body.Add(Line("Les clauses inconnues demandent une intervention. Le mode strict ne certifie pas la légalité en tournoi."));
+        if(!strict || issues.Length==0) body.Add(DuelButton(strict?"Commencer en simulation stricte":"Commencer l’entraînement",start,true));
+        Overlay(body);
+    }
+    void Journal()
+    {
+        if(duel==null) return;
+        var body=new VerticalStackLayout{Spacing=9};
+        body.Add(DuelButton(T("Return"),CloseOverlay));
+        body.Add(Line(duel.Status+" · "+TrainingMatch.RulesEdition,"#FFCB91",19));
+        body.Add(Line((duel.Format==""?"Construit libre":duel.Format)+" · "+duel.Strategy.Description));
+        if(duel.Step==DuelStep.Result) body.Add(Line("Graine de la série · "+duel.Seed));
+        DeckLinks(body,duel.Opponent,Journal);
+        body.Add(DuelButton(deck+" · couverture",()=>LocalDeck(duel.Player,Journal)));
+        int page=0;
+        var rows=new VerticalStackLayout{Spacing=6};
+        void MoreRows()
+        {
+            foreach(var e in duel.Log.Reverse().Skip(page++*25).Take(25))
+            {
+                var row=new Grid{ColumnDefinitions={new(GridLength.Star),new(205)},ColumnSpacing=5};
+                row.Add(Line(EventText(e),e.Key=="Refused"?"#FFC284":"#E3E4EB"));
+                row.Add(DuelButton("Pourquoi cette action ?",()=>Explain(e)),1);
+                rows.Add(row);
+                if(duel.Available(e.DecisionId) && duel.Log.First(v=>v.DecisionId==e.DecisionId)==e)
+                    rows.Add(DuelButton("Reprendre avant cette décision",()=>RewindTo(e.DecisionId)));
+            }
+        }
+        body.Add(rows);MoreRows();
+        if(duel.Log.Count>25) body.Add(DuelButton("Afficher les événements précédents",MoreRows));
+        Overlay(body);
+    }
+    void Explain(DuelEvent e)
+    {
+        var b=new VerticalStackLayout{Spacing=9};
+        b.Add(DuelButton("Retour au journal",Journal));
+        b.Add(Line(EventText(e),"#FFCB91",21));b.Add(Line(e.Context));
+        var q=new Entry{Placeholder="Ta question sur cette action",TextColor=Colors.White};
+        var answer=Line("","#9BEFD4",17);
+        void Reply(string question)
+        {
+            var text=question.ToLowerInvariant();
+            answer.Text=text.Contains("coût") || text.Contains("pay") || text.Contains("mana")?
+                (e.Detail==""?"Aucun paiement vérifié dans cet événement.":e.Detail):
+                text.Contains("pourquoi") || text.Contains("tactique")?
+                (e.Tactic==""?"Motif tactique non consigné.":e.Tactic):
+                text.Contains("permis") || text.Contains("légal") || text.Contains("règle")?
+                (e.Key=="Refused"?"Action refusée. "+EventText(e):DuelRulings.Explain(e)):
+                "Réponse non vérifiée. L’index local distingue permission, paiement et tactique.";
+        }
+        b.Add(q);b.Add(DuelButton("Poser la question",()=>Reply(q.Text??"")));
+        foreach(var label in new[]{"Est-ce permis ?","Comment le coût a-t-il été payé ?","Pourquoi l’IA a-t-elle fait ce choix ?"})
+            b.Add(DuelButton(label,()=>Reply(label)));
+        b.Add(answer);Reply("permis");
+        if(e.Key=="Refused") b.Add(Line(DuelRulings.Explain(e)));
+        b.Add(Line(e.Detail+"\n"+e.Oracle));
+        b.Add(DuelButton(TrainingMatch.RulesEdition+" · "+(e.Rule==""?"référence non vérifiée":e.Rule),()=>OpenUrl(TrainingMatch.RulesUrl)));
+        if((EventText(e)+e.Oracle).Contains("Sylvan Library")) b.Add(DuelButton("Dominaria Remastered · p. 34–35",()=>OpenUrl(TrainingMatch.LibraryUrl)));
+        Overlay(b);
+    }
+}

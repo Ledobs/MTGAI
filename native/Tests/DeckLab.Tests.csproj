@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <EmbeddedResource Include="../App/Resources/ons.rpl" LogicalName="ons.rpl" />
+    <ProjectReference Include="../Persistence/DeckLab.Persistence.csproj" />
+    <ProjectReference Include="../Sync/DeckLab.Sync.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

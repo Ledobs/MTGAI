@@ -1,0 +1,198 @@
+using static DeckLab.Domain.PlayZone;
+
+namespace DeckLab.Domain;
+
+public enum DuelStep { Opening, Untap, Upkeep, Draw, Main, Combat, Attack, Block, FirstStrike, Damage, EndCombat, Second, End, Cleanup, Result }
+public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance }
+public record DuelEvent(string Key,params object[] Args)
+{
+    public int DecisionId {get;init;}
+    public string Detail {get;init;}="";
+    public string Rule {get;init;}="";
+    public string Oracle {get;init;}="";
+    public string Tactic {get;init;}="";
+    public string Context {get;init;}="";
+}
+public record StackItem(bool Human,PlayCard Source,Instruction Effect,Guid? Target=null,bool Spell=false,
+    double X=0,double Y=0,int Amount=0);
+public record LibraryPlan(Guid Card,bool Pay);
+
+public sealed partial class TrainingMatch
+{
+    readonly IReadOnlyDictionary<string,OracleCard> index;
+    TrainingDeck player;
+    readonly TrainingDeck opponent;
+    public TrainingDeck Player=>player;
+    public TrainingDeck Opponent=>opponent;
+    public int Life {get;}
+    public int Target {get;}
+    public int Seed {get;}
+    public bool Strict {get;private set;}
+    public bool Assisted {get;private set;}
+    public string Format {get;}
+    public string Mode=>Assisted?"Assisté":Strict?"Strict":"Entraînement";
+    public int Wins {get;private set;}
+    public int Losses {get;private set;}
+    public int GameNumber {get;private set;}
+    public bool Complete=>Wins>=Target || Losses>=Target;
+    public bool Starts=>humanFirst;
+    public PracticeTable You {get;private set;}=null!;
+    public PracticeTable Bot {get;private set;}=null!;
+    public DuelStep Step {get;private set;}
+    public Decision Choice {get;private set;}
+    public bool HumanTurn {get;private set;}
+    public bool Priority=>Choice==Decision.None && !declaring && Step is not (DuelStep.Result or DuelStep.Opening or DuelStep.Cleanup or DuelStep.Untap);
+    public bool Declaring=>declaring;
+    public HashSet<DuelStep> Stops {get;}=[];
+    public bool StopAll {get;set;}
+    public bool AutoPass {get;set;}=true;
+    public string Problem {get;private set;}="";
+    public string LastReason {get;private set;}="";
+    public bool FreeCast(PracticeTable owner,PlayCard card)=>Can(card,Op.FreeCommander) && owner.In(Field).Any(c=>c.Commander);
+    public string Pool(bool human)=>human?humanPool:botPool;
+    public IReadOnlyList<StackItem> StackItems=>stack;
+    public IReadOnlyList<DuelEvent> Log=>log;
+    public IReadOnlySet<Guid> Attackers=>attack;
+    public IReadOnlyDictionary<Guid,Guid> Blocks=>blocks; // blocker -> attacker
+    public int Tax(PlayCard card)=>2*casts.GetValueOrDefault(card.Id);
+    public int CommanderDamage(PlayCard card)=>damage.GetValueOrDefault(card.Id);
+    public int Owed=>Step==DuelStep.Opening?Math.Max(0,You.Hand.Count-7+You.Mulligans-FreeMulligan):0;
+    int FreeMulligan=>Life==40 && player.Leaders>0?1:0;
+    public const string Brewer="Dina, Essence Brewer";
+    public const string RulesEdition="CR · 2026-11-06";
+    public const string RulesUrl="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt";
+    public const string LibraryUrl="https://media.wizards.com/2023/downloads/DMR_Release_Notes/EN_MTGDMR_ReleaseNotes_20221129.pdf#page=34";
+    readonly Dictionary<string,Script> programs=new(StringComparer.OrdinalIgnoreCase);
+    HashSet<Guid> fresh=[],drewFromSacrifice=[],attack=[],drawn=[],blocked=[];
+    Dictionary<Guid,int> casts=[],damage=[],wounds=[];
+    Dictionary<Guid,Guid> blocks=[];
+    List<DuelEvent> log=[];
+    List<StackItem> stack=[];
+    List<Guid> returning=[];
+    bool humanGain,botGain,humanFirst,playedLand,declaring,botPassed;
+    int turn,exposure,humanDraws,botDraws;
+    string humanPool="",botPool="";
+    public int Turn=>turn;
+    public PlayCard? PendingCommander=>returning.Count>0?You.Find(returning[0]):null;
+    public TrainingMatch(TrainingDeck player,TrainingDeck opponent,IReadOnlyDictionary<string,OracleCard> index,
+        int life,bool bestOfThree,bool playerStarts,int? seed=null,bool strict=false,string? format=null)
+    {
+        if(!player.Fits(player.Leaders>0) || !opponent.Fits(player.Leaders>0) || life is not (20 or 40))
+            throw new ArgumentException(nameof(player));
+        this.player=player; this.opponent=opponent; this.index=index;
+        Format=format??(player.Leaders==0?"":life==40?"commander":"duel");
+        Strict=strict;
+        if(strict && new[]{player,opponent}.Any(d=>TrainingOracle.Verify(d,index,Format).Length!=0))
+            throw new ArgumentException("Liste non vérifiée pour ce profil.");
+        foreach(var row in player.Lines.Concat(opponent.Lines))
+            if(index.TryGetValue(DeckStudy.Canonical(row.Name),out var c)) programs.TryAdd(c.Name,TrainingOracle.Compile(c));
+        Life=life;Target=bestOfThree?2:1;Seed=seed??Random.Shared.Next();
+        Strategy=TrainingAgent.Study(opponent,index);
+        Start(playerStarts);
+    }
+    public Script? Program(string name)=>index.GetValueOrDefault(DeckStudy.Canonical(name)) is {} r?
+        programs.GetValueOrDefault(r.Name)??TrainingOracle.Compile(r):null;
+    public OracleCard? Rules(PlayCard c)=>index.GetValueOrDefault(DeckStudy.Canonical(c.Copy.Name));
+    public bool IsLand(PlayCard c)=>Rules(c)?.Land==true;
+    public bool Creature(PlayCard c)=>Rules(c)?.Type.Split(" // ")[0].Contains("Creature")==true || c.Token && c.Copy.Name.Contains('/');
+    public int Power(PlayCard c)=>Math.Max(0,(Rules(c)?.Power??(Creature(c)?1:0))+c.Counters);
+    public int Health(PlayCard c)=>(Rules(c)?.Toughness??(Creature(c)?1:0))+c.Counters;
+    bool Has(PlayCard c,string word)=>Rules(c)?.Keywords?.Contains(word,StringComparer.OrdinalIgnoreCase)==true ||
+        c.Token && c.Copy.Name=="Faerie Rogue 1/1" && word=="Flying";
+    bool Sick(PlayCard c)=>fresh.Contains(c.Id) && Creature(c) && !Has(c,"Haste");
+    bool Can(PlayCard c,Op op)=>Program(c.Copy.Name)?.Has(op)==true;
+    PracticeTable Side(bool human)=>human?You:Bot;
+    PracticeTable Active=>Side(HumanTurn);
+    PlayCard? Find(Guid id)=>You.Find(id)??Bot.Find(id);
+    static string Who(bool human)=>human?"Toi":"IA";
+    static string StepName(DuelStep step)=>new[]{"Main de départ","Dégagement","Entretien","Pioche","Principale 1",
+        "Début du combat","Attaquants","Bloqueurs","Initiative","Blessures","Fin du combat","Principale 2","Fin","Nettoyage","Bilan"}[(int)step];
+    public string Phase=>StepName(Step);
+    public string Status=>$"T{turn} · {Who(HumanTurn)} · {Phase} · {You.Life}/{Bot.Life} PV · pile {stack.Count} · {Mode}";
+    void Note(string key,params object[] args)=>log.Add(new(key,args){DecisionId=current,Context=Status});
+    void Trace(string text,string rule="",string detail="",string oracle="",string tactic="")=>
+        log.Add(new("Trace",text){DecisionId=current,Context=Status,Rule=rule,Detail=detail,Oracle=oracle,Tactic=tactic});
+    string Refuse(string reason,string rule,string detail="")
+    {
+        LastReason=detail;
+        log.Add(new("Refused",reason){Rule=rule,Detail=detail,Context=Status});
+        return reason;
+    }
+    void Start(bool first)
+    {
+        humanFirst=HumanTurn=first;
+        GameNumber++;
+        Bot=opponent.Deal(index,Life,unchecked(Seed+GameNumber-1));
+        You=player.Deal(index,Life,unchecked(Seed+GameNumber-1+100003));
+        fresh.Clear(); casts.Clear(); damage.Clear(); attack.Clear(); blocks.Clear(); drewFromSacrifice.Clear();
+        drawn.Clear(); wounds.Clear(); blocked.Clear(); stack.Clear(); returning.Clear();
+        undo.Clear();redo.Clear();current=0;
+        turn=0; humanPool=botPool=Problem=LastReason="";
+        playedLand=declaring=botPassed=false;
+        Choice=Decision.None;
+        Step=DuelStep.Opening;
+        for(int i=0;i<3 && RedrawBot();i++) Bot.Mulligan();
+        for(int i=FreeMulligan;i<Bot.Mulligans;i++)
+        {
+            var cut=Bot.In(Hand).OrderByDescending(c=>IsLand(c)?(Bot.In(Hand).Count(IsLand)>3?99:-1):Rules(c)?.Value).First();
+            Bot.Move(cut.Id,Library,bottom:true);
+        }
+        Note(first?"YouStart":"BotStart",GameNumber);
+        Trace("Champs de bataille vides · commandement séparé","903.6 · 702.124b",
+            string.Join(" / ",You.In(Command).Concat(Bot.In(Command)).Select(c=>c.Copy.Name))+" · "+RulesEdition);
+    }
+    public void Again(bool first)
+    {
+        if(Step==DuelStep.Result && !Complete) Start(first);
+    }
+    public bool CanBoard=>Step==DuelStep.Result && !Complete && player.Leaders==0 &&
+        player.Lines.Any(c=>c.Zone==DeckZone.Sideboard);
+    public bool Swap(string outgoing,string incoming)
+    {
+        if(!CanBoard || !index.ContainsKey(DeckStudy.Canonical(incoming))) return false;
+        var rows=player.Lines.SelectMany(c=>Enumerable.Repeat(c with {Quantity=1},c.Quantity)).ToArray();
+        int a=Array.FindIndex(rows,c=>c.Name==outgoing && c.Zone==DeckZone.Main);
+        int b=Array.FindIndex(rows,c=>c.Name==incoming && c.Zone==DeckZone.Sideboard);
+        if(a<0 || b<0) return false;
+        rows[a]=rows[a] with {Zone=DeckZone.Sideboard};
+        rows[b]=rows[b] with {Zone=DeckZone.Main};
+        var next=player with {Lines=rows,Prints=null};
+        if(Strict && TrainingOracle.Verify(next,index,Format).Length>0) return false;
+        player=next;
+        return true;
+    }
+
+    public void Concede() { if(Step!=DuelStep.Result) {Remember("la concession"); Finish(-1);} }
+    void Finish(int result)
+    {
+        if(result>0) Wins++;
+        if(result<0) Losses++;
+        Choice=Decision.None;declaring=false;
+        Step=DuelStep.Result;
+        Trace("Bilan · "+Mode,"704.5a · 704.5b"+(Life==40?" · 903.10a":""));
+        Note(result>0?"Win":result<0?"Loss":"DrawGame",Wins,Losses);
+    }
+    public void Check()
+    {
+        if(Step==DuelStep.Result) return;
+        bool Dead(PracticeTable t,PracticeTable other)=>t.Life<=0 || t.Poison>=10 ||
+            Life==40 && damage.Any(pair=>pair.Value>=21 && other.Find(pair.Key)!=null);
+        bool a=Dead(You,Bot),b=Dead(Bot,You);
+        if(a || b) Finish(a==b?0:a?-1:1);
+    }
+
+    public void Redraw()
+    {
+        if(Step!=DuelStep.Opening || You.Mulligans>=7+FreeMulligan || !You.CanMulligan) return;
+        Remember("le mulligan"); You.Mulligan(); exposure++;
+        Trace("Nouvelle main · "+Owed+" à remettre","103.5");
+    }
+    public string Bottom(PlayCard card)
+    {
+        if(Owed==0 || You.Find(card.Id)?.Zone!=Hand) return Refuse("Cannot","103.5");
+        Remember("la remise sous la bibliothèque");
+        You.Move(card.Id,Library,bottom:true);
+        Trace("Une carte remise sous la bibliothèque","103.5");
+        return "";
+    }
+}

@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="Domain/DeckLab.Domain.csproj" />
+  <Project Path="Persistence/DeckLab.Persistence.csproj" />
+  <Project Path="Sync/DeckLab.Sync.csproj" />
+  <Project Path="Tests/DeckLab.Tests.csproj" />
+  <Project Path="App/DeckLab.App.csproj" />
+</Solution>
