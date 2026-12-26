@@ -44,7 +44,7 @@ public sealed partial class TrainingMatch
             if(Step==DuelStep.Result) break;
             PendingTriggers();
             if(Choice!=Decision.None || declaring) return;
-            if(Step is DuelStep.Untap or DuelStep.Cleanup){NextStep();continue;}
+            if(Step==DuelStep.Untap || Step==DuelStep.Cleanup && stack.Count==0){NextStep();continue;}
             if(!HumanTurn && !botPassed)
             {
                 if(BotAction()) continue;
@@ -60,7 +60,7 @@ public sealed partial class TrainingMatch
         untapUsed.Clear();turn++;Step=DuelStep.Untap;
         Active.BeginTurn(turn>2);
         humanDraws=botDraws=0;humanGain=botGain=false;
-        drawn.Clear();drewFromSacrifice.Clear();
+        drawn.Clear();usedTriggers.Clear();
         fresh.RemoveWhere(id=>Active.Find(id)!=null);
         playedLand=false;
         Trace("Untap · "+Who(HumanTurn),"502");
@@ -68,7 +68,11 @@ public sealed partial class TrainingMatch
     void NextStep()
     {
         botPassed=false;humanPool=botPool="";
-        if(Step==DuelStep.Cleanup){HumanTurn=!HumanTurn;Begin();return;}
+        if(Step==DuelStep.Cleanup)
+        {
+            if(Active.Hand.Count<=7){HumanTurn=!HumanTurn;Begin();return;}
+            Step=DuelStep.End;
+        }
         Step=Step switch
         {
             DuelStep.Upkeep when turn==1 && FreeMulligan==0=>DuelStep.Main,
@@ -85,8 +89,9 @@ public sealed partial class TrainingMatch
             case DuelStep.Upkeep: Upkeep();break;
             case DuelStep.Draw:
                 DrawOne(Active);
-                if(Step!=DuelStep.Result) Trigger(Active,Op.Library);
+                if(Step!=DuelStep.Result) {Emit(Signal.DrawStep,Active);Trigger(Active,Op.Library);}
                 break;
+            case DuelStep.Combat:Emit(Signal.Combat,Active);break;
             case DuelStep.Attack:
                 if(HumanTurn) declaring=true;
                 else {AutoAttack();Declare();}
@@ -98,12 +103,7 @@ public sealed partial class TrainingMatch
             case DuelStep.FirstStrike: CombatDamage(true);break;
             case DuelStep.Damage: CombatDamage(false);break;
             case DuelStep.EndCombat: attack.Clear();blocks.Clear();blocked.Clear();firstStrikers.Clear();break;
-            case DuelStep.End:
-                foreach(var c in Observers())
-                    foreach(var op in Abilities(c))
-                        if(op.Timing==Timing.EachEnd || op.Timing==Timing.End && Controller(c)==Active)
-                            Push(new(Controller(c)==You,c,op));
-                break;
+            case DuelStep.End:Emit(Signal.EndStep,Active);break;
             case DuelStep.Cleanup:
                 foreach(var c in Observers().Where(p=>p.BonusPower!=0)) Controller(c).Boost(c.Id,-c.BonusPower);
                 if(HumanTurn && You.Hand.Count>7) Choice=Decision.Discard;
@@ -117,7 +117,7 @@ public sealed partial class TrainingMatch
     }
     void DiscardOne(PracticeTable owner,PlayCard c)
     {
-        owner.Move(c.Id,Graveyard); drawn.Remove(c.Id);
+        owner.Move(c.Id,Graveyard); drawn.Remove(c.Id);Emit(Signal.Discard,owner,c);
         Trace(Who(owner==You)+" défausse "+c.Copy.Name,"514.1");
     }
     public string Discard(Guid id)
@@ -153,7 +153,7 @@ public sealed partial class TrainingMatch
         if(owner.In(Library).FirstOrDefault() is not {} card) {Finish(human?-1:1);return;}
         owner.Draw();
         if(human) humanDraws++; else botDraws++;
-        exposure++;drawn.Add(card.Id);
+        exposure++;drawn.Add(card.Id);Emit(Signal.Draw,owner);
         Trace(Who(human)+" · une carte piochée","121.1 · 121.2");
     }
     public PlayCard[] Eligible=>Choice==Decision.SelectCards?Candidates(You):[];
@@ -183,7 +183,7 @@ public sealed partial class TrainingMatch
                 LibraryFinish(owner,plan);return;
             }
         }
-        stack.RemoveAt(stack.Count-1);Choice=Decision.None;
+        stack.Remove(item);Choice=Decision.None;
     }
     public string LibraryKeep(params LibraryPlan[] plans)
     {
@@ -202,7 +202,7 @@ public sealed partial class TrainingMatch
         {
             owner.Move(p.Card,Library);drawn.Remove(p.Card);
         }
-        var item=stack[^1];stack.RemoveAt(stack.Count-1);
+        var item=stack.Last(i=>i.Effect.Code==Op.Library && !i.Waiting);stack.Remove(item);
         foreach(var p in plans.Where(p=>p.Pay)) Lose(owner,4);
         Trace(Who(owner==You)+$" · Sylvan Library · {cost} PV payés · {plans.Count(p=>!p.Pay)} carte(s) remise(s)",
             "119.4 · 121.2","Paiement de vie sans blessures. Ordre privé.",item.Effect.Clause);

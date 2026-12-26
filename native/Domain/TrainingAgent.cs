@@ -43,6 +43,8 @@ public sealed partial class TrainingMatch
         bool early=hand.Any(c=>!IsLand(c) && Rules(c)?.Value<=2 && Program(c.Copy.Name)?.Has(Op.Unknown)==false);
         return lands==1 && !(early && Strategy.Average<2.4) || lands==5 && !early && Bot.Mulligans==0;
     }
+    bool Listens(PlayCard c,Signal signal)=>Abilities(c).Any(i=>i.Plan?.Event==signal);
+    bool HasEffect(PlayCard c,EffectKind kind)=>Abilities(c).Any(i=>i.Plan?.Steps.Any(e=>e.Kind==kind)==true);
     double Threat(PlayCard c)=>Power(c)*2+Health(c)+(Rules(c)?.Value??0)*.4+(c.Commander?2:0)+(Has(c,"Flying")?1:0);
     IEnumerable<TrainingAgent.Line> BotLines()
     {
@@ -66,9 +68,9 @@ public sealed partial class TrainingMatch
             {
                 var food=Bot.In(Field).Where(p=>Creature(p) && !p.Commander && !p.Token && Power(p)>=2)
                     .OrderByDescending(p=>stack.Any(i=>i.Human && i.Target==p.Id)).ThenBy(Threat).FirstOrDefault();
-                if(op.Code==Op.Create && food!=null && (stack.Any(i=>i.Human && i.Target==food.Id) ||
-                    !HumanTurn && Step==DuelStep.Main && stack.Count==0 && !Can(food,Op.ExtraLife) && !Can(food,Op.Drain)))
-                    yield return new(c.Id,18,"Convertir la force d’une créature en Pest tokens.",Sacrifice:food.Id);
+                if(op.Plan?.Steps.Any(e=>e.Kind==EffectKind.Create)==true && food!=null && (stack.Any(i=>i.Human && i.Target==food.Id) ||
+                    !HumanTurn && Step==DuelStep.Main && stack.Count==0 && !HasEffect(food,EffectKind.ExtraLife) && !Listens(food,Signal.Gain)))
+                    yield return new(c.Id,18,"Convertir la force d’une créature en tokens.",Sacrifice:food.Id);
                 continue;
             }
             if(op.Code==Op.CounterAbility)
@@ -83,29 +85,40 @@ public sealed partial class TrainingMatch
                     yield return new(c.Id,65,"Empêcher la résolution du sort adverse.",s.Source.Id);
                 continue;
             }
+            if(op.Plan is {} plan)
+            {
+                Guid? target=null;
+                if(plan.Target!=Aim.None)
+                {
+                    var legal=ProgramTargets(false,plan);
+                    if(legal.Length==0) continue;
+                    var pick=PreferredTarget(plan,legal);
+                    if(pick.Id!=Self && (Bot.Find(pick.Id)!=null)!=Beneficial(plan.Steps.First(e=>e.Target!=Aim.None))) continue;
+                    target=pick.Id;
+                }
+                else if(HumanTurn || stack.Count>0) continue;
+                double value=PlanValue(plan);
+                if(value>0) yield return new(c.Id,16+value,"Effets et triggers attendus · "+plan.Summary(),target);
+                continue;
+            }
             if(NeedsTarget(c))
             {
                 foreach(var target in Targets(c))
                 {
-                    if(target.Id==Self && op.Code==Op.Bolt && You.Life<=op.Amount)
-                        yield return new(c.Id,200,"Blessures suffisantes pour terminer la manche.",Self);
                     if(You.Find(target.Id) is not {Zone:Field} unit ||
-                        op.Code==Op.Bolt && Health(unit)>op.Amount || op.Code!=Op.Exile && Has(unit,"Indestructible")) continue;
+                        op.Code!=Op.Exile && Has(unit,"Indestructible")) continue;
                     yield return new(c.Id,30+Threat(unit),"Retirer une menace visible avant le combat.",unit.Id);
                 }
                 continue;
             }
             if(HumanTurn || stack.Count!=0) continue;
-            if(script.Has(Op.Create) || script.Has(Op.ExtraLife) || script.Has(Op.CastDrain))
-                yield return new(c.Id,25,"Préparer les triggers de création de tokens et de gain de vie.");
-            else if(op.Code==Op.Life && (Bot.Life<10 || Bot.In(Field).Any(p=>Can(p,Op.DrainAmount))))
-                yield return new(c.Id,20,"Gagner de la vie et déclencher les capacités associées.");
-            else if(Strategy.Sacrifice && (Can(c,Op.Grow) || Can(c,Op.SacrificeDraw) || Can(c,Op.Death) || Can(c,Op.Feeder)))
-                yield return new(c.Id,27,"Associer un sacrifice à une pioche, à des marqueurs ou à une perte de vie.");
-            else if(Strategy.Life && (Can(c,Op.Drain) || Can(c,Op.DrainAmount) || Can(c,Op.OpponentLoss) || Can(c,Op.Recover)))
-                yield return new(c.Id,26,"Transformer les gains de vie en pertes de vie.");
-            else if(Can(c,Op.Library) || Can(c,Op.UpkeepDraw) || op.Code==Op.Draw)
-                yield return new(c.Id,24,"Augmenter les prochaines possibilités de pioche.");
+            if(script.Instructions.Any(i=>i.Plan!=null))
+                yield return new(c.Id,12+Threat(c)+script.Instructions.Where(i=>i.Plan!=null).Sum(i=>PlanValue(i.Plan!)),
+                    "Déployer les capacités reconnues et leurs synergies.");
+            else if(Strategy.Sacrifice && (Can(c,Op.Grow) || Listens(c,Signal.Sacrifice) || Can(c,Op.Feeder)))
+                yield return new(c.Id,27,"Associer un sacrifice à la pioche ou aux counters.");
+            else if(Can(c,Op.Library) || Can(c,Op.Recover))
+                yield return new(c.Id,24,"Développer les options de jeu.");
             else if(Can(c,Op.Mana) || Can(c,Op.Petal)) yield return new(c.Id,22,"Développer le mana disponible.");
             else if(Creature(c)) yield return new(c.Id,5+Threat(c)+(Has(c,"Haste")?3:0),"Développer le champ de bataille.");
             else if(!r.Spell) yield return new(c.Id,2,"Déployer un permanent.");
@@ -116,7 +129,7 @@ public sealed partial class TrainingMatch
     {
         if(stack.LastOrDefault() is {Human:false}) return false;
         if(Bot.In(Field).FirstOrDefault(p=>Can(p,Op.Crypt) && !p.Tapped && !Sick(p)) is {} crypt &&
-            (GraveGrants(You).Any() || stack.Any(i=>i.Human && i.Effect.Code is Op.BackTapped or Op.LandReturn or Op.UpkeepReturn or Op.Recover)))
+            (ZoneGrants(You).Any(g=>g.Source.Zone==Graveyard) || stack.Any(i=>i.Human && i.Effect.Code is Op.BackTapped or Op.LandReturn or Op.UpkeepReturn or Op.Recover)))
             return ExileGraveyard(Bot,crypt.Id,true)=="";
         if(TrainingAgent.Choose(BotLines()) is {} best && Bot.Find(best.Card) is {} c)
         {
@@ -133,10 +146,11 @@ public sealed partial class TrainingMatch
         }
         if(army.FirstOrDefault(p=>Can(p,Op.Steep)) is {} steep && Payment(Bot,steep,ability:true,activation:"{1}")!=null &&
             army.FirstOrDefault(p=>p.Id!=steep.Id && !p.Commander &&
-                (stack.Any(i=>i.Human && i.Target==p.Id && i.Effect.Code is Op.Destroy or Op.Exile) ||
-                !HumanTurn && Step==DuelStep.Main && stack.Count==0 && p.Kind==TokenKind.Pest && army.Any(r=>Can(r,Op.ExtraLife)))) is {} victim)
+                (stack.Any(i=>i.Human && i.Target==p.Id && (i.Effect.Code is Op.Destroy or Op.Exile || i.Effect.Plan?.Steps.Any(e=>e.Kind is EffectKind.Destroy or EffectKind.Exile)==true)) ||
+                !HumanTurn && Step==DuelStep.Main && stack.Count==0 && p.Kind==TokenKind.Pest && army.Any(r=>HasEffect(r,EffectKind.ExtraLife)))) is {} victim)
             return Activate(Bot,victim.Id,null,steep.Id)=="";
         if(HumanTurn || stack.Count>0 || Step!=DuelStep.Main) return false;
+        if(BotActivate()) return true;
         foreach(var cInGrave in Bot.In(Graveyard))
             if(Abilities(cInGrave).Any(a=>a.Code==Op.BackTapped && Payment(Bot,cInGrave,ability:true,activation:a.Activation)!=null))
                 return ReturnTapped(Bot,cInGrave.Id)=="";

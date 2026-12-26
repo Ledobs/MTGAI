@@ -194,6 +194,8 @@ public class TrainingTests
                 if(m.Choice==Decision.Assistance) m.Assist();
                 else if(m.Choice==Decision.GraveTarget) m.ChooseGraveyard(false);
                 else if(m.Choice==Decision.MayReturn) m.MayReturn(true);
+                else if(m.Choice==Decision.ProgramTarget) m.SelectProgramTarget(m.ProgramTargets(true,m.AwaitingTarget!.Effect.Plan!).First().Id);
+                else if(m.Choice==Decision.ProgramOption) m.AcceptProgram(true);
                 else if(m.Choice==Decision.Review) m.Acknowledge();
                 else if(m.Choice==Decision.Order) m.OrderTriggers(Enumerable.Range(0,m.OrderOptions.Length).ToArray());
                 else if(m.Choice==Decision.RecoverTarget) m.ChooseRecovery(m.You.In(Graveyard).First(m.Creature).Id);

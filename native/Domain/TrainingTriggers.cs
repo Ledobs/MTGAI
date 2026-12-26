@@ -7,25 +7,15 @@ public sealed partial class TrainingMatch
     HashSet<Guid> untapUsed=[];
     HashSet<bool> blessings=[];
     IEnumerable<PlayCard> Observers()=>Active.In(Field).Concat(Side(!HumanTurn).In(Field));
-    static readonly Instruction PestDeath=new(Op.PestDeath,"When this token dies, you gain 1 life.");
-    IEnumerable<Instruction> Abilities(PlayCard c)=>c.Kind==TokenKind.Pest?[PestDeath]:Program(c.Copy.Name)?.Instructions??[];
+    const string DeathText="When this token dies, you gain 1 life.";
+    static readonly Instruction PestDeath=new(Op.Plan,DeathText,Plan:OracleGrammar.Read(DeathText,false,""));
+    IEnumerable<Instruction> Abilities(PlayCard c)=>c.Definition is {} token?token.Abilities:c.Kind==TokenKind.Pest?[PestDeath]:Program(c.Copy.Name)?.Instructions??[];
     PracticeTable Controller(PlayCard c)=>You.Find(c.Id)!=null?You:Bot;
-    bool Condition(PracticeTable owner,Instruction op)=>!op.UnlessPest ||
-        !owner.In(Field).Any(c=>c.Token && Creature(c) && (c.Kind==TokenKind.Pest || Rules(c)?.Type.Split(' ').Contains("Pest")==true));
     void Upkeep()
     {
         GraveTrigger(Active,Op.UpkeepReturn);
-        foreach(var c in Observers())
-        {
-            var owner=Controller(c);
-            foreach(var op in Abilities(c))
-            {
-                if(op.Timing!=Timing.EachUpkeep && !(owner==Active &&
-                    (op.Timing==Timing.OwnUpkeep || op.Code is Op.UpkeepDraw or Op.UpkeepDamage or Op.Faerie))) continue;
-                if(Condition(owner,op)) Push(new(owner==You,c,op));
-                else Trace(c.Copy.Name+" · aucun trigger, Pest token déjà présent","603.4",oracle:op.Clause);
-            }
-        }
+        Emit(Signal.Upkeep,Active);
+        Trigger(Active,Op.UpkeepDamage);
     }
 
     void Bless(PracticeTable owner)
@@ -44,35 +34,24 @@ public sealed partial class TrainingMatch
         var t=Controller(c);
         return blessings.Contains(t==You)?2*t.In(Field).Count(p=>Can(p,Op.SaprolingBoost)):0;
     }
-    public bool Black(PlayCard c)=>c.Kind is TokenKind.Faerie or TokenKind.Pest || Rules(c)?.Cost.Contains('B')==true;
+    public bool Black(PlayCard c)=>c.Definition is {} token?token.Colors.Contains("black"):c.Kind is TokenKind.Faerie or TokenKind.Pest || Rules(c)?.Cost.Contains('B')==true;
     void Lose(PracticeTable t,int amount)
     {
         if(amount<=0) return;
         t.Adjust(-amount);
-        foreach(var c in Side(t!=You).In(Field))
-            foreach(var op in Abilities(c).Where(a=>a.Code==Op.OpponentLoss))
-                Push(new(t!=You,c,op,Amount:amount));
+        Emit(Signal.Loss,t,amount:amount);
     }
     void Entered(PracticeTable owner,PlayCard permanent)
     {
         fresh.Add(permanent.Id);
         Bless(owner);
         if(IsLand(permanent)) GraveTrigger(owner,Op.LandReturn);
-        foreach(var observer in Observers())
-        {
-            var t=Controller(observer);
+        Emit(Signal.Enter,owner,permanent);
+        foreach(var observer in owner.In(Field))
             foreach(var op in Abilities(observer))
-            {
-                bool self=observer.Id==permanent.Id;
-                if(self && (op.Timing==Timing.Enters || op.Code is Op.LandLife or Op.Devotion or Op.ExileGrave) ||
-                    owner==t && op.Code==Op.BlackEntry && Creature(permanent) && Black(permanent) ||
-                    !self && Creature(permanent) && (op.Code==Op.Warden || op.Code==Op.FriendlyWarden && owner==t))
-                    Push(new(t==You,observer,op));
-            }
-        }
+                if(observer.Id==permanent.Id && op.Code is Op.Devotion or Op.ExileGrave)
+                    Push(new(owner==You,observer,op));
     }
-    public static string TokenName(TokenKind kind)=>kind switch {
-        TokenKind.HumanSoldier=>"Human Soldier",TokenKind.Faerie=>"Faerie Rogue",_=>kind.ToString()};
     static (double X,double Y) OpenSpot(PracticeTable owner)
     {
         var occupied=owner.In(Field);
@@ -82,35 +61,18 @@ public sealed partial class TrainingMatch
             columns.SelectMany(x=>new[]{(X:x,Y:0d),(X:x,Y:1d)})
                 .MaxBy(p=>occupied.Select(c=>Math.Abs(c.X-p.X)*8+Math.Abs(c.Y-p.Y)).DefaultIfEmpty().Min()));
     }
-    void CreateTokens(PracticeTable owner,TokenKind kind,int count,PlayCard source)
-    {
-        string name=TokenName(kind)+" 1/1";
-        for(int i=0;i<count;i++)
-        {
-            var spot=OpenSpot(owner);
-            owner.CreateToken(name,spot.X,spot.Y,kind:kind);
-            Entered(owner,owner.In(Field)[^1]);
-        }
-        Trace($"{Who(owner==You)} · {source.Copy.Name} → {count} × {name} token","111.1 · 603.6a",
-            kind==TokenKind.Pest?"Black / green · "+PestDeath.Clause:"Battlefield · "+name);
-    }
-    public static string EffectLabel(StackItem item)=>item.Effect.Code switch {
+    public static string EffectLabel(StackItem item)=>item.Effect.Plan?.Summary(item.Amount)??(item.Effect.Code switch {
         Op.ExileGrave or Op.Crypt=>"Exile target player’s Graveyard",
         Op.BackTapped=>"Graveyard → Battlefield tapped",Op.LandReturn=>"Landfall · retour optionnel",
         Op.UpkeepReturn=>"Graveyard → Hand · optionnel",Op.EvadeTarget=>"Exile",Op.PullExiled=>"Exile → Graveyard",
         Op.CankerArtifact=>"Destroy target artifact",Op.CankerEnchant=>"Destroy target enchantment",
-        Op.Proliferate=>"Proliferate",Op.Draw=>$"Draw {item.Effect.Amount}",Op.BlackDraw=>"Draw 1",
-        Op.Create=>$"Create {(item.Effect.Amount<0?item.Amount:item.Effect.Amount)} × {TokenName(item.Effect.Token)} 1/1",
-        Op.PestDeath or Op.LandLife or Op.Market or Op.Warden or Op.FriendlyWarden=>"Gain 1 life",
-        Op.CastDrain or Op.BlackEntry or Op.Slime or Op.Death=>"Lose 1 life · Gain 1 life",
-        Op.OpponentLoss=>$"Gain {item.Amount} life",Op.Life=>$"Gain {item.Effect.Amount} life",
-        Op.Saproling=>"Create 1 × Saproling 1/1",Op.Devotion=>"Devotion to black",
+        Op.Proliferate=>"Proliferate",Op.BlackDraw=>"Draw 1",
+        Op.Market=>"Gain 1 life",Op.Devotion=>"Devotion to black",
         Op.CounterAbility=>"Counter ability",Op.Counter=>"Counter spell",Op.Unknown=>"Oracle à vérifier",
-        Op.Drain=>"Lose 1 life",Op.DrainAmount=>$"Lose {item.Amount} life",
-        Op.Recover=>"Return creature · {B} optionnel",Op.SacrificeDraw=>"Draw 1",
+        Op.Recover=>"Return creature · {B} optionnel",
         Op.ReturnEnchantment=>"Return as enchantment",Op.Steep=>$"+{item.Amount}/+0",
         Op.Library=>"Draw 2 · optionnel",Op.Grow=>"Gain life et +1/+1 counters",
-        _=>item.Spell?"Spell":"Ability"};
+        _=>item.Spell?"Spell":"Ability"});
 
     // Collect simultaneous triggers before opening priority. Active player places theirs first.
     public StackItem[] OrderOptions=>stack.Where(i=>i.Waiting && i.Human).ToArray();
@@ -157,6 +119,7 @@ public sealed partial class TrainingMatch
             {Choice=Decision.Order;return;}
             FinishBatch(human);
         }
+        if(BindTriggers()) return;
         if(stack.Any(i=>i.Human && i.Effect.Code==Op.ExileGrave && i.Target==null)) Choice=Decision.GraveTarget;
         else if(stack.Any(i=>i.Human && i.Effect.Code==Op.Artist && i.Target==null)) Choice=Decision.Artist;
         else if(stack.Any(i=>i.Human && i.Effect.Code==Op.Recover && i.Target==null))
@@ -194,16 +157,6 @@ public sealed partial class TrainingMatch
         var target=owner.Find(item.Target!.Value)!;
         owner.Move(target.Id,Hand);
         Trace("Veinwitch Coven · "+target.Copy.Name+" · Graveyard → Hand","608.2g",plan.Explanation,item.Effect.Clause);
-    }
-    public string MakeSaproling(Guid id)
-    {
-        if(!Priority || You.Find(id) is not {Zone:Field} source || !Can(source,Op.Saproling)) return Refuse("Cannot","602.2");
-        if(Payment(You,source,ability:true,activation:"{4}") is not {} cost) return Refuse("NeedMana","601.2h");
-        Remember("l’activation de "+source.Copy.Name,id);
-        Spend(You,cost);botPassed=false;
-        stack.Add(new(true,source,Abilities(source).First(a=>a.Code==Op.Saproling)));
-        Trace(source.Copy.Name+" · Create Saproling → Stack","602.2",cost.Explanation);
-        return "";
     }
     public string UntapLands(Guid id)=>UntapLands(You,id);
     string UntapLands(PracticeTable owner,Guid id)

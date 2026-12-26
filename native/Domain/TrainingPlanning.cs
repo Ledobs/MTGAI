@@ -1,0 +1,104 @@
+using static DeckLab.Domain.PlayZone;
+
+namespace DeckLab.Domain;
+
+public sealed partial class TrainingMatch
+{
+    public IEnumerable<(PlayCard Source,Instruction Instruction)> Activations(PracticeTable owner)=>
+        owner.In(Field).SelectMany(c=>Abilities(c).Where(a=>a.Plan?.Event==Signal.Activate).Select(a=>(c,a)));
+
+    bool CanActivatePlan(PracticeTable owner,PlayCard source,Instruction ability,out PaymentPlan? payment)
+    {
+        payment=null;
+        if(!Priority || ability.Plan is not {Cost:{} cost} plan || !SameObject(owner,source) ||
+            source.Zone!=Field || cost.Tap && (source.Tapped || Sick(source)) || cost.Life>owner.Life ||
+            plan.Target!=Aim.None && ProgramTargets(owner==You,plan).Length==0) return false;
+        payment=Payment(owner,source,ability:true,activation:cost.Mana,exclude:cost.Tap?source.Id:null);
+        return payment!=null;
+    }
+    public string ActivatePlan(Guid id,Instruction ability,Guid? target=null)=>ActivatePlan(You,id,ability,target);
+    string ActivatePlan(PracticeTable t,Guid id,Instruction ability,Guid? target)
+    {
+        if(t.Find(id) is not {Zone:Field} c || !Abilities(c).Contains(ability) || ability.Plan is not {Cost:{} cost} plan ||
+            !CanActivatePlan(t,c,ability,out var payment)) return Refuse("Cannot","602.2","Vérifie le coût, le Tap, la cible et la Priority.");
+        if(plan.Target==Aim.None?target!=null:!ProgramTargets(t==You,plan).Any(p=>p.Id==target))
+            return Refuse("Cannot","601.2c");
+        if(t==You) Remember("l’activation de "+c.Copy.Name,c.Id);else exposure++;
+        botPassed=false;
+        stack.Add(new(t==You,c,ability,target,TargetInstance:target is Guid key?Find(key)?.Instance:null));
+        BecameTarget(t,target);
+        Spend(t,payment!);
+        if(cost.Tap) t.Change(id,tap:true);
+        if(cost.Life>0) Lose(t,cost.Life);
+        if(cost.Sacrifice) Leave(t,c,sacrifice:true);
+        Trace(c.Copy.Name+" · Activate → Stack · "+plan.Summary(),"602.2",payment!.Explanation,ability.Clause);
+        Check();
+        if(t==You && Step!=DuelStep.Result) PendingTriggers();
+        return "";
+    }
+
+    static bool Beneficial(Effect e)=>e.Kind is EffectKind.Counter or EffectKind.Untap or EffectKind.Return;
+    TargetOption PreferredTarget(OraclePlan p,TargetOption[] options)
+    {
+        var action=p.Steps.First(e=>e.Target!=Aim.None);
+        double Score(TargetOption option)
+        {
+            var id=option.Id;
+            if(id==Self) return action.Kind==EffectKind.Damage && action.Amount>=You.Life?1000:4;
+            if(id==Rival) return -100;
+            var c=Find(id)!;
+            double weight=Threat(c)+3;
+            if(action.Kind==EffectKind.Destroy && Has(c,"Indestructible")) weight=0;
+            if(action.Kind==EffectKind.Damage && action.Amount+wounds.GetValueOrDefault(id)<Health(c)) weight=1;
+            return (Bot.Find(id)!=null)==Beneficial(action)?weight:-weight;
+        }
+        return options.MaxBy(Score)!;
+    }
+
+    // Estimate follow-up triggers on the public battlefield. No library order or human hand enters this search.
+    double PlanValue(OraclePlan plan,int depth=0)
+    {
+        double score=0;
+        foreach(var e in plan.Steps)
+        {
+            score+=e.Kind switch {
+                EffectKind.Gain=>e.Amount*(Bot.Life<10?2:1),
+                EffectKind.Lose=>e.Opposing?e.Amount*2:-e.Amount,
+                EffectKind.Draw=>e.Amount*4,EffectKind.Create=>e.Amount*(e.Token!.Power*2+e.Token.Toughness),
+                EffectKind.Damage=>e.Amount*2,EffectKind.Destroy or EffectKind.Exile=>9,
+                EffectKind.Counter=>e.Amount*3,EffectKind.Return=>5,EffectKind.Mill=>0,
+                EffectKind.Raise or EffectKind.Grant=>Bot.In(Field).Count(Creature)*2,_=>1};
+            if(depth>=2) continue;
+            var next=e.Kind switch {EffectKind.Gain=>Signal.Gain,EffectKind.Draw=>Signal.Draw,
+                EffectKind.Create=>Signal.Enter,EffectKind.Lose when e.Opposing=>Signal.Loss,_=>Signal.Static};
+            if(next==Signal.Static) continue;
+            foreach(var watcher in Bot.In(Field))
+                foreach(var a in Abilities(watcher))
+                    if(a.Plan is {} child && child.Event==next && child.Filter.Subject!=Subject.Source &&
+                        (child.Whose==Relation.Either || (child.Whose==Relation.Opponent)==(next==Signal.Loss)) &&
+                        Satisfies(Bot,watcher,child))
+                        score+=Math.Min(8,PlanValue(child,depth+1)*.6);
+        }
+        return score;
+    }
+    bool BotActivate()
+    {
+        if(HumanTurn || Step!=DuelStep.Main || stack.Count!=0) return false;
+        foreach(var (source,ability) in Activations(Bot).OrderByDescending(a=>PlanValue(a.Instruction.Plan!)))
+        {
+            var plan=ability.Plan!;
+            var cost=plan.Cost!;
+            if(cost.Life>=Bot.Life || !cost.Tap && !cost.Sacrifice && cost.Mana=="{0}" ||
+                PlanValue(plan)<=cost.Life || !CanActivatePlan(Bot,source,ability,out _)) continue;
+            Guid? target=null;
+            if(plan.Target!=Aim.None)
+            {
+                var pick=PreferredTarget(plan,ProgramTargets(false,plan));
+                if(pick.Id!=Self && (Bot.Find(pick.Id)!=null)!=Beneficial(plan.Steps.First(e=>e.Target!=Aim.None))) continue;
+                target=pick.Id;
+            }
+            return ActivatePlan(Bot,source.Id,ability,target)=="";
+        }
+        return false;
+    }
+}

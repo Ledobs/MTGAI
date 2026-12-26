@@ -1,0 +1,94 @@
+using System.Collections.Immutable;
+using System.Text.RegularExpressions;
+
+namespace DeckLab.Domain;
+
+internal static partial class OracleGrammar
+{
+    static readonly Regex Boundary=new(@"(?:\.\s+|,? (?:and |then |and then )|, )(?=(?:you |each opponent |target opponent |gain |lose |draw |create |put |destroy |exile |tap |untap |mill |return ))",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    static readonly Regex TokenText=new(@"^create ("+Words+@"|X) ([0-9]{1,2})/([0-9]{1,2}) ((?:"+Colors+@")(?: and (?:"+Colors+@"))?) ([A-Z][a-zA-Z'-]*(?: [A-Z][a-zA-Z'-]*){0,2}) creature tokens?(?: with (.+))?$");
+    static readonly Regex LifeText=new(@"^(you gain|gain|you lose|lose|each opponent loses|target opponent loses) ("+Words+@"|that much) life$");
+    static readonly Regex DrawText=new(@"^(?:you )?(draw|mill) ("+Words+@") cards?$");
+    static readonly Regex CounterText=new(@"^put ("+Words+@") \+1/\+1 counters? on (this creature|this permanent|this token|target creature|target creature you control)$");
+    static readonly Regex DamageText=new(@"^(?:this creature|this spell|this artifact|this enchantment|this permanent|this token) deals ([1-9]\d?) damage to (any target|target creature|target opponent|each opponent)$");
+    static readonly Regex MoveText=new(@"^(destroy|exile|tap|untap) (target creature|target creature you control|target creature an opponent controls)$");
+    static readonly Regex KeywordText=new("^(?:"+Keywords+")$");
+    static Aim Target(string s)=>s switch {
+        "target creature"=>Aim.Creature,"target creature you control"=>Aim.Friendly,
+        "target creature an opponent controls"=>Aim.Enemy,"any target"=>Aim.Any,
+        "target opponent"=>Aim.Opponent,_=>Aim.None};
+
+    static ImmutableArray<Effect> ReadSteps(string body,string name,int depth)
+    {
+        if(body.Count(c=>c=='"')%2!=0) return [];
+        var effects=ImmutableArray.CreateBuilder<Effect>();
+        int at=0;
+        // Quoted text belongs to a token's own program. Never split its sentences at this level.
+        foreach(Match b in Boundary.Matches(body))
+        {
+            if(body.AsSpan(0,b.Index).Count('"')%2!=0) continue;
+            if(ParseEffect(body[at..b.Index],name,depth) is not {} e) return [];
+            effects.Add(e);at=b.Index+b.Length;
+        }
+        if(ParseEffect(body[at..],name,depth) is not {} last) return [];
+        effects.Add(last);
+        return effects.ToImmutable();
+    }
+
+    static Effect? ParseEffect(string raw,string name,int depth)
+    {
+        if(raw.EndsWith('.')) raw=raw[..^1];
+        if(raw.Length==0) return null;
+        if(name.Length>0 && raw.StartsWith(name+" deals ",StringComparison.Ordinal)) raw="this spell"+raw[name.Length..];
+        string text=char.ToLowerInvariant(raw[0])+raw[1..];
+        if(text.StartsWith("create ")) return ReadToken(text,depth);
+        if(text=="return target creature card from your graveyard to your hand") return new(EffectKind.Return,Target:Aim.YourGrave);
+        if(MoveText.Match(text) is {Success:true} move)
+            return new(Enum.Parse<EffectKind>(move.Groups[1].Value,true),Target:Target(move.Groups[2].Value));
+        if(CounterText.Match(text) is {Success:true} counter)
+            return new(EffectKind.Counter,Count(counter.Groups[1].Value),Target:Target(counter.Groups[2].Value));
+        if(DamageText.Match(text) is {Success:true} hit)
+            return new(EffectKind.Damage,Count(hit.Groups[1].Value),Target:Target(hit.Groups[2].Value));
+        if(DrawText.Match(text) is {Success:true} draw)
+            return new(draw.Groups[1].Value=="draw"?EffectKind.Draw:EffectKind.Mill,Count(draw.Groups[2].Value));
+
+        Measure scale=Measure.Constant;
+        foreach(var (suffix,measure) in new[]{(" for each creature you control",Measure.Creatures),(" for each card in your hand",Measure.CardsInHand)})
+            if(text.EndsWith(suffix,StringComparison.Ordinal)){scale=measure;text=text[..^suffix.Length];break;}
+        if(LifeText.Match(text) is not {Success:true} life) return null;
+        string verb=life.Groups[1].Value,amount=life.Groups[2].Value;
+        bool relative=amount=="that much";
+        if(relative && scale!=Measure.Constant) return null;
+        return new(verb.EndsWith("gain")?EffectKind.Gain:EffectKind.Lose,relative?1:Count(amount),
+            relative?Measure.Event:scale,verb.StartsWith("target opponent")?Aim.Opponent:Aim.None,
+            Opposing:verb.StartsWith("each opponent") || verb.StartsWith("target opponent"));
+    }
+
+    static Effect? ReadToken(string text,int depth)
+    {
+        const string power=",\" where X is the sacrificed creature's power";
+        bool x=text.EndsWith(power,StringComparison.Ordinal);
+        if(x) text=text[..^power.Length]+".\"";
+        if(TokenText.Match(text) is not {Success:true} token || (token.Groups[1].Value=="X")!=x) return null;
+        var keywords=ImmutableArray.CreateBuilder<string>();
+        var abilities=ImmutableArray.CreateBuilder<Instruction>();
+        if(token.Groups[6].Success)
+        {
+            string traits=token.Groups[6].Value;
+            if(traits.StartsWith('"') && traits.EndsWith('"') && traits.Length>2)
+            {
+                var quote=traits[1..^1];
+                if(Read(quote,false,"",depth+1) is not {} ability) return null;
+                abilities.Add(new(Op.Plan,quote,Plan:ability));
+            }
+            else foreach(var word in Regex.Split(traits,@",? and |, "))
+            {
+                if(!KeywordText.IsMatch(word)) return null;
+                keywords.Add(word);
+            }
+        }
+        var spec=new TokenSpec(token.Groups[5].Value,token.Groups[4].Value,Count(token.Groups[2].Value),
+            Count(token.Groups[3].Value),keywords.ToImmutable(),abilities.ToImmutable());
+        return new(EffectKind.Create,x?1:Count(token.Groups[1].Value),x?Measure.SacrificedPower:Measure.Constant,Token:spec);
+    }
+}

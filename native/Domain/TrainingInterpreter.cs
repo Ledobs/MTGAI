@@ -1,0 +1,228 @@
+using static DeckLab.Domain.PlayZone;
+
+namespace DeckLab.Domain;
+
+public sealed partial class TrainingMatch
+{
+    // Event objects carry the snapshot from the event, not a later version of the permanent.
+    readonly record struct Occurrence(Signal Signal,PracticeTable Actor,PlayCard? Card,int Amount);
+    bool Matches(MatchObject f,PlayCard subject,PlayCard source)
+    {
+        if(f.Subject==Subject.Source) return source.Id==subject.Id && source.Instance==subject.Instance;
+        if(f.Subject==Subject.Other && source.Id==subject.Id || f.Token is bool token && token!=subject.Token) return false;
+        if(f.Type is "" or "token" or "permanent" or "card" && f.Subtype=="" && f.Color=="") return true;
+        string type=subject.Definition?.Type??(subject.EnchantmentOnly?"Enchantment":Rules(subject)?.Type.Split(" // ")[0]??subject.Copy.Name);
+        if(f.Subtype!="" && !type.Split(' ').Contains(f.Subtype,StringComparer.OrdinalIgnoreCase)) return false;
+        if(f.Color!="")
+        {
+            if(subject.Definition is {} spec)
+            {
+                if(!spec.Colors.Split(' ').Contains(f.Color)) return false;
+            }
+            else
+            {
+                var colors=Rules(subject)?.Cost??"";
+                var symbol=f.Color switch {"white"=>'W',"blue"=>'U',"black"=>'B',"red"=>'R',"green"=>'G',_=>' '};
+                if(symbol==' '?colors.Any("WUBRG".Contains):!colors.Contains(symbol)) return false;
+            }
+        }
+        return f.Type switch {
+            "" or "card" or "token" or "permanent" or "spell"=>true,"creature"=>Creature(subject),
+            "noncreature"=>!Creature(subject),_=>type.Split(' ').Contains(f.Type,StringComparer.OrdinalIgnoreCase)};
+    }
+    bool Satisfies(PracticeTable t,PlayCard source,OraclePlan plan)
+    {
+        if(plan.Zone!=Field && !SameObject(t,source)) return false;
+        if(plan.Condition is not {} guard) return true;
+        bool present=guard.Filter is {Type:"land",Subtype.Length:>0}
+            ?ControlsType(t,guard.Filter.Subtype):t.In(Field).Any(c=>Matches(guard.Filter,c,source));
+        return present!=guard.Absent;
+    }
+    IEnumerable<PlayCard> OtherZones(PracticeTable t)=>zonePrograms?t.In(Graveyard).Concat(t.In(Exile)):[];
+    bool MatchesEvent(Occurrence e,PracticeTable t,PlayCard source,OraclePlan p)=>
+        p.Event==e.Signal && (p.Whose==Relation.Either || (p.Whose==Relation.You)==(e.Actor==t)) &&
+        (e.Card==null || Matches(p.Filter,e.Card,source));
+    void Emit(Signal signal,PracticeTable actor,PlayCard? card=null,int amount=0,PlayCard[]? witnesses=null)
+    {
+        var occurrence=new Occurrence(signal,actor,card,amount);
+        var sources=(witnesses??Observers().ToArray()).Concat(OtherZones(Active)).Concat(OtherZones(Side(!HumanTurn)));
+        foreach(var source in sources)
+        {
+            foreach(var instruction in Abilities(source))
+            {
+                if(instruction.Plan is not {} plan || plan.Event!=signal || plan.Zone!=source.Zone) continue;
+                var owner=source.Id==card?.Id?actor:Controller(source);
+                if(!MatchesEvent(occurrence,owner,source,plan)) continue;
+                if(!Satisfies(owner,source,plan))
+                {
+                    Trace(source.Copy.Name+" · condition non remplie au déclenchement","603.4",plan.Description,instruction.Clause);
+                    continue;
+                }
+                if(plan.Once && !usedTriggers.Add((source.Id,source.Instance,instruction))) continue;
+                Push(new(owner==You,source,instruction,Amount:amount));
+            }
+        }
+    }
+
+    IEnumerable<Effect> StaticEffects(PlayCard subject)
+    {
+        if(subject.Zone!=Field || !Creature(subject)) yield break;
+        var owner=Controller(subject);
+        foreach(var p in owner.In(Field).Concat(OtherZones(owner)))
+            foreach(var ability in Abilities(p))
+                if(ability.Plan is {Event:Signal.Static} program && program.Zone==p.Zone &&
+                    Satisfies(owner,p,program) && Matches(program.Filter,subject,p))
+                    foreach(var effect in program.Steps) yield return effect;
+    }
+    int StaticBonus(PlayCard c,bool toughness)=>StaticEffects(c).Where(e=>e.Kind==EffectKind.Raise)
+        .Sum(e=>toughness?e.Toughness:e.Amount);
+
+    public TargetOption[] ProgramTargets(bool human,OraclePlan plan)
+    {
+        var owner=Side(human);
+        List<TargetOption> list=[];
+        switch(plan.Target)
+        {
+            case Aim.None:return [];
+            case Aim.Opponent:return [new(human?Rival:Self,Who(!human))];
+            case Aim.YourGrave:return owner.In(Graveyard).Where(Creature).Select(p=>new TargetOption(p.Id,p.Copy.Name)).ToArray();
+            case Aim.Player:case Aim.Any:
+                list.Add(new(Self,"Toi"));list.Add(new(Rival,"IA"));if(plan.Target==Aim.Player) return list.ToArray();
+                break;
+        }
+        foreach(var side in new[]{You,Bot})
+        {
+            if(plan.Target==Aim.Friendly && side!=owner || plan.Target==Aim.Enemy && side==owner) continue;
+            list.AddRange(side.In(Field).Where(Creature).Select(p=>new TargetOption(p.Id,Who(side==You)+" · "+p.Copy.Name)));
+        }
+        return list.ToArray();
+    }
+    public StackItem? AwaitingTarget=>stack.FirstOrDefault(i=>i.Human && !i.Spell && i.Target==null && i.Effect.Plan is {Target:not Aim.None});
+    StackItem Bind(StackItem item,Guid id)
+    {
+        Trace(item.Source.Copy.Name+" → "+(id==Self?"Toi":id==Rival?"IA":Find(id)?.Copy.Name),"603.3d",oracle:item.Effect.Clause);
+        BecameTarget(Side(item.Human),id);
+        return item with {Target=id,TargetInstance=Find(id)?.Instance};
+    }
+    public string SelectProgramTarget(Guid id)
+    {
+        if(Choice!=Decision.ProgramTarget || AwaitingTarget is not {} item ||
+            !ProgramTargets(true,item.Effect.Plan!).Any(o=>o.Id==id)) return Refuse("Cannot","603.3d");
+        Remember("la cible de "+item.Source.Copy.Name);
+        int i=stack.IndexOf(item);
+        stack[i]=Bind(item,id);Choice=Decision.None;Pump();return "";
+    }
+    bool BindTriggers()
+    {
+        for(int i=0;i<stack.Count;i++)
+        {
+            var item=stack[i];
+            if(item.Spell || item.Target!=null || item.Effect.Plan is not {Target:not Aim.None} plan) continue;
+            var legal=ProgramTargets(item.Human,plan);
+            if(legal.Length==0)
+            {
+                Trace(item.Source.Copy.Name+" · aucune cible légale","603.3d",oracle:item.Effect.Clause);
+                stack.RemoveAt(i--);continue;
+            }
+            if(item.Human && legal.Length>1){Choice=Decision.ProgramTarget;return true;}
+            stack[i]=Bind(item,item.Human?legal[0].Id:PreferredTarget(plan,legal).Id);
+        }
+        if(stack.Any(i=>i.Waiting)) PendingTriggers();
+        return Choice!=Decision.None;
+    }
+    public string AcceptProgram(bool yes)
+    {
+        if(Choice!=Decision.ProgramOption) return Refuse("Cannot","608.2");
+        Remember("la résolution de "+stack[^1].Source.Copy.Name);
+        Choice=Decision.None;
+        ResolveProgram(stack[^1],yes);
+        Pump();return "";
+    }
+    void ResolveProgram(StackItem item,bool? accept=null)
+    {
+        var p=item.Effect.Plan!;
+        var owner=Side(item.Human);
+        var source=item.Source;
+        bool legal=p.Target==Aim.None || item.Target is Guid key && ProgramTargets(item.Human,p).Any(t=>t.Id==key)
+            && Find(key)?.Instance==item.TargetInstance;
+        bool condition=Satisfies(owner,source,p);
+        if(legal && condition && item.Human && p.Optional && accept==null)
+        {Choice=Decision.ProgramOption;return;}
+        stack.RemoveAt(stack.Count-1);
+        HashSet<Guid> lethal=[];
+        if(!legal || !condition || accept==false)
+        {
+            Trace(source.Copy.Name+(!legal?" · cible devenue illégale":!condition?" · condition non remplie à la résolution":" · choix refusé"),
+                !legal?"608.2b":!condition?"603.4 · 608.2a":"608.2",p.Description,item.Effect.Clause);
+        }
+        else
+        {
+            Trace("Résolution · "+source.Copy.Name+" · "+p.Summary(item.Amount),"608.2",p.Description,item.Effect.Clause);
+            foreach(var effect in p.Steps)
+            {
+                if(Step==DuelStep.Result) break;
+                ExecuteEffect(item,effect,owner,lethal);
+            }
+        }
+        if(item.Spell) ToGrave(owner,source);
+        if(Step!=DuelStep.Result) Deaths(lethal);
+    }
+    void ExecuteEffect(StackItem item,Effect e,PracticeTable owner,HashSet<Guid> lethal)
+    {
+        var other=Side(!item.Human);
+        var id=item.Target??Guid.Empty;
+        var selected=e.Target==Aim.None?null:Find(id);
+        var source=item.Source;
+        int n=e.Amount*(e.Scale switch {
+            Measure.Event or Measure.SacrificedPower=>item.Amount,Measure.Creatures=>owner.In(Field).Count(Creature),
+            Measure.CardsInHand=>owner.Hand.Count,_=>1});
+        switch(e.Kind)
+        {
+            case EffectKind.Gain:Gain(owner,n);break;
+            case EffectKind.Lose:
+                var loser=e.Opposing?other:owner;
+                Lose(loser,n);Trace(Who(loser==You)+" · −"+n+" PV · "+source.Copy.Name,"119.3");break;
+            case EffectKind.Draw:
+                for(int k=0;k<n && Step!=DuelStep.Result;k++) DrawOne(owner);
+                break;
+            case EffectKind.Mill:
+                foreach(var c in owner.In(Library).Take(n)) ToGrave(owner,c);
+                break;
+            case EffectKind.Counter:
+                if(selected!=null) Controller(selected).Change(id,counters:n);
+                else if(SameObject(owner,source)) owner.Change(source.Id,counters:n);
+                break;
+            case EffectKind.Damage:
+                if(selected==null) Lose(id==Self?You:id==Rival?Bot:other,n);
+                else
+                {
+                    Wound(id,n);
+                    if(n>0 && Has(source,"Deathtouch")) lethal.Add(id);
+                }
+                if(Has(source,"Lifelink")) Gain(owner,n);
+                break;
+            case EffectKind.Destroy:case EffectKind.Exile:
+                if(selected!=null && (e.Kind==EffectKind.Exile || !Has(selected,"Indestructible")))
+                    Leave(Controller(selected),selected,e.Kind==EffectKind.Exile);
+                break;
+            case EffectKind.Tap:case EffectKind.Untap:
+                if(selected!=null && selected.Tapped!=(e.Kind==EffectKind.Tap)) Controller(selected).Change(id,tap:true);
+                break;
+            case EffectKind.Return:owner.Move(id,Hand);break;
+            case EffectKind.Create:
+                var spec=e.Token!;
+                var kind=spec.Type switch {"Pest"=>TokenKind.Pest,"Saproling"=>TokenKind.Saproling,"Soldier"=>TokenKind.Soldier,
+                    "Human Soldier"=>TokenKind.HumanSoldier,"Faerie Rogue"=>TokenKind.Faerie,_=>TokenKind.None};
+                var batch=new List<PlayCard>();
+                for(int k=0;k<n;k++)
+                {
+                    var spot=OpenSpot(owner);
+                    owner.CreateToken(spec.Name,spot.X,spot.Y,kind:kind,definition:spec);
+                    batch.Add(owner.In(Field)[^1]);
+                }
+                foreach(var c in batch) Entered(owner,c);
+                Trace(source.Copy.Name+" → "+n+" × "+spec.Name,"111.1 · 603.6a",spec.Colors,item.Effect.Clause);
+                break;
+        }
+    }
+}

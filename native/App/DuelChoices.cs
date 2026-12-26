@@ -46,6 +46,20 @@ public partial class PlayDesk
         void Option(string name,Action act,bool primary=false)=>panel.Add(DuelButton(name,()=>{act();SyncDesk();},primary));
         switch(m.Choice)
         {
+            case Decision.ProgramTarget:
+                var pending=m.AwaitingTarget!;
+                panel.Add(Line(pending.Source.Copy.Name+" · Target","#FFCB91",22));
+                panel.Add(Line(pending.Effect.Clause));
+                foreach(var option in m.ProgramTargets(true,pending.Effect.Plan!))
+                    Option(option.Name,()=>m.SelectProgramTarget(option.Id));
+                break;
+            case Decision.ProgramOption:
+                var top=m.StackItems[^1];
+                panel.Add(Line(top.Source.Copy.Name+" · May","#FFCB91",22));
+                panel.Add(Line(top.Effect.Clause));
+                Option("Accepter",()=>m.AcceptProgram(true),true);
+                Option("Décliner",()=>m.AcceptProgram(false));
+                break;
             case Decision.Proliferate:
                 panel.Add(Line("Proliferate · choisis les permanents et joueurs","#FFCB91",22));
                 panel.Add(Line("Chaque choix reçoit un counter de chaque type déjà présent. Tu peux ne rien choisir."));
@@ -173,6 +187,23 @@ public partial class PlayDesk
         }
         panel.Add(DuelButton("Inverser l’ordre",()=>{plans.Reverse();Update();}));
         panel.Add(confirm);Update();
+    }
+    async void ChooseActivation(PlayCard c,Instruction ability)
+    {
+        var m=duel!;
+        Guid? target=null;
+        if(ability.Plan!.Target!=Aim.None)
+        {
+            var options=m.ProgramTargets(true,ability.Plan);
+            if(options.Length>0)
+            {
+                var names=options.Select((t,i)=>$"{i+1} · {t.Name}").ToArray();
+                int i=Array.IndexOf(names,await Select("Target",names));
+                if(i<0 || duel!=m) return;
+                target=options[i].Id;
+            }
+        }
+        ExecuteDuel(()=>m.ActivatePlan(c.Id,ability,target));
     }
     async void TryPlay(PlayCard c,double x,double y)
     {

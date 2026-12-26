@@ -14,18 +14,19 @@ public sealed partial class TrainingMatch
         return lands.Any(p=>Rules(p)!.Type.Split(" // ")[0].Split(' ').Contains(type)) ||
             type=="Forest" && AllLandsHaveType(Op.AllForest) || type=="Swamp" && AllLandsHaveType(Op.AllSwamp);
     }
-    public IEnumerable<(PlayCard Source,Instruction Effect)> GraveGrants(PracticeTable owner)
+    public IEnumerable<(PlayCard Source,string Grant,string Need)> ZoneGrants(PracticeTable owner)
     {
-        foreach(var source in owner.In(Graveyard))
-            foreach(var effect in Abilities(source))
-                if(effect.Code==Op.GraveGrant && ControlsType(owner,effect.Need))
-                    yield return (source,effect);
+        foreach(var source in OtherZones(owner))
+            foreach(var ability in Abilities(source))
+                if(ability.Plan is {Event:Signal.Static} p && p.Zone==source.Zone && Satisfies(owner,source,p))
+                    foreach(var e in p.Steps.Where(e=>e.Kind==EffectKind.Grant))
+                        yield return (source,char.ToUpperInvariant(e.Keyword[0])+e.Keyword[1..],p.Condition?.Filter.Subtype??"");
     }
     public string GrantDetail(PlayCard c,string? word=null)
     {
         if(c.Zone!=Field || !Creature(c)) return "";
-        return string.Join(" · ",GraveGrants(Controller(c)).Where(g=>word==null || g.Effect.Grant==word)
-            .Select(g=>$"{g.Source.Copy.Name} (Graveyard) + {g.Effect.Need} → {g.Effect.Grant}"));
+        return string.Join(" · ",ZoneGrants(Controller(c)).Where(g=>word==null || g.Grant==word)
+            .Select(g=>$"{g.Source.Copy.Name} ({g.Source.Zone})"+(g.Need==""?"":" + "+g.Need)+" → "+g.Grant));
     }
 
     public bool CastFromZone(PracticeTable owner,PlayCard c)=>c.Zone switch {
@@ -41,12 +42,13 @@ public sealed partial class TrainingMatch
     {
         if(c.Zone is not (Graveyard or Exile)) return "";
         if(CastFromZone(t,c)) return "Cast depuis "+c.Zone+" · timing et coût habituels";
+        foreach(var a in Abilities(c))
+            if(a.Plan is {} p && p.Zone==c.Zone)
+                return p.Description+(Satisfies(t,c,p)?" · actif":" · inactif sans "+p.Condition?.Filter.Subtype);
         if(c.Zone==Exile) return "";
         foreach(var op in Abilities(c))
             switch(op.Code)
             {
-                case Op.GraveGrant: return ControlsType(t,op.Need)?
-                    op.Grant+" · actif sur tes créatures ("+op.Need+" en jeu)":op.Grant+" · inactif sans "+op.Need;
                 case Op.BackTapped:return op.Activation+" · retour sur le Battlefield tapped";
                 case Op.LandReturn:return "Landfall · retour optionnel sur le Battlefield";
                 case Op.UpkeepReturn:return "Upkeep · retour optionnel en Hand";

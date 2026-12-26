@@ -1,0 +1,168 @@
+using System.Collections.Immutable;
+using System.Text.RegularExpressions;
+
+namespace DeckLab.Domain;
+
+// A clause must be consumed in full. Event, selector, condition, cost and actions are independent.
+internal static partial class OracleGrammar
+{
+    const string Words="a|an|one|two|three|four|five|six|seven|eight|nine|ten|[1-9][0-9]?";
+    const string Colors="white|blue|black|red|green|colorless";
+    const string Keywords="swampwalk|flying|haste|vigilance|trample|lifelink|menace|deathtouch|reach|first strike|double strike|defender|indestructible";
+    static int Count(string word)=>word switch {
+        "a" or "an" or "one"=>1,"two"=>2,"three"=>3,"four"=>4,"five"=>5,"six"=>6,
+        "seven"=>7,"eight"=>8,"nine"=>9,"ten"=>10,_=>int.Parse(word,System.Globalization.CultureInfo.InvariantCulture)};
+    static readonly Dictionary<string,(Signal Event,Relation Player)> Times=new()
+    {
+        ["your upkeep"]=(Signal.Upkeep,Relation.You),["each upkeep"]=(Signal.Upkeep,Relation.Either),
+        ["each opponent's upkeep"]=(Signal.Upkeep,Relation.Opponent),
+        ["your draw step"]=(Signal.DrawStep,Relation.You),["each draw step"]=(Signal.DrawStep,Relation.Either),
+        ["combat on your turn"]=(Signal.Combat,Relation.You),["each combat"]=(Signal.Combat,Relation.Either),
+        ["your end step"]=(Signal.EndStep,Relation.You),["each end step"]=(Signal.EndStep,Relation.Either),
+        ["each opponent's end step"]=(Signal.EndStep,Relation.Opponent)
+    };
+    static readonly Dictionary<string,Signal> Predicates=new(){
+        [" enters"]=Signal.Enter,[" enters the battlefield"]=Signal.Enter,[" dies"]=Signal.Die,
+        [" attacks"]=Signal.Attack,[" leaves the battlefield"]=Signal.Leave};
+    static readonly Dictionary<string,Signal> PlayerEvents=new(){
+        ["you gain life"]=Signal.Gain,["you lose life"]=Signal.Loss,["you draw a card"]=Signal.Draw,
+        ["you discard a card"]=Signal.Discard,["an opponent gains life"]=Signal.Gain,
+        ["an opponent loses life"]=Signal.Loss,["an opponent draws a card"]=Signal.Draw,
+        ["an opponent discards a card"]=Signal.Discard};
+    static MatchObject? Selector(string s)
+    {
+        if(s is "this creature" or "this token" or "this artifact" or "this enchantment" or "this permanent" or "this land")
+            return new(Subject:Subject.Source);
+        var subject=s.StartsWith("another ")?Subject.Other:Subject.Any;
+        s=Regex.Replace(s,@"^(?:another|a|an|other|this creature or another) ","");
+        if(Regex.IsMatch(s,@"^[A-Z][a-zA-Z'-]*$")) return new("permanent",subject,Subtype:s);
+        var m=Regex.Match(s,"^(?:(nontoken|token) )?(?:("+Colors+") )?(?:([A-Z][a-zA-Z'-]*) )?(creature|artifact|enchantment|land|permanent|instant|sorcery|noncreature|spell|card|token)( token)?$");
+        if(!m.Success) return null;
+        var type=m.Groups[4].Value;
+        bool? token=m.Groups[1].Value=="nontoken"?false:m.Groups[1].Success || m.Groups[5].Success || type=="token"?true:null;
+        return new(type,subject,token,m.Groups[3].Value,m.Groups[2].Value);
+    }
+    static bool Header(string s,out Signal ev,out Relation who,out MatchObject filter)
+    {
+        ev=Signal.Spell;who=Relation.You;filter=new();
+        if(s.StartsWith("at the beginning of ") && Times.TryGetValue(s[20..],out var time))
+        { (ev,who)=time;return true; }
+        if(!s.StartsWith("when ") && !s.StartsWith("whenever ")) return false;
+        s=s[(s.IndexOf(' ')+1)..];
+        if(PlayerEvents.TryGetValue(s,out ev))
+        { who=s.StartsWith("you ")?Relation.You:Relation.Opponent;return true; }
+        var action=Regex.Match(s,@"^(you|an opponent) (cast|casts|sacrifice|sacrifices) (.+)$");
+        if(action.Success)
+        {
+            who=action.Groups[1].Value=="you"?Relation.You:Relation.Opponent;
+            ev=action.Groups[2].Value.StartsWith("cast")?Signal.Cast:Signal.Sacrifice;
+            s=action.Groups[3].Value;
+            if(ev==Signal.Cast)
+            {
+                if(!s.EndsWith(" spell")) return false;
+                if(s=="a spell") return true;
+                s=s[..^6];
+            }
+            if(Selector(s) is not {} a) return false;
+            filter=a;return true;
+        }
+        foreach(var (suffix,signal) in Predicates)
+        {
+            if(!s.EndsWith(suffix,StringComparison.Ordinal)) continue;
+            ev=signal;s=s[..^suffix.Length];
+            who=Relation.Either;
+            foreach(var (tail,side) in new[]{(" you control",Relation.You),(" an opponent controls",Relation.Opponent),
+                (" under your control",Relation.You),(" under an opponent's control",Relation.Opponent)})
+                if(s.EndsWith(tail,StringComparison.Ordinal)){s=s[..^tail.Length];who=side;break;}
+            if(Selector(s) is not {} p) return false;
+            filter=p;return true;
+        }
+        return false;
+    }
+    static Activation? ParseCost(string text)
+    {
+        string mana="";bool tap=false,sac=false;int life=0;
+        foreach(var part in text.Split(", "))
+        {
+            if(part=="{T}" && !tap) tap=true;
+            else if(part is "Sacrifice this artifact" or "Sacrifice this creature" or "Sacrifice this enchantment" or "Sacrifice this permanent" && !sac) sac=true;
+            else if(Regex.Match(part,@"^Pay ([1-9][0-9]?) life$") is {Success:true} l && life==0) life=Count(l.Groups[1].Value);
+            else if(Regex.IsMatch(part,@"^(?:\{(?:\d{1,2}|[WUBRGC])\})+$") && mana=="") mana=part;
+            else return null;
+        }
+        return new(mana==""?"{0}":mana,tap,sac,life);
+    }
+    static readonly Regex ZoneCondition=new(@"^(?:As long as|if) this card is in (your graveyard|exile)(?: and you control an? (Forest|Mountain|Swamp|Plains|Island))?, (.+)$");
+    static PlayZone ReadZone(Match m)=>m.Groups[1].Value=="exile"?PlayZone.Exile:PlayZone.Graveyard;
+    static Requirement? ReadLand(Match m)=>m.Groups[2].Success?new(new("land",Subtype:m.Groups[2].Value),false):null;
+    static OraclePlan? Static(string body)
+    {
+        if(body.StartsWith("As long as ") && ZoneCondition.Match(body) is {Success:true} z)
+        {
+            string clause=z.Groups[3].Value;
+            if(!clause.StartsWith("creatures you control ")) return null;
+            return Static(clause) is {} p?p with {Zone=ReadZone(z),Condition=ReadLand(z)}:null;
+        }
+        if(Regex.Match(body,@"^If you would gain life, you gain that much life plus ([1-9]\d?) instead\.$") is {Success:true} life)
+            return new(Signal.Static,Relation.You,new(),[new(EffectKind.ExtraLife,Count(life.Groups[1].Value))]);
+        if(body.StartsWith("Creatures you control ")) body="creatures"+body[9..];
+        var m=Regex.Match(body,"^(Other |)(?:("+Colors+") )?([A-Z][a-zA-Z'-]+ |)creatures you control (?:get \\+([0-9])/\\+([0-9])|have ("+Keywords+"))\\.$",RegexOptions.CultureInvariant);
+        if(!m.Success) return null;
+        var filter=new MatchObject("creature",m.Groups[1].Success && m.Groups[1].Length>0?Subject.Other:Subject.Any,
+            Subtype:m.Groups[3].Value.Trim(),Color:m.Groups[2].Value);
+        Effect effect=m.Groups[6].Success?new(EffectKind.Grant,Keyword:m.Groups[6].Value):
+            new(EffectKind.Raise,Count(m.Groups[4].Value),Toughness:Count(m.Groups[5].Value));
+        return new(Signal.Static,Relation.You,filter,[effect]);
+    }
+    public static OraclePlan? Read(string text,bool spell,string name,int depth=0)
+    {
+        if(text.Length is 0 or >4096 || depth>2) return null;
+        string body=text.Replace('’','\'').Replace('“','"').Replace('”','"');
+        if(!spell && Static(body) is {} ongoing) return ongoing;
+        var ev=Signal.Spell;var who=Relation.You;MatchObject filter=new();
+        Activation? cost=null;Requirement? condition=null;
+        bool optional=false;PlayZone zone=PlayZone.Field;
+        if(!spell)
+        {
+            if(body.StartsWith("Landfall — ")) body=body[11..];
+            if(body.StartsWith("When") || body.StartsWith("At the beginning of "))
+            {
+                int comma=body.IndexOf(", ",StringComparison.Ordinal);
+                if(comma<0) return null;
+                string head=char.ToLowerInvariant(body[0])+body[1..comma];
+                if(name.Length>0 && head.StartsWith("when "+name+" ",StringComparison.Ordinal))
+                    head="when this permanent"+head[(5+name.Length)..];
+                if(!Header(head,out ev,out who,out filter)) return null;
+                body=body[(comma+2)..];
+                if(ZoneCondition.Match(body) is {Success:true} z && body.StartsWith("if "))
+                {
+                    zone=ReadZone(z);condition=ReadLand(z);body=z.Groups[3].Value;
+                }
+                else if(body.StartsWith("if "))
+                {
+                    var g=Regex.Match(body,@"^if you (don't )?control (an? .+?), (.+)$");
+                    if(!g.Success || Selector(g.Groups[2].Value) is not {} req) return null;
+                    condition=new(req,g.Groups[1].Success);body=g.Groups[3].Value;
+                }
+                if(body.StartsWith("you may ")){optional=true;body=body[8..];}
+            }
+            else
+            {
+                int colon=body.IndexOf(": ",StringComparison.Ordinal);
+                if(colon<0 || (cost=ParseCost(body[..colon]))==null) return null;
+                ev=Signal.Activate;body=body[(colon+2)..];
+            }
+        }
+        const string limit=" This ability triggers only once each turn.";
+        bool once=ev is not (Signal.Spell or Signal.Activate) && body.EndsWith(limit,StringComparison.Ordinal);
+        if(once) body=body[..^limit.Length];
+        if(!body.EndsWith('.') && !body.EndsWith('"')) return null;
+        var steps=ReadSteps(body,name,depth);
+        if(steps.IsDefaultOrEmpty || steps.Length>12 || steps.Count(s=>s.Target!=Aim.None)>1) return null;
+        if(steps.Any(s=>s.Scale==Measure.Event && ev is not (Signal.Loss or Signal.Gain))) return null;
+        if(steps.Any(s=>s.Scale==Measure.SacrificedPower) && !spell) return null;
+        if(steps.Any(s=>s.Kind==EffectKind.Counter && s.Target==Aim.None) && spell) return null;
+        if(ev==Signal.Activate && cost!.Sacrifice && steps.Any(s=>s.Kind==EffectKind.Counter && s.Target==Aim.None)) return null;
+        return new(ev,who,filter,steps,condition,cost,optional,zone,once);
+    }
+}

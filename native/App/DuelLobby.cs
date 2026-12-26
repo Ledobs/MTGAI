@@ -75,6 +75,7 @@ public partial class PlayDesk
         setup.Add(source);setup.Add(choice);setup.Add(note);
         setup.Add(Line(M("Model"),"#D2CFE7",14));
         setup.Add(warning);setup.Add(run);
+        setup.Add(DuelButton("Interpréter une carte",()=>OracleDesk(()=>Overlay(setup))));
         void RefreshChoice()
         {
             int kind=source.SelectedIndex;
@@ -221,7 +222,7 @@ public partial class PlayDesk
         {
             var p=ReadProgram(l.Name);
             body.Add(Line($"{l.Quantity} × {l.Name} · {(l.Zone==DeckZone.Commander?"Commandement":l.Zone==DeckZone.Main?"Deck":"Réserve")} · {p?.Status??"Absent"}","#9AEDD5"));
-            if(p!=null) body.Add(Line(string.Join("\n",p.Instructions.Select(i=>(i.Code==Op.Unknown?"? ":"✓ ")+i.Clause)),"#D0CBDD",14));
+            if(p!=null) body.Add(Line(string.Join("\n",p.Instructions.Select(i=>(i.Code==Op.Unknown?"? ":"✓ ")+i.Clause+(i.Plan==null?"":"\n   ↳ "+i.Plan.Description))),"#D0CBDD",14));
         }
         Overlay(body);
     }
@@ -248,6 +249,7 @@ public partial class PlayDesk
         body.Add(Line((duel.Format==""?"Construit libre":duel.Format)+" · "+duel.Strategy.Description));
         if(duel.Step==DuelStep.Result) body.Add(Line("Graine de la série · "+duel.Seed));
         DeckLinks(body,duel.Opponent,Journal);
+        body.Add(DuelButton("Interpréter une carte",()=>OracleDesk(Journal)));
         body.Add(DuelButton(deck+" · couverture",()=>LocalDeck(duel.Player,Journal)));
         int page=0;
         var rows=new VerticalStackLayout{Spacing=6};

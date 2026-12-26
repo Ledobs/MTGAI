@@ -27,7 +27,7 @@ public class TriggerTests
         Card("Blood","Whenever an opponent loses life, you gain that much life.","Enchantment"),
         Card("Life","You gain 3 life.","Instant"),
         Card("Monument","Whenever you cast a creature spell, each opponent loses 1 life and you gain 1 life.","Artifact"),
-        Card("Unknown","Draw a card.\nDraw two cards.","Instant")
+        Card("Unknown","Draw a card.\nDraw two cards unless an opponent pays {2}.","Instant")
     ];
     static TrainingMatch Match(bool first=true)
     {
@@ -101,7 +101,7 @@ public class TriggerTests
         var bear=Place(t,"Bear",Graveyard);
         t.CreateToken("Pest 1/1",0,0);var pest=t.In(Field)[^1];
         Cast(m,"Ritual",sacrifice:pest.Id);
-        Assert.Equal(new[]{Op.Ritual,Op.PestDeath},m.StackItems.Select(i=>i.Effect.Code));
+        Assert.Equal(new[]{Op.Ritual,Op.Plan},m.StackItems.Select(i=>i.Effect.Code));
         Assert.Null(t.Find(pest.Id));Assert.Equal(40,t.Life);m.Advance();
         Assert.Equal(42,t.Life);Assert.Equal(Decision.Order,m.Choice);
         Assert.Equal(3,m.OrderOptions.Length);
@@ -130,19 +130,19 @@ public class TriggerTests
     public void CastTriggerSurvivesCounterspellButNoEntry()
     {
         var m=Match();ToMain(m);Place(m.You,"Monument");Place(m.You,"Warden");
-        Cast(m,"Bear");Assert.Equal(Op.CastDrain,m.StackItems[^1].Effect.Code);
+        Cast(m,"Bear");Assert.Equal(Signal.Cast,m.StackItems[^1].Effect.Plan!.Event);
         Cast(m,"Counter",m.StackItems[0].Source.Id);m.Advance();
-        Assert.Equal(Op.CastDrain,Assert.Single(m.StackItems).Effect.Code);m.Advance();
+        Assert.Equal(Signal.Cast,Assert.Single(m.StackItems).Effect.Plan!.Event);m.Advance();
         Assert.Empty(m.StackItems);Assert.Equal(41,m.You.Life);
         Cast(m,"Dina");m.Advance();m.Advance();
-        Assert.Equal(Op.Warden,Assert.Single(m.StackItems).Effect.Code);
+        Assert.Equal(Signal.Enter,Assert.Single(m.StackItems).Effect.Plan!.Event);
     }
     [Fact]
     public void BloodComboCanBeInterruptedBetweenTriggers()
     {
         var m=Match();ToMain(m);Place(m.You,"Blood");var dina=Place(m.You,"Dina");
         Cast(m,"Life");m.Advance();m.Advance();
-        Assert.Equal(Op.OpponentLoss,Assert.Single(m.StackItems).Effect.Code);
+        Assert.Equal(Signal.Loss,Assert.Single(m.StackItems).Effect.Plan!.Event);
         Cast(m,"Destroy",dina.Id);m.Advance();m.Advance();
         Assert.Empty(m.StackItems);Assert.Equal(44,m.You.Life);Assert.Equal(39,m.Bot.Life);
     }
@@ -150,10 +150,10 @@ public class TriggerTests
     public void TimingsAreIndependentOfNameAndEffect()
     {
         var m=Match();ToMain(m);Cast(m,"Visitor");m.Advance();
-        Assert.Equal(Op.Draw,Assert.Single(m.StackItems).Effect.Code);m.Advance();
+        Assert.Equal(EffectKind.Draw,Assert.Single(m.StackItems).Effect.Plan!.Steps.Single().Kind);m.Advance();
         var visitor=m.You.In(Field).Single();
         m.Assist();Assert.Empty(m.AssistedLeave(visitor.Id));
-        Assert.Equal(Timing.Dies,Assert.Single(m.StackItems).Effect.Timing);
+        Assert.Equal(Signal.Die,Assert.Single(m.StackItems).Effect.Plan!.Event);
         m.Advance();Assert.Equal(43,m.You.Life);
     }
     [Fact]

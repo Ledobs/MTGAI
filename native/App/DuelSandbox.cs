@@ -62,6 +62,7 @@ public partial class PlayDesk
             var view=new Snapshot(Array.Empty<Copy>(),new Deck[]{new(id,player.Name,player.Source)},0,null){Lists=new Dictionary<Guid,DeckLine[]>{{id,player.Lines}}};
             var desk=new PlayDesk(m.You,player.Name,view,id,data,()=>win.Page=new ContentPage(),()=>{},()=>false,(_,_,_)=>{}) {duel=m};
             page.Content=desk;
+            if(mode=="oracle") desk.Loaded+=(_,_)=>desk.OracleDesk(desk.CloseOverlay);
             if(mode=="lobby")
             {
                 desk.duel=null;

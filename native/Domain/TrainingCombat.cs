@@ -59,7 +59,7 @@ public sealed partial class TrainingMatch
         foreach(var id in attack)
         {
             var a=Active.Find(id)!;
-            foreach(var op in Abilities(a).Where(op=>op.Timing==Timing.Attacks)) Push(new(HumanTurn,a,op));
+            Emit(Signal.Attack,Active,a);
             if(!Has(a,"Vigilance")) Active.Change(id,tap:true);
         }
         Trace(Who(HumanTurn)+" · "+attack.Count+" attaquant(s) → "+Who(!HumanTurn),"508.1f",
@@ -87,10 +87,15 @@ public sealed partial class TrainingMatch
     void Wound(Guid id,int n)=>wounds[id]=wounds.GetValueOrDefault(id)+n;
     void Deaths(HashSet<Guid>? lethal=null)
     {
-        var witnesses=Active.In(Field).Concat(Side(!HumanTurn).In(Field)).ToArray();
-        foreach(var c in witnesses.Where(Creature))
-            if(Health(c)<=0 || !Has(c,"Indestructible") && (lethal?.Contains(c.Id)==true || wounds.GetValueOrDefault(c.Id)>=Health(c)))
-                Leave(You.Find(c.Id)!=null?You:Bot,c,witnesses:witnesses);
+        while(true)
+        {
+            var witnesses=Observers().ToArray();
+            var dying=witnesses.Where(Creature).Where(c=>Health(c)<=0 || !Has(c,"Indestructible") &&
+                (lethal?.Contains(c.Id)==true || wounds.GetValueOrDefault(c.Id)>=Health(c))).ToArray();
+            if(dying.Length==0) return;
+            foreach(var c in dying) Leave(Controller(c),c,witnesses:witnesses);
+            lethal=null;
+        }
     }
     void CombatDamage(bool first)
     {

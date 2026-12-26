@@ -18,7 +18,7 @@ public partial class PlayDesk
         message="";
         Drawer.IsVisible=false;
         Render();
-        if(duel?.Choice is Decision.Order or Decision.Artist or Decision.RecoverTarget) Pending();
+        if(duel?.Choice is Decision.Order or Decision.Artist or Decision.RecoverTarget or Decision.ProgramTarget or Decision.ProgramOption) Pending();
     }
     async Task<string?> Select(string title,IEnumerable<string> items)
     {
@@ -115,7 +115,8 @@ public partial class PlayDesk
             }
             if(script?.Has(Op.Steep)==true) choices.Add(new("{1} · Sacrifice another creature → +X/+0",()=>Feeder(c)));
             if(script?.Has(Op.Market)==true) choices.Add(new("Tap · Sacrifice a creature → Gain 1 life",()=>Feeder(c)));
-            if(script?.Has(Op.Saproling)==true) choices.Add(new("{4} · Create Saproling",()=>ExecuteDuel(()=>duel.MakeSaproling(c.Id))));
+            foreach(var (_,ability) in duel.Activations(game).Where(x=>x.Source.Id==c.Id))
+                choices.Add(new(ability.Clause,()=>ChooseActivation(c,ability)));
             if(script?.Has(Op.UntapLands)==true) choices.Add(new("Pay 10 life · Untap all lands",()=>ExecuteDuel(()=>duel.UntapLands(c.Id))));
             if(script?.Has(Op.Grow)==true) Add("Activate",()=>ActivateDina(c));
             if(duel.Program(c.Copy.Name)?.Has(Op.Feeder)==true)

@@ -64,7 +64,7 @@ public partial class PlayDesk
         }
         if(c.EnchantmentOnly) Place(Panel(TextLine("Enchantment",11),"#C19CE6","#311D49"),new(r.X,r.Bottom-20,r.Width,20),1001);
         if(!match.Creature(c)) return;
-        var grants=match.GraveGrants(match.You.Find(c.Id)!=null?match.You:match.Bot).Select(g=>g.Effect.Grant).Distinct().ToArray();
+        var grants=match.ZoneGrants(match.You.Find(c.Id)!=null?match.You:match.Bot).Select(g=>g.Grant).Distinct().ToArray();
         if(grants.Length>0)
         {
             var summary=string.Join(" · ",grants);

@@ -1,4 +1,4 @@
-# Replenish · Windows 0.13.0 et Android 0.5.1
+# Replenish · Windows 0.14.0 et Android 0.5.1
 
 Replenish permet de gérer une collection de Magic: The Gathering, de classer les cartes dans des cartables, de suivre leur valeur en dollars canadiens et d’analyser des decks. La version Windows propose aussi un plateau manuel et des duels d’entraînement contre une IA.
 
@@ -20,6 +20,20 @@ Ouvre **Tester le deck → Défier l’IA** avec une liste complète. Replenish 
 * **Arrêts** règle les fenêtres de Priority. Clique sur **Stack** pour consulter les spells, les abilities et leurs cibles. Plusieurs créatures peuvent bloquer le même attaquant.
 * **Annuler** (Ctrl+Z) et **Rétablir** (Ctrl+Y) restaurent les deux plateaux. Pour remonter plus loin, utilise **Reprendre avant cette décision** dans **Journal IA** ou le clic droit sur une carte jouée. Une reprise après validation en simulation stricte exige de passer en entraînement.
 * Dans **Journal IA → Pourquoi cette action ?**, consulte les coûts, les clauses Oracle et les références disponibles. Le panneau répond localement aux questions sur la permission, le paiement et la tactique selon les informations consignées.
+
+### Interpréter une carte
+
+Dans **Défier l’IA** ou le **Journal IA**, clique sur **Interpréter une carte**. Sélectionne son type et colle le texte Oracle anglais, une capacité par ligne. Pour les références à son propre nom, utilise « Prototype » ou le libellé Oracle « this creature ». Tu peux aussi garder l’exemple affiché.
+
+Clique sur **Interpréter**, puis sur **Essayer sur la Stack**. Le duel d’essai commence à la First Main Phase avec un coût de {0}, une créature 2/2 si applicable, trois Forest et un Bear de chaque côté. Il utilise sa propre main et son propre journal. **Retour au texte Oracle** termine cet essai sans modifier la partie en cours.
+
+Dans l’exemple, passe la Priority pour résoudre la créature, puis son trigger. Tu dois voir deux Wolf tokens et deux triggers. Chaque résolution fait gagner 2 PV. Le total passe de 20 à 22 puis à 24. Pour tester une autre combinaison, change le type de token, sa force ou la quantité de vie.
+
+Le [compilateur local](native/Domain/TrainingOracle.cs) décompose les clauses en [événements et conditions](native/Domain/OracleGrammar.cs), [effets](native/Domain/OracleEffects.cs), cibles et coûts. Le [moteur de duel](native/Domain/TrainingInterpreter.cs) utilise ces instructions pour les deux joueurs. Il réévalue les conditions et la validité des cibles à la résolution. L’IA estime aussi les triggers que ses actions peuvent provoquer. Aucun modèle distant ni clé API ne sont nécessaires.
+
+La grammaire couvre une partie du vocabulaire Oracle. Un programme générique peut combiner jusqu’à douze effets avec une seule cible explicite. Certains mécanismes complexes gardent un traitement spécialisé. Les lignes inconnues sont signalées et empêchent l’essai automatique. Un spell dont une partie est inconnue ne joue pas automatiquement le début de son texte. La couverture indique ce que le moteur reconnaît, sans certifier toutes les interactions possibles.
+
+Les [tests de l’interpréteur](native/Tests/InterpreterTests.cs) utilisent des textes indépendants du catalogue. Les tests de catalogue et de replay exploitent aussi les données locales quand la variable `REPLENISH_FIXTURES` pointe vers le dossier contenant `oracle.gz` et la liste Moxfield de test.
 
 ### Pass Priority et triggers
 

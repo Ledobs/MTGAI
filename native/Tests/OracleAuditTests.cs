@@ -1,0 +1,20 @@
+using DeckLab.Domain;
+using DeckLab.Persistence;
+using Xunit;
+
+namespace DeckLab.Tests;
+
+public class OracleAuditTests(Xunit.Abstractions.ITestOutputHelper output)
+{
+    [Fact]
+    public async Task CatalogueCompilation()
+    {
+        if(Environment.GetEnvironmentVariable("REPLENISH_FIXTURES") is not {} dir) return;
+        var sources=new AnalysisSources(dir);
+        Assert.True(await sources.Load(false,default,true));
+        var pool=sources.Cards.Values.DistinctBy(c=>c.Name).Where(c=>c.Legalities.GetValueOrDefault("commander")=="legal").ToArray();
+        var cards=pool.Select(TrainingOracle.Compile).ToArray();
+        Assert.True(cards.Length>10000);
+        output.WriteLine($"CATALOGUE {cards.Length} complete {cards.Count(s=>!s.Has(Op.Unknown))} partial {cards.Count(s=>s.Status=="Partiel")} unknown {cards.Count(s=>s.Status=="Inconnu")}");
+    }
+}

@@ -1,0 +1,53 @@
+using System.Collections.Immutable;
+
+namespace DeckLab.Domain;
+
+// Data only. Oracle text never becomes executable source or a list of arbitrary callbacks.
+public enum Signal { Spell, Activate, Static, Upkeep, DrawStep, Combat, EndStep, Enter, Die, Leave, Attack, Cast, Sacrifice, Gain, Loss, Draw, Discard }
+public enum Relation { You, Opponent, Either }
+public enum Subject { Any, Source, Other }
+public enum EffectKind { Gain, Lose, Draw, Mill, Create, Counter, Damage, Destroy, Exile, Tap, Untap, Return, Raise, Grant, ExtraLife }
+public enum Aim { None, Creature, Friendly, Enemy, Any, Player, Opponent, YourGrave }
+public enum Measure { Constant, Event, SacrificedPower, Creatures, CardsInHand }
+public sealed record MatchObject(string Type="",Subject Subject=Subject.Any,bool? Token=null,string Subtype="",string Color="");
+public sealed record Activation(string Mana,bool Tap,bool Sacrifice,int Life);
+public sealed record Requirement(MatchObject Filter,bool Absent);
+public sealed record TokenSpec(string Type,string Colors,int Power,int Toughness,ImmutableArray<string> Keywords,
+    ImmutableArray<Instruction> Abilities)
+{
+    public string Name=>$"{Type} {Power}/{Toughness}";
+}
+public sealed record Effect(EffectKind Kind,int Amount=1,Measure Scale=Measure.Constant,Aim Target=Aim.None,
+    TokenSpec? Token=null,int Toughness=0,string Keyword="",bool Opposing=false)
+{
+    public string Label(int? value=null)
+    {
+        string n=Scale==Measure.Constant?Amount.ToString():value?.ToString()??Scale.ToString();
+        string effect=Kind switch {
+            EffectKind.Create=>$"Create {n} × {Token!.Name}"+(Token.Keywords.Length>0?" · "+string.Join(", ",Token.Keywords):""),
+            EffectKind.Gain=>$"Gain {n} life", EffectKind.Lose=>(Opposing?"Opponent · ":"")+$"Lose {n} life",
+            EffectKind.Counter=>$"+1/+1 counter × {n}",EffectKind.Damage=>$"{n} damage",
+            EffectKind.Draw or EffectKind.Mill=>$"{Kind} {n}",EffectKind.Raise=>$"+{Amount}/+{Toughness}",
+            EffectKind.Grant=>Keyword,EffectKind.ExtraLife=>$"Gain +{Amount} life",
+            EffectKind.Return=>"Graveyard → Hand",_=>Kind.ToString()};
+        return effect+(Target==Aim.None?"":" · "+Target);
+    }
+}
+public sealed record OraclePlan(Signal Event,Relation Whose,MatchObject Filter,ImmutableArray<Effect> Steps,
+    Requirement? Condition=null,Activation? Cost=null,bool Optional=false,PlayZone Zone=PlayZone.Field,bool Once=false)
+{
+    public Aim Target=>Steps.FirstOrDefault(s=>s.Target!=Aim.None)?.Target??Aim.None;
+    public string Summary(int? amount=null)=>string.Join(" → ",Steps.Select(e=>e.Label(e.Scale==Measure.Event || e.Scale==Measure.SacrificedPower?amount:null)));
+    string EventName=>Event switch {
+        Signal.Enter=>"Enters",Signal.Die=>"Dies",Signal.Leave=>"Leaves the Battlefield",Signal.Attack=>"Attacks",
+        Signal.DrawStep=>"Draw Step",Signal.EndStep=>"End Step",Signal.Combat=>"Beginning of Combat",
+        Signal.Static=>"Effet continu",Signal.Activate=>"Activated ability",Signal.Gain=>"Gain life",Signal.Loss=>"Lose life",
+        _=>Event.ToString()};
+    public string Description=>string.Join(" · ",new[]{EventName,Event is Signal.Spell or Signal.Activate or Signal.Static || Filter.Subject==Subject.Source?"":Whose switch {
+            Relation.You=>"toi",Relation.Opponent=>"adversaire",_=>"chaque joueur"},
+        Zone!=PlayZone.Field?Zone.ToString():"",Filter.Subject switch {Subject.Source=>"cette carte",Subject.Other=>"autre",_=>""},Filter.Type,Filter.Subtype,Filter.Color,
+        Filter.Token switch {true=>"Token",false=>"Nontoken",_=>""},
+        Condition==null?"":(Condition.Absent?"Sans ":"Avec ")+Condition.Filter.Subtype+" "+Condition.Filter.Type,
+        Cost==null?"":string.Join(" + ",new[]{Cost.Mana,Cost.Tap?"Tap":"",Cost.Sacrifice?"Sacrifice":"",Cost.Life>0?$"Pay {Cost.Life} life":""}.Where(s=>s!="")),
+        Once?"Une fois par tour":"",Optional?"Optionnel":"",Summary()}.Where(s=>s.Length>0));
+}

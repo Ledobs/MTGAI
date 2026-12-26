@@ -3,7 +3,7 @@ namespace DeckLab.Domain;
 public enum PlayZone { Hand, Field, Library, Graveyard, Exile, Command, Reserve, Stack }
 
 public sealed record PlayCard(Copy Copy, PlayZone Zone, bool Commander=false, bool Token=false,
-    bool Tapped=false, bool Reverse=false, int Counters=0, double X=0, double Y=0, bool Frozen=false,TokenKind Kind=TokenKind.None,bool EnchantmentOnly=false,int Instance=0,int BonusPower=0)
+    bool Tapped=false, bool Reverse=false, int Counters=0, double X=0, double Y=0, bool Frozen=false,TokenKind Kind=TokenKind.None,bool EnchantmentOnly=false,int Instance=0,int BonusPower=0,TokenSpec? Definition=null)
 {
     public Guid Id=>Copy.Id;
 }
@@ -179,13 +179,13 @@ public sealed class PracticeTable
         Save(Now with {Cards=cards});
     }
 
-    public void CreateToken(string name,double x,double y,Copy? source=null,TokenKind kind=TokenKind.None)
+    public void CreateToken(string name,double x,double y,Copy? source=null,TokenKind kind=TokenKind.None,TokenSpec? definition=null)
     {
         if(string.IsNullOrWhiteSpace(name) || !double.IsFinite(x) || !double.IsFinite(y)) return;
         var copy=source==null ? new Copy(Guid.NewGuid(),name,"","",[],[]) : source with {Id=Guid.NewGuid()};
         if(source==null && kind==TokenKind.None)
             kind=name switch {"Pest 1/1"=>TokenKind.Pest,"Saproling 1/1"=>TokenKind.Saproling,_=>TokenKind.None};
-        var token=new PlayCard(copy,PlayZone.Field,Token:true,Kind:kind,X:Math.Clamp(x,0,1),Y:Math.Clamp(y,0,1));
+        var token=new PlayCard(copy,PlayZone.Field,Token:true,Kind:kind,Definition:definition,X:Math.Clamp(x,0,1),Y:Math.Clamp(y,0,1));
         Save(Now with { Cards=[..Now.Cards,token] });
     }
 }

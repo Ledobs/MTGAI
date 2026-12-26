@@ -8,22 +8,23 @@ public sealed partial class TrainingMatch
     public static readonly Guid Rival=new("00000000-0000-0000-0000-000000000002");
     public record TargetOption(Guid Id,string Name);
     Instruction SpellEffect(PlayCard c)=>Program(c.Copy.Name)?.Instructions.FirstOrDefault(TrainingOracle.IsSpellEffect)??new(Op.Keyword,Rules(c)?.Text??"");
-    public bool NeedsTarget(PlayCard c)=>SpellEffect(c).Code is Op.Destroy or Op.Exile or Op.Counter or Op.CounterAbility or Op.Bolt or Op.PullExiled;
+    public bool NeedsTarget(PlayCard c)=>SpellEffect(c).Plan is {Target:not Aim.None} || SpellEffect(c).Code is Op.Destroy or Op.Exile or Op.Counter or Op.CounterAbility or Op.PullExiled;
     public TargetOption[] Targets(PlayCard c)
     {
         var op=SpellEffect(c);
+        if(op.Plan is {} program) return ProgramTargets(You.Find(c.Id)!=null,program);
         if(op.Code==Op.PullExiled) return You.In(Exile).Concat(Bot.In(Exile))
             .Select(p=>new TargetOption(p.Id,Who(Controller(p)==You)+" · "+p.Copy.Name)).ToArray();
         if(op.Code==Op.CounterAbility) return stack.AsEnumerable().Reverse().Where(i=>!i.Spell)
             .Select(i=>new TargetOption(i.Key,i.Source.Copy.Name+" · "+EffectLabel(i))).ToArray();
         if(op.Code==Op.Counter) return stack.Where(i=>i.Spell && (!op.Clause.Contains("noncreature") || !Creature(i.Source))).Select(i=>new TargetOption(i.Source.Id,i.Source.Copy.Name)).ToArray();
+        if(op.Code is not (Op.Destroy or Op.Exile)) return [];
         List<TargetOption> result=[];
-        if(op.Code==Op.Bolt) {result.Add(new(Self,"Toi"));result.Add(new(Rival,"IA"));}
         foreach(var t in new[]{You,Bot})
             foreach(var p in t.In(Field))
             {
                 string type=p.EnchantmentOnly?"Enchantment":Rules(p)?.Type??"";
-                if(op.Clause.Contains("nonland permanent") && !IsLand(p) || op.Code==Op.Bolt && Creature(p) || op.Clause.Contains("target permanent") ||
+                if(op.Clause.Contains("nonland permanent") && !IsLand(p) || op.Clause.Contains("target permanent") ||
                     op.Clause.Contains("creature") && Creature(p) || op.Clause.Contains("enchantment") && type.Contains("Enchantment")
                     || op.Clause.Contains("artifact") && type.Contains("Artifact"))
                     result.Add(new(p.Id,Who(t==You)+" · "+p.Copy.Name));
@@ -45,10 +46,11 @@ public sealed partial class TrainingMatch
     }
     bool CanRespond()=>CastCandidates(You).Any(c=>Instant(c) && Validate(You,c,out _,alternative:FreeCast(You,c))==""
         && (!NeedsTarget(c) || Targets(c).Length>0)) ||
+        Activations(You).Any(a=>CanActivatePlan(You,a.Source,a.Instruction,out _)) ||
         You.In(Graveyard).Any(c=>Abilities(c).Any(a=>a.Code==Op.BackTapped && Payment(You,c,ability:true,activation:a.Activation)!=null)) ||
         You.In(Field).Any(c=>Can(c,Op.Crypt) && !c.Tapped || Can(c,Op.Feeder) || Can(c,Op.Proliferate) && Resources(true)>0 ||
             Can(c,Op.BlackDraw) && !c.Tapped && !Sick(c) && You.In(Field).Any(p=>p.Id!=c.Id && Creature(p) && Black(p)) || Can(c,Op.Market) && !c.Tapped && You.In(Field).Any(Creature) ||
-            Can(c,Op.Saproling) && Resources(true)>=4 || Can(c,Op.UntapLands) && You.Life>=10 && !untapUsed.Contains(c.Id) ||
+            Can(c,Op.UntapLands) && You.Life>=10 && !untapUsed.Contains(c.Id) ||
             Can(c,Op.Steep) && You.In(Field).Count(Creature)>1 && Payment(You,c,ability:true,activation:"{1}")!=null ||
             Can(c,Op.Grow) && !c.Tapped && !Sick(c) &&
             You.In(Field).Count(Creature)>1 && Payment(You,c,ability:true)!=null);
@@ -110,7 +112,7 @@ public sealed partial class TrainingMatch
                 Leave(owner,owner.Find(sacrifice!.Value)!,sacrifice:true);
             }
             BecameTarget(owner,target);
-            if(Creature(c)) Trigger(owner,Op.CastDrain);
+            Emit(Signal.Cast,owner,c);
             if(human) PendingTriggers();
         }
         return "";
@@ -138,12 +140,7 @@ public sealed partial class TrainingMatch
         var t=Side(item.Human);
         var other=Side(!item.Human);
         if(ResolveZoneAction(item)) return;
-        if(!Condition(t,item.Effect))
-        {
-            stack.RemoveAt(stack.Count-1);
-            Trace(c.Copy.Name+" · condition non remplie à la résolution, aucun effet","603.4 · 608.2a",oracle:item.Effect.Clause);
-            return;
-        }
+        if(item.Effect.Plan!=null){ResolveProgram(item);return;}
         if(item.Effect.Code==Op.Recover)
         {
             if(item.Target is not Guid chosen || t.Find(chosen) is not {Zone:Graveyard} card ||
@@ -186,7 +183,7 @@ public sealed partial class TrainingMatch
             return;
         }
         bool legal=item.Target==null || (item.TargetInstance==null || Find(item.Target.Value)?.Instance==item.TargetInstance) && (item.Spell?Targets(c).Any(x=>x.Id==item.Target):
-            item.Effect.Code is Op.Artist or Op.DrainAmount || t.Find(item.Target.Value) is {Zone:Field} unit && Creature(unit));
+            item.Effect.Code==Op.Artist || t.Find(item.Target.Value) is {Zone:Field} unit && Creature(unit));
         stack.RemoveAt(stack.Count-1);
         if(item.Spell)
         {
@@ -210,37 +207,19 @@ public sealed partial class TrainingMatch
                 if(item.Human) humanPool+=mana;else botPool+=mana;
                 Trace(Who(item.Human)+" · Mana Pool +"+mana,"106.4",oracle:item.Effect.Clause);
                 break;
-            case Op.Draw:
-                for(int i=0;i<item.Effect.Amount && Step!=DuelStep.Result;i++) DrawOne(t);
-                break;
-            case Op.BlackDraw:case Op.SacrificeDraw: DrawOne(t);break;
-            case Op.UpkeepDraw: DrawOne(t);Lose(t,1);break;
+            case Op.BlackDraw: DrawOne(t);break;
             case Op.UpkeepDamage: Lose(other,1);Gain(t,1);break;
-            case Op.Faerie:
-                Lose(t,1);CreateTokens(t,TokenKind.Faerie,1,c);break;
-            case Op.Create: CreateTokens(t,item.Effect.Token,item.Effect.Amount<0?item.Amount:item.Effect.Amount,c);break;
-            case Op.PestDeath:case Op.Warden:case Op.FriendlyWarden:case Op.LandLife: Gain(t,1);break;
             case Op.Steep:
                 if(t.Find(c.Id) is {Zone:Field} current && current.Instance==c.Instance) t.Boost(c.Id,item.Amount);
                 break;
             case Op.UntapLands:
                 foreach(var land in t.In(Field).Where(p=>IsLand(p) && p.Tapped)) t.Change(land.Id,tap:true);
                 break;
-            case Op.Life: Gain(t,item.Effect.Amount);break;
-            case Op.OpponentLoss: Gain(t,item.Amount);break;
-            case Op.Saproling: CreateTokens(t,TokenKind.Saproling,1,c);break;
             case Op.Market:Gain(t,1);break;
             case Op.Devotion:
                 int devotion=t.In(Field).Sum(p=>Rules(p)?.Cost.Count(ch=>ch=='B')??0);
                 Lose(other,devotion);Gain(t,devotion);break;
-            case Op.BlackEntry:case Op.CastDrain:case Op.Slime:
-            case Op.Death: Lose(other,1);Gain(t,1);break;
             case Op.Artist: Lose(Side(id==Self),1);Gain(t,1);break;
-            case Op.Drain:case Op.DrainAmount:
-                int loss=item.Effect.Code==Op.Drain?1:item.Amount;
-                Lose(other,loss);
-                Trace(Who(!item.Human)+" · −"+loss+" PV · "+c.Copy.Name,"119.3",oracle:item.Effect.Clause);
-                break;
             case Op.Feeder:
                 if(t.Find(c.Id)?.Instance==c.Instance) t.Change(c.Id,counters:1);
                 break;
@@ -252,10 +231,6 @@ public sealed partial class TrainingMatch
                 var victim=Find(id)!;
                 if(item.Effect.Code==Op.Exile || !Has(victim,"Indestructible"))
                     Leave(You.Find(id)!=null?You:Bot,victim,item.Effect.Code==Op.Exile);
-                break;
-            case Op.Bolt:
-                if(id==Self || id==Rival) Lose(Side(id==Self),item.Effect.Amount);
-                else {Wound(id,item.Effect.Amount);Deaths();}
                 break;
             case Op.CounterAbility:
                 var ability=stack.Single(i=>!i.Spell && i.Key==id);
@@ -271,12 +246,17 @@ public sealed partial class TrainingMatch
     {
         if(n<=0) return;
         if(t==You) humanGain=true;else botGain=true;
-        foreach(var source in t.In(Field).Where(p=>Can(p,Op.ExtraLife)))
-            Trace(source.Copy.Name+" · replacement effect · "+n+" → "+(++n)+" PV","614.5",oracle:Abilities(source).First(a=>a.Code==Op.ExtraLife).Clause);
+        foreach(var source in t.In(Field))
+            foreach(var a in Abilities(source))
+                if(a.Plan is {Event:Signal.Static} p && p.Steps[0].Kind==EffectKind.ExtraLife)
+                {
+                    int old=n;n+=p.Steps[0].Amount;
+                    Trace(source.Copy.Name+" · replacement effect · "+old+" → "+n+" PV","614.5",oracle:a.Clause);
+                }
         t.Adjust(n);Trace(Who(t==You)+" · +"+n+" PV","119.9");
+        Emit(Signal.Gain,t,amount:n);
         foreach(var c in t.In(Field))
-            foreach(var op in Abilities(c).Where(a=>a.Code is Op.Drain or Op.DrainAmount or Op.Recover))
-                Push(new(t==You,c,op,op.Code==Op.DrainAmount?(t==You?Rival:Self):null,Amount:n));
+            foreach(var op in Abilities(c).Where(a=>a.Code==Op.Recover)) Push(new(t==You,c,op,Amount:n));
     }
     void ToGrave(PracticeTable t,PlayCard c,bool exile=false)
     {
@@ -297,22 +277,22 @@ public sealed partial class TrainingMatch
     void Leave(PracticeTable t,PlayCard c,bool exile=false,bool sacrifice=false,PlayCard[]? witnesses=null)
     {
         var before=witnesses??Active.In(Field).Concat(Side(!HumanTurn).In(Field)).ToArray();
+        Emit(Signal.Leave,t,c,witnesses:before);
+        if(sacrifice) Emit(Signal.Sacrifice,t,c,witnesses:before);
         if(!exile && Creature(c))
         {
+            Emit(Signal.Die,t,c,witnesses:before);
             foreach(var observer in before)
             {
                 bool human=You.Find(observer.Id)!=null;
                 bool same=human==(t==You);
                 foreach(var op in Abilities(observer))
-                    if(op.Code==Op.Artist || same && (op.Code==Op.Death ||
-                        op.Code==Op.Slime && (c.Kind==TokenKind.Saproling || Rules(c)?.Type.Split(' ').Contains("Saproling")==true) ||
-                        observer.Id==c.Id && (op.Timing==Timing.Dies || op.Code is Op.PestDeath or Op.ReturnEnchantment) ||
-                        sacrifice && op.Code==Op.SacrificeDraw && drewFromSacrifice.Add(observer.Id)))
+                    if(op.Code==Op.Artist || same && observer.Id==c.Id && op.Code==Op.ReturnEnchantment)
                         Push(new(human,observer,op,op.Code==Op.Artist && !human?Self:null));
             }
         }
         ToGrave(t,c,exile);
-        untapUsed.Remove(c.Id);fresh.Remove(c.Id);wounds.Remove(c.Id);drewFromSacrifice.Remove(c.Id);
+        untapUsed.Remove(c.Id);fresh.Remove(c.Id);wounds.Remove(c.Id);
         attack.Remove(c.Id);blocks.Remove(c.Id);
         Trace(c.Copy.Name+(exile?" → Exile":" → Graveyard")+(sacrifice?" · sacrifice":""),sacrifice?"701.21":"704.5");
     }
