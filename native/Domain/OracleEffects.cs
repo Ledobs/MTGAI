@@ -20,6 +20,9 @@ internal static partial class OracleGrammar
 
     static ImmutableArray<Effect> ReadSteps(string body,string name,int depth)
     {
+        if(Regex.Match(body,@"^[Ll]ook at the top ("+Words+@") cards of your library, then put them back in any order\.$") is {Success:true} order)
+            return [new(EffectKind.Reorder,Count(order.Groups[1].Value))];
+        if(body.Contains(" creature token. It has \"")) body=body.Replace(" creature token. It has \""," creature token with \"");
         if(ReadDrawChoice(body) is {} choice) return choice;
         if(body.Count(c=>c=='"')%2!=0) return [];
         var effects=ImmutableArray.CreateBuilder<Effect>();
@@ -48,16 +51,37 @@ internal static partial class OracleGrammar
         if(ban.Success)
             return new(EffectKind.GrantTurn,0,Target:Target(ban.Groups[1].Value),Keyword:ban.Groups[2].Value,
                 Recipient:ban.Groups[1].Value=="this creature"?Recipient.Source:Recipient.Group);
+        if(text=="tap it") return new(EffectKind.TapTarget);
+        if(text=="destroy target creature or planeswalker") return new(EffectKind.Destroy,Target:Aim.CreatureOrWalker);
+        if(text=="destroy target nonblack creature") return new(EffectKind.Destroy,Target:Aim.NonblackCreature);
+        if(text=="return target creature card from your graveyard to the battlefield") return new(EffectKind.Reanimate,Target:Aim.YourGrave);
+        if(text is "regenerate this creature" or "regenerate target creature" or "regenerate target creature you control")
+            return new(EffectKind.Regenerate,Target:Target(text[11..]));
+        if(text is "you gain life equal to its toughness" or "you gain life equal to its power")
+            return new(EffectKind.Gain,Scale:text.EndsWith("power")?Measure.DeadPower:Measure.DeadToughness);
+        if(Regex.Match(text,@"^put ("+Words+@") \+1/\+1 counters? on each creature you control$") is {Success:true} team)
+            return new(EffectKind.TeamCounters,Count(team.Groups[1].Value));
+        if(Regex.Match(text,@"^create a number of (Food|Clue|Treasure) tokens equal to the number of nontoken creatures you had enter the battlefield under your control this turn$") is {Success:true} made)
+            return ArtifactToken(made.Groups[1].Value,1) with {Scale=Measure.NontokenEntries};
         if(text=="proliferate") return new(EffectKind.Proliferate);
+        if(text is "each creature gets -X/-X until end of turn" or "all creatures get -X/-X until end of turn")
+            return new(EffectKind.ShrinkAll,Scale:Measure.Event);
         if(text.EndsWith(" until end of turn")) return Temporary(text[..^18]);
         if(text is "investigate" or "investigate twice" or "investigate three times")
             return ArtifactToken("Clue",text=="investigate"?1:text.EndsWith("twice")?2:3);
         if(Regex.Match(text,"^create ("+Words+") (Treasure|Food|Clue) tokens?$") is {Success:true} artifact)
             return ArtifactToken(artifact.Groups[2].Value,Count(artifact.Groups[1].Value));
+        if(Regex.Match(text,@"^destroy up to X target (artifacts and/or enchantments|artifacts|enchantments|creatures)$") is {Success:true} targets)
+            return new(EffectKind.DestroyMany,Scale:Measure.Variable,Keyword:targets.Groups[1].Value);
+        if(Regex.Match(text,@"^create (twice )?X (.+)$") is {Success:true} quantity &&
+            ReadToken("create one "+quantity.Groups[2].Value,depth) is {} unit)
+            return unit with {Amount=quantity.Groups[1].Success?2:1,Scale=Measure.Variable};
         if(text.StartsWith("create ")) return ReadToken(text,depth);
         if(text=="return target creature card from your graveyard to your hand") return new(EffectKind.Return,Target:Aim.YourGrave);
         if(MoveText.Match(text) is {Success:true} move)
             return new(Enum.Parse<EffectKind>(move.Groups[1].Value,true),Target:Target(move.Groups[2].Value));
+        if(Regex.Match(text,@"^put ("+Words+@") -1/-1 counters? on (target creature|target creature you control)$") is {Success:true} minus)
+            return new(EffectKind.MinusCounter,Count(minus.Groups[1].Value),Target:Target(minus.Groups[2].Value));
         if(CounterText.Match(text) is {Success:true} counter)
             return new(EffectKind.Counter,Count(counter.Groups[1].Value),Target:Target(counter.Groups[2].Value));
         if(DamageText.Match(text) is {Success:true} hit)
@@ -108,12 +132,13 @@ internal static partial class OracleGrammar
             if(traits.StartsWith('"') && traits.EndsWith('"') && traits.Length>2)
             {
                 var quote=traits[1..^1];
-                if(Read(quote,false,"",depth+1) is not {} ability) return null;
-                abilities.Add(new(Op.Plan,quote,Plan:ability));
+                if(ManaRecipe.Read(quote) is {} recipe) abilities.Add(new(Op.Mana,quote,Recipe:recipe));
+                else if(Read(quote,false,"",depth+1) is {} ability) abilities.Add(new(Op.Plan,quote,Plan:ability));
+                else return null;
             }
             else foreach(var word in Regex.Split(traits,@",? and |, "))
             {
-                if(!KeywordText.IsMatch(word)) return null;
+                if(!KeywordText.IsMatch(word) && word!="decayed") return null;
                 keywords.Add(word);
             }
         }

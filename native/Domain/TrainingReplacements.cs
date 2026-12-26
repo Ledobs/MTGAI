@@ -17,6 +17,14 @@ public sealed partial class TrainingMatch
         return false;
     }
 
+    void AddMinusCounters(PracticeTable actor,PlayCard card,int count)
+    {
+        var side=Controller(card);
+        count=ReplaceAmount(side,EffectKind.MultiplyCounters,count,card);
+        if(count<=0) return;
+        side.Mark(card.Id,c=>c with {MinusCounters=c.MinusCounters+count});
+        if(Creature(card)) Emit(Signal.MinusPlaced,actor,card,count);
+    }
     void AddCounters(PlayCard card,int count)
     {
         var side=Controller(card);

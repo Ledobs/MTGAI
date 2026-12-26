@@ -114,6 +114,8 @@ public partial class PlayDesk
             if(script?.Has(Op.Grow)==true) Add("Activate",()=>ActivateDina(c));
             if(duel.Program(c.Copy.Name)?.Has(Op.Feeder)==true)
                 choices.Add(new("Sacrifier une créature",()=>Feeder(c)));
+            foreach(var route in duel.ManaOptions(c))
+                choices.Add(new(route.Label,()=>ExecuteDuel(()=>duel.Produce(route))));
             foreach(char color in duel.Colors(c).Distinct())
                 choices.Add(new("Produire "+duel.ManaLabel(c,color),()=>ExecuteDuel(()=>duel.TapMana(c,color))));
             if(!duel.Assisted) return choices;

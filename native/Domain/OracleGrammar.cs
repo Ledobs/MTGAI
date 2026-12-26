@@ -56,6 +56,9 @@ internal static partial class OracleGrammar
         { (ev,who)=time;return true; }
         if(!s.StartsWith("when ") && !s.StartsWith("whenever ")) return false;
         s=s[(s.IndexOf(' ')+1)..];
+        if(s is "this permanent deals combat damage to a player" or "this creature deals combat damage to a player")
+        {ev=Signal.HitPlayer;filter=new(Subject:Subject.Source);return true;}
+        if(s=="you put one or more -1/-1 counters on a creature"){ev=Signal.MinusPlaced;return true;}
         if(s=="you cycle this card"){ev=Signal.Cycle;filter=new(Subject:Subject.Source);return true;}
         if(PlayerEvents.TryGetValue(s,out ev))
         { who=s.StartsWith("you ")?Relation.You:Relation.Opponent;return true; }
@@ -104,16 +107,18 @@ internal static partial class OracleGrammar
     }
     static Activation? ParseCost(string text)
     {
-        string mana="";bool tap=false,sac=false;int life=0;
+        string mana="";bool tap=false,sac=false;int life=0;MatchObject? offering=null;
         foreach(var part in text.Split(", "))
         {
             if(part=="{T}" && !tap) tap=true;
-            else if(part is "Sacrifice this artifact" or "Sacrifice this creature" or "Sacrifice this enchantment" or "Sacrifice this land" or "Sacrifice this permanent" or "Sacrifice this token" && !sac) sac=true;
+            else if(part is "Sacrifice this artifact" or "Sacrifice this creature" or "Sacrifice this enchantment" or "Sacrifice this land" or "Sacrifice this permanent" or "Sacrifice this token" && !sac && offering==null) sac=true;
+            else if(!sac && offering==null && Regex.IsMatch(part,@"^Sacrifice (?:another|an?) (?:creature|artifact|land|permanent|enchantment|Food|Treasure|Clue)$"))
+                offering=Selector(part[10..]);
             else if(Regex.Match(part,@"^Pay ([1-9][0-9]?) life$") is {Success:true} l && life==0) life=Count(l.Groups[1].Value);
             else if(Regex.IsMatch(part,@"^(?:\{(?:\d{1,2}|[WUBRGC])\})+$") && mana=="") mana=part;
             else return null;
         }
-        return new(mana==""?"{0}":mana,tap,sac,life);
+        return new(mana==""?"{0}":mana,tap,sac,life,Offering:offering);
     }
     static readonly Regex ZoneCondition=new(@"^(?:As long as|if) this card is in (your graveyard|exile)(?: and you control an? (Forest|Mountain|Swamp|Plains|Island))?, (.+)$");
     static PlayZone ReadZone(Match m)=>m.Groups[1].Value=="exile"?PlayZone.Exile:PlayZone.Graveyard;
@@ -127,6 +132,8 @@ internal static partial class OracleGrammar
             if(enters.Groups[1].Success && unless==null) return null;
             return new(Signal.AsEnter,Relation.You,new(Subject:Subject.Source),[new(EffectKind.EnterTapped)],unless);
         }
+        if(Regex.Match(body,@"^(Nontoken creatures|Creatures) you control enter with an additional \+1/\+1 counter on them for each creature that died under your control this turn\.$") is {Success:true} entering)
+            return new(Signal.Static,Relation.You,new("creature",Subject.Other,entering.Groups[1].Value=="Creatures"?null:false),[new(EffectKind.EntryCounters)]);
         if(PlayerRule(body) is {} player) return player;
         if(body.StartsWith("As long as ") && ZoneCondition.Match(body) is {Success:true} z)
         {
@@ -179,20 +186,46 @@ internal static partial class OracleGrammar
                 ev=Signal.Activate;body=body[(colon+2)..];
             }
         }
+        const string timing=" Activate only as a sorcery.";
+        if(ev==Signal.Activate && body.EndsWith(timing,StringComparison.Ordinal))
+        {
+            cost=cost! with {Sorcery=true};body=body[..^timing.Length];
+        }
         string limit=ev==Signal.Activate?" Activate only once each turn.":" This ability triggers only once each turn.";
         bool once=ev!=Signal.Spell && body.EndsWith(limit,StringComparison.Ordinal);
         if(once) body=body[..^limit.Length];
         if(!body.EndsWith('.') && !body.EndsWith('"')) return null;
+        const string follow="Destroy target permanent an opponent controls. Its controller may search their library ";
+        if(spell && ev==Signal.Spell && body.StartsWith(follow,StringComparison.Ordinal) &&
+            SearchInstruction("Search your library "+body[follow.Length..]) is {Destination:PlayZone.Field,LifeLoss:0} reward)
+            return new(ev,who,filter,[new(EffectKind.Destroy,Target:Aim.EnemyPermanent),new(EffectKind.Search,Search:reward with {ForOpponent=true})]);
         if(SearchInstruction(body) is {} search)
             return new(ev,who,filter,[new(EffectKind.Search,Search:search)],condition,cost,optional,zone,once);
         if(filter.Subject==Subject.Source && body.StartsWith("it deals ")) body="this permanent"+body[2..];
+        var offer=Regex.Match(body,@"^sacrifice (another |a |an )(creature or artifact|artifact or creature|creature|artifact|permanent|land|enchantment|token)\. If you do, (.+)$");
+        if(optional && offer.Success)
+        {
+            var followUp=ReadSteps(offer.Groups[3].Value,name,depth);
+            if(followUp.Length is 0 or >11 || followUp.Any(e=>e.Target!=Aim.None || e.Scale!=Measure.Constant ||
+                e.Recipient!=Recipient.Group || e.ActivePlayer || e.Kind is EffectKind.ChooseDrawn or EffectKind.TapTarget or EffectKind.Regenerate or EffectKind.Counter)) return null;
+            var option=new Effect(EffectKind.MaySacrifice,Keyword:offer.Groups[1].Value+offer.Groups[2].Value);
+            return new(ev,who,filter,followUp.Insert(0,option),condition,cost,false,zone,once);
+        }
         var steps=ReadSteps(body,name,depth);
+        if(steps.Any(s=>s.Scale is Measure.DeadToughness or Measure.DeadPower) && ev!=Signal.Die) return null;
+        if(steps.Any(s=>s.Kind==EffectKind.Regenerate && s.Target==Aim.None) && spell) return null;
+        if(steps.Any(s=>s.Kind==EffectKind.TapTarget) && (steps.Length!=2 || steps[0].Target==Aim.None)) return null;
         if(steps.IsDefaultOrEmpty || steps.Length>12 || steps.Count(s=>s.Target!=Aim.None)>1) return null;
         if(steps.Any(s=>s.Recipient==Recipient.Source) && ev==Signal.Spell) return null;
         if(steps.Any(s=>s.Recipient==Recipient.EventCard) && ev is not
             (Signal.Enter or Signal.Attack or Signal.AttackAlone or Signal.Block or Signal.Blocked or Signal.Engaged)) return null;
         if(steps.Any(s=>s.ActivePlayer) && ev is not (Signal.DrawStep or Signal.Upkeep or Signal.EndStep)) return null;
-        if(steps.Any(s=>s.Scale==Measure.Event && ev is not (Signal.Loss or Signal.Gain))) return null;
+        if(steps.Any(s=>s.Scale==Measure.Variable) && (ev!=Signal.Spell || steps.Any(s=>s.Target!=Aim.None) ||
+            steps.Any(s=>s.Kind==EffectKind.DestroyMany) && steps[0].Kind!=EffectKind.DestroyMany ||
+            steps.Count(s=>s.Kind==EffectKind.DestroyMany)>1)) return null;
+        if(steps.Any(s=>s.Kind!=EffectKind.ShrinkAll && s.Scale==Measure.Event && ev is not (Signal.Loss or Signal.Gain))) return null;
+        if(steps.Any(s=>s.Kind==EffectKind.ShrinkAll) &&
+            !(ev==Signal.Spell || ev==Signal.Enter && filter.Subject==Subject.Source)) return null;
         if(steps.Any(s=>s.Scale==Measure.SacrificedPower) && !spell) return null;
         if(steps.Any(s=>s.Kind==EffectKind.Counter && s.Target==Aim.None) && spell) return null;
         if(ev==Signal.Activate && cost!.Sacrifice && steps.Any(s=>s.Kind==EffectKind.Counter && s.Target==Aim.None)) return null;

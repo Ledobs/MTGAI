@@ -68,7 +68,17 @@ public partial class PlayDesk
             if(error!="") body.Add(Line(Issue(error)+" "+m.LastReason,"#FFCB91"));
             if(error!="" && m.You.Find(card.Id)?.Zone==Hand) return;
             if(m.Choice==Decision.Inspect) InspectionPanel(body,m,()=>Refresh(""));
-            else if(m.Choice==Decision.Search) SearchPanel(body,m,id=>Refresh(m.ChooseSearch(id)));
+            else if(m.Choice==Decision.OptionalSacrifice)
+            {
+                foreach(var unit in m.OptionalVictims()) body.Add(DuelButton("Sacrifice · "+unit.Copy.Name,()=>Refresh(m.OfferPermanent(unit.Id))));
+                body.Add(DuelButton("Décliner",()=>Refresh(m.OfferPermanent(null))));
+            }
+            else if(m.Choice==Decision.SearchOffer)
+            {
+                body.Add(DuelButton("Search",()=>Refresh(m.AcceptSearch(true))));
+                body.Add(DuelButton("Décliner",()=>Refresh(m.AcceptSearch(false))));
+            }
+            else if(m.Choice==Decision.Search) SearchPanel(body,m,(id,grave)=>Refresh(m.ChooseSearch(id,grave)));
             else if(m.Choice==Decision.Library)
             {
                 body.Add(DuelButton("Draw "+m.ExtraDraws,()=>Refresh(m.LibraryDraw(true)),true));
@@ -109,7 +119,12 @@ public partial class PlayDesk
             {
                 body.Add(DuelButton(m.StackItems.Count>0?"Pass Priority":"Continuer",()=>Refresh(m.Advance()),true));
                 foreach(var (source,a) in m.Activations(m.You))
-                    body.Add(DuelButton(a.Plan!.Description,()=>Buttons(m.ProgramTargets(true,a.Plan!),id=>m.ActivatePlan(source.Id,a,id))));
+                {
+                    if(a.Plan!.Cost?.Offering==null)
+                        body.Add(DuelButton(a.Plan.Description,()=>Buttons(m.ProgramTargets(true,a.Plan),id=>m.ActivatePlan(source.Id,a,id))));
+                    else foreach(var food in m.Offerings(m.You,source,a))
+                        body.Add(DuelButton(a.Plan.Description+" · "+food.Copy.Name,()=>Buttons(m.ProgramTargets(true,a.Plan),id=>m.ActivatePlan(source.Id,a,id,food.Id))));
+                }
             }
             body.Add(targets);
             body.Add(Line("Journal · du plus récent au plus ancien","#AEBDD3",14));

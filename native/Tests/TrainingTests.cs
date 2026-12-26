@@ -195,6 +195,8 @@ public class TrainingTests
                 else if(m.Choice==Decision.GraveTarget) m.ChooseGraveyard(false);
                 else if(m.Choice==Decision.MayReturn) m.MayReturn(true);
                 else if(m.Choice==Decision.Library) m.LibraryDraw(false);
+                else if(m.Choice==Decision.OptionalSacrifice) m.OfferPermanent(null);
+                else if(m.Choice==Decision.SearchOffer) m.AcceptSearch(true);
                 else if(m.Choice==Decision.Search) m.ChooseSearch(m.SearchOptions.FirstOrDefault()?.Id);
                 else if(m.Choice==Decision.CounterPayment) m.CounterPay(true);
                 else if(m.Choice==Decision.Inspect) m.Arrange(m.Inspected.Select(c=>c.Id).ToArray(),[]);

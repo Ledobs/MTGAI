@@ -35,12 +35,29 @@ public sealed partial class TrainingMatch
         t.Adjust(-amount);
         Emit(Signal.Loss,t,amount:amount);
     }
-    void Entered(PracticeTable owner,PlayCard permanent)
+    void Entered(PracticeTable owner,PlayCard permanent,int variable=0)
     {
+        if(Creature(permanent))
+        {
+            if(!permanent.Token)
+            {
+                if(owner==You) humanEvents.Entries++;else botEvents.Entries++;
+            }
+            int deaths=(owner==You?humanEvents:botEvents).Deaths;
+            if(deaths>0)
+            {
+                int amount=StaticEffects(permanent).Count(e=>e.Kind==EffectKind.EntryCounters)*deaths;
+                if(amount>0)
+                {
+                    AddCounters(permanent,amount);
+                    permanent=owner.Find(permanent.Id)!;
+                }
+            }
+        }
         fresh.Add(permanent.Id);
         Bless(owner);
         if(IsLand(permanent)) GraveTrigger(owner,Op.LandReturn);
-        Emit(Signal.Enter,owner,permanent);
+        Emit(Signal.Enter,owner,permanent,variable);
         foreach(var observer in owner.In(Field))
             foreach(var op in Abilities(observer))
                 if(observer.Id==permanent.Id && op.Code is Op.Devotion or Op.ExileGrave)
@@ -59,6 +76,8 @@ public sealed partial class TrainingMatch
         Op.ExileGrave or Op.Crypt=>"Exile target player’s Graveyard",
         Op.BackTapped=>"Graveyard → Battlefield tapped",Op.LandReturn=>"Landfall · retour optionnel",
         Op.UpkeepReturn=>"Graveyard → Hand · optionnel",Op.EvadeTarget=>"Exile",Op.PullExiled=>"Exile → Graveyard",
+        Op.Offspring=>"Offspring · 1/1 token copy",
+        Op.DecayedAttack=>"Decayed · sacrifice at end of combat",Op.DecayedSacrifice=>"Sacrifice",
         Op.BlackDraw=>"Draw 1",
         Op.Market=>"Gain 1 life",Op.Devotion=>"Devotion to black",
         Op.CounterAbility=>"Counter ability",Op.Counter=>item.Effect.Counter?.Payment is {} cost?"Counter unless controller pays "+cost:"Counter spell",Op.Unknown=>"Oracle à vérifier",

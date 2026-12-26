@@ -60,6 +60,7 @@ public sealed partial class TrainingMatch
     {
         untapUsed.Clear();turn++;Step=DuelStep.Untap;
         Active.BeginTurn(turn>2);
+        humanEvents=botEvents=default;
         humanDraws=botDraws=humanSpells=botSpells=0;humanGain=botGain=false;
         drawn.Clear();usedTriggers.Clear();
         fresh.RemoveWhere(id=>Active.Find(id)!=null);
@@ -105,7 +106,10 @@ public sealed partial class TrainingMatch
                 break;
             case DuelStep.FirstStrike: CombatDamage(true);break;
             case DuelStep.Damage: CombatDamage(false);break;
-            case DuelStep.EndCombat: attack.Clear();blocks.Clear();blocked.Clear();firstStrikers.Clear();break;
+            case DuelStep.EndCombat:
+                foreach(var delayed in endCombat) Push(delayed);
+                endCombat.Clear();break;
+            case DuelStep.Second:attack.Clear();blocks.Clear();blocked.Clear();firstStrikers.Clear();break;
             case DuelStep.End:Emit(Signal.EndStep,Active);break;
             case DuelStep.Cleanup:
                 if(HumanTurn && Excess(You)>0){Choice=Decision.Discard;break;}

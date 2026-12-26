@@ -3,7 +3,8 @@ using static DeckLab.Domain.PlayZone;
 
 namespace DeckLab.Domain;
 
-public record PaymentPlan(string Cost,Guid[] Sources,string Remainder,string Explanation,ManaUse[] Uses,bool Human)
+public sealed record CastExtras(bool Offspring=false,bool PayLife=false,Guid? Discard=null,Guid[]? Targets=null);
+public record PaymentPlan(string Cost,Guid[] Sources,string Remainder,string Explanation,ManaUse[] Uses,bool Human,ManaRoute? Route=null)
 {
     public int LifeLoss=>Uses.Sum(u=>u.Damage+u.PayLife);
 }
@@ -41,18 +42,38 @@ public sealed partial class TrainingMatch
         (Can(source,Op.Petal)?" · Sacrifice":"");
     public int Resources(bool human)=>Pool(human).Length+Side(human).In(Field).Sum(c=>Mana(Side(human),c) switch {""=>0,var m when m.StartsWith("CC")=>2,_=>1});
     string Price(PlayCard c)=>Rules(c)?.Cost.Split(" // ")[0]+(c.Zone==Command && Tax(c)>0?" + {"+Tax(c)+"}":"");
-    public PaymentPlan? Proposal(PlayCard card,Guid[]? sources=null)=>PlayableBy(You,card.Id) is {} c?Payment(You,c,sources):null;
-    public PlayCard[] Sources=>You.In(Field).Where(c=>Mana(You,c)!="").ToArray();
+    public bool Variable(PlayCard c)=>Abilities(c).Any(a=>a.Plan?.Steps.Any(e=>e.Kind==EffectKind.ShrinkAll || e.Scale==Measure.Variable)==true);
+    public int DiscardOrLife(PlayCard c)=>Abilities(c).FirstOrDefault(a=>a.Code==Op.DiscardOrLife) is {} option?
+        int.Parse(option.Activation,System.Globalization.CultureInfo.InvariantCulture):0;
+    public string? OffspringCost(PlayCard c)=>Abilities(c).FirstOrDefault(a=>a.Code==Op.Offspring)?.Activation;
+    PaymentPlan? SpellPayment(PracticeTable owner,PlayCard c,Guid[]? selected,bool alternative,int variable,Guid? sacrifice,CastExtras? extras=null)
+    {
+        if(variable<0 || variable>0 && (!Variable(c) || alternative)) return null;
+        int option=DiscardOrLife(c);
+        if(extras is {Offspring:true} && (alternative || OffspringCost(c)==null)) return null;
+        if(extras?.Discard is Guid discard && (discard==c.Id || owner.Find(discard) is not {Zone:Hand})) return null;
+        if(extras!=null && (extras.PayLife && extras.Discard!=null || (extras.PayLife || extras.Discard!=null)!=(option>0))) return null;
+        string cost=Price(c).Replace("{X}","{"+variable+"}")+(extras?.Offspring==true?OffspringCost(c):"");
+        var plan=Payment(owner,c,selected,alternative:alternative,activation:cost,reserved:sacrifice);
+        if(plan==null) return null;
+        int life=Can(c,Op.LifeX)?variable:extras?.PayLife==true?option:0;
+        if(life>0 && life>owner.Life-plan.LifeLoss) return null;
+        return life==0?plan:plan with {Explanation=plan.Explanation+" · Pay "+life+" life"};
+    }
+    public PaymentPlan? Proposal(PlayCard card,Guid[]? sources=null,int variable=0,Guid? sacrifice=null,CastExtras? extras=null)=>
+        PlayableBy(You,card.Id) is {} c?SpellPayment(You,c,sources,false,variable,sacrifice,extras):null;
+    public PlayCard[] Sources=>You.In(Field).Where(c=>Mana(You,c)!="" || ManaOptions(c).Any()).ToArray();
 
     // Match colored requirements to individual mana units. Generic mana uses the remaining units.
-    PaymentPlan? Payment(PracticeTable owner,PlayCard c,Guid[]? selected=null,bool ability=false,bool alternative=false,string? activation=null,int? singleLands=null,Guid? exclude=null)
+    PaymentPlan? DirectPayment(PracticeTable owner,PlayCard c,Guid[]? selected=null,bool ability=false,bool alternative=false,string? activation=null,int? singleLands=null,Guid? exclude=null,Guid? reserved=null,
+        HashSet<Guid>? omit=null,Guid[]? allowed=null,string? initial=null)
     {
-        string cost=ability?(activation??"{2}"):alternative?"{0}":Price(c);
+        string cost=ability?(activation??"{2}"):alternative?"{0}":activation??Price(c);
         if(!ability && Can(c,Op.Discount) && (owner==You?humanGain:botGain) && cost.StartsWith("{2}"))
             cost=cost[3..];
-        if(!ability && (Rules(c) is not {} r || !Regex.IsMatch(r.Cost.Split(" // ")[0],@"^(?:\{(?:\d+|[WUBRGC])\})+$"))) return null;
-        var pool=Pool(owner==You);
-        var sources=owner.In(Field).Where(s=>s.Id!=exclude && Mana(owner,s)!="" && (selected==null || selected.Contains(s.Id)))
+        if(!ability && (Rules(c) is not {} r || !Regex.IsMatch(Variable(c)?r.Cost.Replace("{X}","{0}"):r.Cost.Split(" // ")[0],@"^(?:\{(?:\d+|[WUBRGC]|[WUBRG]/[WUBRG])\})+$"))) return null;
+        var pool=initial??Pool(owner==You);
+        var sources=owner.In(Field).Where(s=>s.Id!=exclude && omit?.Contains(s.Id)!=true && (allowed==null || allowed.Contains(s.Id)) && (s.Id!=reserved || !Can(s,Op.Petal)) && Mana(owner,s)!="" && (selected==null || selected.Contains(s.Id)))
             .OrderBy(s=>Can(s,Op.Petal)).ThenBy(Creature).ThenBy(s=>Mana(owner,s).Length).ToArray();
         if(selected!=null && selected.Length!=sources.Length) return null;
         // Lands producing {C}{C} may use one granted land ability instead, never both.
@@ -62,7 +83,7 @@ public sealed partial class TrainingMatch
             if(flexible>0)
             {
                 for(int i=0;i<=flexible;i++)
-                    if(Payment(owner,c,selected,ability,alternative,activation,i,exclude) is {} plan) return plan;
+                    if(DirectPayment(owner,c,selected,ability,alternative,activation,i,exclude,reserved,omit,allowed,initial) is {} plan) return plan;
                 return null;
             }
         }
@@ -76,7 +97,9 @@ public sealed partial class TrainingMatch
             else units.Add((colors,s));
         }
         var symbols=Regex.Matches(cost,@"\{([^}]+)\}").Select(m=>m.Groups[1].Value).ToArray();
-        int generic=symbols.Sum(x=>int.TryParse(x,out int n)?n:0);
+        long sum=symbols.Sum(x=>int.TryParse(x,out int n)?(long)n:0);
+        if(sum>int.MaxValue) return null;
+        int generic=(int)sum;
         if(!ability && Creature(c) && Black(c))
         {
             int reduction=Math.Min(generic,owner.In(Field).Count(p=>Can(p,Op.BlackDiscount)));
@@ -87,7 +110,7 @@ public sealed partial class TrainingMatch
                 if(cost=="") cost="{0}";
             }
         }
-        var pips=symbols.Where(x=>"WUBRGC".Contains(x)).ToArray();
+        var pips=symbols.Where(x=>!int.TryParse(x,out _)).Select(x=>x.Replace("/","")).ToArray();
         if(generic>units.Count-pips.Length) return null;
         var needs=pips.Concat(Enumerable.Repeat("",generic)).ToArray();
         var costs=new int[needs.Length,units.Count];
@@ -98,7 +121,7 @@ public sealed partial class TrainingMatch
         {
             var (colors,source)=units[col];
             var want=needs[row];
-            if(want!="" && !(flexibleColor && want!="C")) colors=colors.Contains(want)?want:"";
+            if(want!="" && !(flexibleColor && want!="C")) colors=string.Concat(colors.Where(k=>want.Contains(k)));
             if(colors==""){costs[row,col]=-1;continue;}
             if(source==null) continue;
             var choice=ChooseMana(owner,source,colors);
@@ -132,11 +155,18 @@ public sealed partial class TrainingMatch
     }
     void Spend(PracticeTable owner,PaymentPlan plan)
     {
-        if(plan.Human!=(owner==You) || plan.Sources.Any(id=>owner.Find(id) is not {Zone:Field,Tapped:false}))
+        var direct=plan.Sources;
+        if(plan.Human!=(owner==You)) throw new InvalidOperationException("Payeur incorrect.");
+        if(plan.Route is {} route)
+        {
+            Produce(owner,route);
+            direct=plan.Sources.Except(route.Input.Sources.Append(route.Source)).ToArray();
+        }
+        if(direct.Any(id=>owner.Find(id) is not {Zone:Field,Tapped:false}))
             throw new InvalidOperationException("Les sources de mana doivent être disponibles chez le payeur.");
         if(plan.Uses.Length!=0 || plan.Cost is not ("{0}" or ""))
             Trace(Who(plan.Human)+" · Paiement · "+plan.Explanation,"601.2h · 605.3b");
-        foreach(var id in plan.Sources)
+        foreach(var id in direct)
         {
             owner.Change(id,tap:true);
             PayConsequences(owner,plan.Uses.First(u=>u.Source==id));

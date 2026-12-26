@@ -1,4 +1,4 @@
-# Replenish · Windows 0.18.0 et Android 0.5.1
+# Replenish · Windows 0.19.0 et Android 0.5.1
 
 Replenish permet de gérer une collection de Magic: The Gathering, de classer les cartes dans des cartables, de suivre leur valeur en dollars canadiens et d’analyser des decks. La version Windows propose aussi un plateau manuel et des duels d’entraînement contre une IA.
 
@@ -35,6 +35,14 @@ Le [compilateur local](native/Domain/TrainingOracle.cs) décompose les clauses e
 La grammaire couvre une partie du vocabulaire Oracle. Un programme générique peut combiner jusqu’à douze effets avec une seule cible explicite. Certains mécanismes complexes gardent un traitement spécialisé. Les lignes inconnues sont signalées et empêchent l’essai automatique. Un spell dont une partie est inconnue ne joue pas automatiquement le début de son texte. La couverture indique ce que le moteur reconnaît, sans certifier toutes les interactions possibles.
 
 Les [tests de l’interpréteur](native/Tests/InterpreterTests.cs) utilisent des textes indépendants du catalogue. Les tests de catalogue et de replay exploitent aussi les données locales quand la variable `REPLENISH_FIXTURES` pointe vers le dossier contenant `oracle.gz` et la liste Moxfield de test.
+
+### Duels Windows 0.19.0
+
+Le moteur interprète maintenant les coûts hybrides, certains coûts en X, les sacrifices à l’activation ou à la résolution, le choix entre Discard et paiement de PV, Offspring et les cibles multiples de destruction jusqu’à X. Les triggers de décès conservent les dernières caractéristiques de la créature. Les tests couvrent également les counters −1/−1, Regenerate, Decayed, le calcul de la devotion et la recherche dans la Library du joueur concerné.
+
+* Le compteur **mana direct** comprend la Mana Pool et les sources simples. Le clic droit permet d’activer séparément des sources comme Cabal Coffers, Twilight Mire ou Nykthos. Le paiement automatique essaie une conversion à la fois. Pour les enchaîner, produis le mana en avance dans la même étape.
+* Pour **Pest Infestation**, choisis X puis de zéro à X cibles distinctes. Avec zéro cible annoncée, le spell peut créer les tokens. Si toutes les cibles annoncées sont devenues illégales, aucun token n’est créé.
+* Le [replay Dina](native/Tests/DuelReplayTests.cs) contrôle la reconnaissance des cartes avec les données locales. Les [scénarios de mécanique](native/Tests/DinaMechanicsTests.cs) utilisent des textes indépendants du nom imprimé. Sur les 80 entrées distinctes du deck principal et de la Command Zone testés, 73 sont reconnues. Les sept restantes nécessitent le mode assisté. Ce résultat mesure la compilation des clauses Oracle, sans garantir toutes les combinaisons de cartes.
 
 ### Paiements et Stack sur Windows
 

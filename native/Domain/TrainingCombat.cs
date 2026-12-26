@@ -8,7 +8,7 @@ public sealed partial class TrainingMatch
     static readonly string[] BasicTypes=["Plains","Island","Swamp","Mountain","Forest"];
     bool AllowsBlock(PlayCard card,PlayCard other,bool attacker)=>StaticEffects(card)
         .Where(e=>e.Kind==EffectKind.BlockRestriction && e.Opposing==attacker).All(e=>Has(other,e.Keyword));
-    bool CanBlock(PlayCard d,PlayCard a)=>d.Zone==Field && Creature(d) && !d.Tapped && !Has(d,"can't block") &&
+    bool CanBlock(PlayCard d,PlayCard a)=>d.Zone==Field && Creature(d) && !d.Tapped && !Has(d,"can't block") && !Has(d,"Decayed") &&
         !BasicTypes.Any(land=>Has(a,land+"walk") && ControlsType(Controller(d),land)) &&
         (!Has(a,"Horsemanship") || Has(d,"Horsemanship")) && AllowsBlock(d,a,false) && AllowsBlock(a,d,true) &&
         (!Has(a,"Flying") || Has(d,"Flying") || Has(d,"Reach")) &&
@@ -64,6 +64,7 @@ public sealed partial class TrainingMatch
         {
             var a=Active.Find(id)!;
             Emit(Signal.Attack,Active,a);
+            if(Has(a,"Decayed")) Push(new(HumanTurn,a,new(Op.DecayedAttack,"Decayed")));
             if(attack.Count==1) Emit(Signal.AttackAlone,Active,a);
             if(!Has(a,"Vigilance")) Active.Change(id,tap:true);
         }
@@ -98,13 +99,27 @@ public sealed partial class TrainingMatch
     PlayCard[] Defenders(PlayCard a)=>blocks.Where(b=>b.Value==a.Id).Select(b=>Find(b.Key)).OfType<PlayCard>().Where(d=>d.Zone==Field).ToArray();
     int Required(PlayCard a,PlayCard d)=>Math.Min(Has(a,"Deathtouch")?1:int.MaxValue,Math.Max(0,Health(d)-wounds.GetValueOrDefault(d.Id)));
     void Wound(Guid id,int n)=>wounds[id]=wounds.GetValueOrDefault(id)+n;
+    // CR 701.19. Only destruction consumes a shield, never sacrifice, exile or zero toughness.
+    bool Regenerate(PlayCard unit)
+    {
+        if(Controller(unit).Find(unit.Id) is not {Zone:Field,Regeneration:>0} current) return false;
+        Controller(current).Mark(current.Id,p=>p with {Regeneration=p.Regeneration-1,Tapped=true});
+        wounds.Remove(unit.Id);attack.Remove(unit.Id);blocks.Remove(unit.Id);
+        Trace(unit.Copy.Name+" · Regenerate · Tap · retrait du combat","701.19");
+        return true;
+    }
     void Deaths(HashSet<Guid>? lethal=null)
     {
         while(true)
         {
             var witnesses=Observers().ToArray();
             var dying=witnesses.Where(Creature).Where(c=>Health(c)<=0 || !Has(c,"Indestructible") &&
-                (lethal?.Contains(c.Id)==true || wounds.GetValueOrDefault(c.Id)>=Health(c))).ToArray();
+                (lethal?.Contains(c.Id)==true || wounds.GetValueOrDefault(c.Id)>=Health(c)) && !Regenerate(c)).ToArray();
+            foreach(var unit in witnesses.Where(c=>c.MinusCounters>0 && c.Counters>0 && !dying.Contains(c)))
+            {
+                int pairs=Math.Min(unit.MinusCounters,unit.Counters);
+                Controller(unit).Mark(unit.Id,c=>c with {Counters=c.Counters-pairs,MinusCounters=c.MinusCounters-pairs});
+            }
             if(dying.Length==0) return;
             // CR 603.10a. All look-back triggers must see the same battlefield,
             // including counts in intervening conditions, even when several tokens die.
@@ -149,6 +164,7 @@ public sealed partial class TrainingMatch
             if(face>0 && blocked.Contains(id) && Has(a,"Trample"))
                 Trace(a.Copy.Name+" · Trample → "+face+" blessures","702.19b · 611.3a",GrantDetail(a,"Trample"));
             if(a.Commander) damage[id]=CommanderDamage(a)+face;
+            if(face>0) Emit(Signal.HitPlayer,Active,a,face);
             total+=face;
         }
         Lose(other,total);

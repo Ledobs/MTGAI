@@ -41,6 +41,7 @@ public sealed partial class TrainingMatch
         if(guard.Alternative is {} alternative && Satisfies(t,source,alternative)) return true;
         var player=guard.Opposing?Side(t!=You):t;
         int value=guard.Metric switch {
+            Metric.Keyword=>player.In(Field).Count(c=>Creature(c) && Has(c,guard.Filter.Subtype)),
             Metric.Blessing=>blessings.Contains(player==You)?1:0,
             Metric.AnyLife=>guard.AtMost?Math.Min(You.Life,Bot.Life):Math.Max(You.Life,Bot.Life),
             Metric.Opponents=>1,Metric.Life=>player.Life,Metric.Hand=>player.Hand.Count,
@@ -71,7 +72,10 @@ public sealed partial class TrainingMatch
                     continue;
                 }
                 if(plan.Once && !usedTriggers.Add((source.Id,source.Instance,instruction))) continue;
-                Push(new(owner==You,source,instruction,Amount:amount,EventCard:plan.Event is Signal.Enter or Signal.Attack or Signal.AttackAlone or Signal.Block or Signal.Blocked or Signal.Engaged?card:null));
+                // Leave-the-battlefield triggers read the last known characteristics, including tokens.
+                var dead=signal==Signal.Die?card:null;
+                Push(new(owner==You,source,instruction,Amount:amount,LastPower:dead==null?0:Power(dead),
+                    LastToughness:dead==null?0:Health(dead),EventCard:plan.Event is Signal.Enter or Signal.Attack or Signal.AttackAlone or Signal.Block or Signal.Blocked or Signal.Engaged?card:null));
             }
         }
     }
@@ -89,7 +93,7 @@ public sealed partial class TrainingMatch
                     foreach(var effect in program.Steps) yield return effect;
     }
     int StaticBonus(PlayCard c,bool toughness)=>StaticEffects(c).Where(e=>e.Kind==EffectKind.Raise)
-        .Sum(e=>toughness?e.Toughness:e.Amount);
+        .Sum(e=>(toughness?e.Toughness:e.Amount)*(e.Scale==Measure.GraveCreatures?Controller(c).In(Graveyard).Count(Creature):1));
 
     public bool CanTarget(PracticeTable caster,PlayCard card)=>card.Zone==Field && !Has(card,"Shroud") &&
         (Controller(card)==caster || !Has(card,"Hexproof"));
@@ -100,6 +104,11 @@ public sealed partial class TrainingMatch
         switch(plan.Target)
         {
             case Aim.None:return [];
+            case Aim.CreatureOrWalker:return Observers().Where(c=>CanTarget(owner,c) &&
+                    (Creature(c) || Matches(new("planeswalker"),c,c)))
+                .Select(c=>new TargetOption(c.Id,Who(Controller(c)==You)+" · "+c.Copy.Name)).ToArray();
+            case Aim.EnemyPermanent:return Side(!human).In(Field).Where(c=>CanTarget(owner,c))
+                    .Select(c=>new TargetOption(c.Id,Who(!human)+" · "+c.Copy.Name)).ToArray();
             case Aim.Artifact:case Aim.Enchantment:
                 return Observers().Where(c=>CanTarget(owner,c) && Matches(new(plan.Target.ToString().ToLowerInvariant()),c,c))
                     .Select(c=>new TargetOption(c.Id,Who(Controller(c)==You)+" · "+c.Copy.Name)).ToArray();
@@ -112,7 +121,7 @@ public sealed partial class TrainingMatch
         foreach(var side in new[]{You,Bot})
         {
             if(plan.Target==Aim.Friendly && side!=owner || plan.Target==Aim.Enemy && side==owner) continue;
-            list.AddRange(side.In(Field).Where(c=>Creature(c) && CanTarget(owner,c)).Select(p=>new TargetOption(p.Id,Who(side==You)+" · "+p.Copy.Name)));
+            list.AddRange(side.In(Field).Where(c=>Creature(c) && (plan.Target!=Aim.NonblackCreature || !Black(c)) && CanTarget(owner,c)).Select(p=>new TargetOption(p.Id,Who(side==You)+" · "+p.Copy.Name)));
         }
         return list.ToArray();
     }
@@ -176,12 +185,25 @@ public sealed partial class TrainingMatch
         var source=item.Source;
         bool legal=p.Target==Aim.None || item.Target is Guid key && ProgramTargets(item.Human,p).Any(t=>t.Id==key)
             && Find(key)?.Instance==item.TargetInstance;
+        if(item.Group.Length>0)
+        {
+            var targets=GroupTargets(owner,source);
+            legal=item.Group.Any(old=>targets.Any(c=>c.Id==old.Id && c.Instance==old.Instance));
+        }
         bool condition=Satisfies(owner,source,p);
         if(legal && condition && item.Human && p.Optional && accept==null)
         {Choice=p.Steps.Any(e=>e.Kind==EffectKind.ChooseDrawn)?Decision.Library:Decision.ProgramOption;return;}
         if(!item.Human && p.Optional && p.Steps.Any(e=>e.Kind==EffectKind.Draw &&
             (e.Amount>owner.Remaining || PlayerEffects(owner,EffectKind.DrawLimit).Any(limit=>botDraws>=limit.Amount) ||
             PlayerEffects(owner,EffectKind.ReplaceDraw).Any()))) accept=false;
+        if(legal && condition && accept!=false && p.Steps is [var removal,{Search:{ForOpponent:true} reward}])
+        {
+            ExecuteEffect(item,removal,owner,[]);
+            if(!item.Human) Choice=Decision.SearchOffer;
+            else if(Replacement(item)!=null) SkipSearch(item);
+            else BeginSearch(item,reward);
+            return;
+        }
         if(legal && condition && accept!=false && p.Steps[0].Search is {} search)
         {
             BeginSearch(item,search);
@@ -204,13 +226,27 @@ public sealed partial class TrainingMatch
     {
         var other=Side(!item.Human);
         var id=item.Target??Guid.Empty;
-        var selected=e.Target==Aim.None?null:Find(id);
+        var selected=e.Target==Aim.None && e.Kind!=EffectKind.TapTarget?null:Find(id);
         var source=item.Source;
         int n=e.Amount*(e.Scale switch {
+            Measure.Variable=>item.Amount,
+            Measure.DeadToughness=>item.LastToughness,Measure.DeadPower=>item.LastPower,
+            Measure.NontokenEntries=>(item.Human?humanEvents:botEvents).Entries,
             Measure.Event or Measure.SacrificedPower=>item.Amount,Measure.Creatures=>owner.In(Field).Count(Creature),
             Measure.CardsInHand=>owner.Hand.Count,_=>1});
         switch(e.Kind)
         {
+            case EffectKind.DestroyMany:
+                var witnesses=Observers().ToArray();
+                var victims=GroupTargets(owner,source).Where(c=>item.Group.Any(old=>old.Id==c.Id && old.Instance==c.Instance)
+                    && !Has(c,"Indestructible") && !Regenerate(c)).ToArray();
+                foreach(var victim in victims) Leaving(Controller(victim),victim,witnesses,false,false);
+                foreach(var victim in victims) Depart(Controller(victim),victim,false,false);
+                break;
+            case EffectKind.ShrinkAll:
+                foreach(var unit in Observers().Where(Creature).ToArray())
+                    Controller(unit).Mark(unit.Id,c=>c with {BonusPower=c.BonusPower-n,BonusToughness=c.BonusToughness-n});
+                break;
             case EffectKind.GrantTurn:
                 // A non-target reference follows the original object only (CR 400.7).
                 if(e.Recipient!=Recipient.Group)
@@ -235,6 +271,24 @@ public sealed partial class TrainingMatch
             case EffectKind.Mill:
                 foreach(var c in owner.In(Library).Take(n)) ToGrave(owner,c);
                 break;
+            case EffectKind.MinusCounter:
+                AddMinusCounters(owner,selected!,n);
+                break;
+            case EffectKind.TeamCounters:
+                foreach(var creature in owner.In(Field).Where(Creature)) AddCounters(creature,n);
+                break;
+            case EffectKind.Reanimate:
+                var spotOnField=OpenSpot(owner);
+                owner.Move(id,Field,spotOnField.X,spotOnField.Y,tapped:EntersTapped(owner,selected!));
+                Entered(owner,owner.Find(id)!);
+                break;
+            case EffectKind.Regenerate:
+                if(selected==null && SameObject(owner,source)) selected=owner.Find(source.Id);
+                if(selected!=null) Controller(selected).Mark(selected.Id,c=>c with {Regeneration=c.Regeneration+1});
+                break;
+            case EffectKind.TapTarget:
+                if(selected is {Zone:Field,Tapped:false}) Controller(selected).Change(id,tap:true);
+                break;
             case EffectKind.Counter:
                 if(selected!=null) AddCounters(selected,n);
                 else if(SameObject(owner,source)) AddCounters(source,n);
@@ -249,7 +303,7 @@ public sealed partial class TrainingMatch
                 if(Has(source,"Lifelink")) Gain(owner,n);
                 break;
             case EffectKind.Destroy:case EffectKind.Exile:
-                if(selected!=null && (e.Kind==EffectKind.Exile || !Has(selected,"Indestructible")))
+                if(selected!=null && (e.Kind==EffectKind.Exile || !Has(selected,"Indestructible") && !Regenerate(selected)))
                     Leave(Controller(selected),selected,e.Kind==EffectKind.Exile);
                 break;
             case EffectKind.Tap:case EffectKind.Untap:

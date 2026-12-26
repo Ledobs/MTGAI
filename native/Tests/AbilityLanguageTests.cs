@@ -4,7 +4,7 @@ using Xunit;
 
 namespace DeckLab.Tests;
 
-public class AbilityLanguageTests
+public partial class AbilityLanguageTests
 {
     static TrainingMatch Trial(string text,string type="Creature",bool cast=true)
     {

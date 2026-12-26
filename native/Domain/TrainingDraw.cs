@@ -22,8 +22,8 @@ public sealed partial class TrainingMatch
     int Excess(PracticeTable t)=>Math.Max(0,t.Hand.Count-HandLimit(t));
     void EndOfTurnEffects()
     {
-        foreach(var c in Observers().Where(c=>c.Granted!="" || c.BonusPower!=0 || c.BonusToughness!=0))
-            Controller(c).Mark(c.Id,p=>p with {Granted="",BonusPower=0,BonusToughness=0});
+        foreach(var c in Observers().Where(c=>c.Granted!="" || c.BonusPower!=0 || c.BonusToughness!=0 || c.Regeneration>0))
+            Controller(c).Mark(c.Id,p=>p with {Granted="",BonusPower=0,BonusToughness=0,Regeneration=0});
         wounds.Clear();
         Deaths();
     }
@@ -95,6 +95,23 @@ public sealed partial class TrainingMatch
         Trace($"{Who(owner==You)} · {item.Source.Copy.Name} · {paid*effect.LifeCost} PV payés · {plans.Length-paid} carte(s) remise(s)",
             "119.4 · 121.2","Paiements séparés. Ordre privé.",item.Effect.Clause);
     }
+    PlayCard[] OptionalVictims(StackItem item,Effect e)
+    {
+        bool another=e.Keyword.StartsWith("another ");
+        var types=e.Keyword[(e.Keyword.IndexOf(' ')+1)..].Split(" or ");
+        return Side(item.Human).In(Field).Where(c=>(!another || c.Id!=item.Source.Id || c.Instance!=item.Source.Instance) &&
+            types.Any(t=>Matches(new(t,Token:t=="token"?true:null),c,item.Source))).ToArray();
+    }
+    public PlayCard[] OptionalVictims()=>Choice==Decision.OptionalSacrifice?
+        OptionalVictims(CurrentProgram,CurrentProgram.Effect.Plan!.Steps[resume!.Next-1]):[];
+    public string OfferPermanent(Guid? id)
+    {
+        if(Choice!=Decision.OptionalSacrifice || id!=null && !OptionalVictims().Any(c=>c.Id==id)) return Refuse("Cannot","608.2");
+        Remember("le sacrifice optionnel");
+        if(id is Guid victim) Leave(You,You.Find(victim)!,sacrifice:true);
+        else resume=resume! with {Next=CurrentProgram.Effect.Plan!.Steps.Length};
+        ContinueProgram();Pump();return "";
+    }
     void ContinueProgram()
     {
         var r=resume!;var item=CurrentProgram;
@@ -108,7 +125,16 @@ public sealed partial class TrainingMatch
         for(int i=cursor;i<steps.Length && Step!=DuelStep.Result && Choice==Decision.None;i++)
         {
             var e=steps[i];
-            if(e.Kind is EffectKind.Scry or EffectKind.Surveil)
+            if(e.Kind==EffectKind.MaySacrifice)
+            {
+                var options=OptionalVictims(item,e);
+                if(options.Length==0) break;
+                if(item.Human){resume=new(item.Key,i+1,0,[..lethal]);Choice=Decision.OptionalSacrifice;return;}
+                var food=options.Where(c=>!c.Commander).OrderByDescending(c=>c.Token).ThenBy(Threat).FirstOrDefault();
+                if(food==null || !food.Token && Threat(food)>PlanValue(item.Effect.Plan)) break;
+                Leave(owner,food,sacrifice:true);
+            }
+            else if(e.Kind is EffectKind.Scry or EffectKind.Surveil or EffectKind.Reorder)
             {
                 var cards=owner.In(Library).Take(e.Amount).ToArray();
                 if(cards.Length!=0) exposure++;
@@ -121,8 +147,8 @@ public sealed partial class TrainingMatch
             else if(e.Kind==EffectKind.Proliferate)
             {
                 if(item.Human) {resume=new(item.Key,i+1,0,[..lethal]);Choice=Decision.Proliferate;return;}
-                ApplyProliferate(ProliferateOptions().Select(p=>p.Id).Where(id=>id==Self?You.Poison>0:
-                    id==Rival?Bot.Poison==0:Bot.Find(id)!=null).ToArray());
+                ApplyProliferate(owner,ProliferateOptions().Select(p=>p.Id).Where(id=>id==Self?You.Poison>0:
+                    id==Rival?Bot.Poison==0:Find(id)?.MinusCounters>0?You.Find(id)!=null:Bot.Find(id)!=null).ToArray());
             }
             else if(e.Kind==EffectKind.Discard)
             {

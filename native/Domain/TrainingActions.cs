@@ -35,8 +35,14 @@ public sealed partial class TrainingMatch
             }
         return result.ToArray();
     }
+    public PlayCard[] GroupTargets(PracticeTable owner,PlayCard spell)
+    {
+        if(SpellEffect(spell).Plan?.Steps.FirstOrDefault() is not {Kind:EffectKind.DestroyMany} e) return [];
+        var nouns=e.Keyword.Split(" and/or ").Select(t=>new MatchObject(t[..^1])).ToArray();
+        return Observers().Where(p=>CanTarget(owner,p) && nouns.Any(f=>Matches(f,p,spell))).ToArray();
+    }
     bool Instant(PlayCard c)=>Rules(c)?.Type.Split(" // ")[0].Contains("Instant")==true || Has(c,"Flash");
-    string Validate(PracticeTable t,PlayCard c,out PaymentPlan? plan,Guid[]? selected=null,bool alternative=false)
+    string Validate(PracticeTable t,PlayCard c,out PaymentPlan? plan,Guid[]? selected=null,bool alternative=false,int variable=0,Guid? sacrifice=null,CastExtras? extras=null)
     {
         plan=null;
         if(!Priority || !CastFromZone(t,c) || Rules(c) is not {} r) return "MainOnly";
@@ -45,7 +51,7 @@ public sealed partial class TrainingMatch
         if(IsLand(c)) return c.Zone!=Hand && !Borrowed(t,c)?"Cannot":playedLand?"LandUsed":"";
         if(r.Cost=="") return "NoCost";
         if(Format=="duel" && c.Zone==Command && casts.Keys.Any(id=>id!=c.Id && t.Find(id)!=null)) return "Cannot";
-        plan=Payment(t,c,selected,alternative:alternative);
+        plan=SpellPayment(t,c,selected,alternative,variable,sacrifice,extras);
         return plan==null?"NeedMana":"";
     }
     bool CanRespond()=>CastCandidates(You).Any(c=>Instant(c) && Validate(You,c,out _,alternative:FreeCast(You,c))==""
@@ -58,17 +64,18 @@ public sealed partial class TrainingMatch
             Can(c,Op.Steep) && You.In(Field).Count(Creature)>1 && Payment(You,c,ability:true,activation:"{1}")!=null ||
             Can(c,Op.Grow) && !c.Tapped && !Sick(c) &&
             You.In(Field).Count(Creature)>1 && Payment(You,c,ability:true)!=null);
-    public string Cast(PlayCard c,double x,double y,bool tapped=false,Guid? target=null,Guid[]? sources=null,bool shock=false,bool alternative=false,Guid? sacrifice=null,Instruction? mode=null)
+    public string Cast(PlayCard c,double x,double y,bool tapped=false,Guid? target=null,Guid[]? sources=null,bool shock=false,bool alternative=false,Guid? sacrifice=null,Instruction? mode=null,int variable=0,CastExtras? extras=null)
     {
         if(Step==DuelStep.Opening && Owed>0) return Bottom(c);
         if(Choice==Decision.Discard) return Discard(c.Id);
         if(tapped || !double.IsFinite(x) || !double.IsFinite(y) || PlayableBy(You,c.Id) is not {} actual) return Refuse("Cannot","601.2");
-        return Play(You,actual,x,y,target,sources,shock,alternative:alternative,sacrifice:sacrifice,mode:mode);
+        return Play(You,actual,x,y,target,sources,shock,alternative:alternative,sacrifice:sacrifice,mode:mode,variable:variable,extras:extras);
     }
-    string Play(PracticeTable owner,PlayCard c,double x,double y,Guid? target,Guid[]? selected,bool shock,string tactic="",bool alternative=false,Guid? sacrifice=null,Instruction? mode=null)
+    string Play(PracticeTable owner,PlayCard c,double x,double y,Guid? target,Guid[]? selected,bool shock,string tactic="",bool alternative=false,Guid? sacrifice=null,Instruction? mode=null,int variable=0,CastExtras? extras=null)
     {
         bool human=owner==You;
-        var issue=Validate(owner,c,out var plan,selected,alternative);
+        if(DiscardOrLife(c)>0 && extras==null) return Refuse("Cannot","601.2b","Choisis Discard ou Pay life.");
+        var issue=Validate(owner,c,out var plan,selected,alternative,variable,sacrifice,extras);
         string rule=c.Zone==Command?"903.8 · 702.124d · 601.2f · 601.2h":IsLand(c)?"305.1":"601.2f · 601.2h";
         if(issue!="") return Refuse(issue,issue=="NoCost"?"118.6":issue=="MainOnly"?"117.1a · 117.3":rule,
             c.Copy.Name+" · "+Price(c)+" · "+Resources(human)+" mana disponible(s)");
@@ -76,6 +83,11 @@ public sealed partial class TrainingMatch
         if(effect.Plan is {Modal:true}?mode==null || !Variants(effect).Contains(mode):mode!=null)
             return Refuse("Cannot","601.2b","Choisis un mode légal avant le paiement.");
         if(NeedsTarget(c,mode) ? !Targets(c,mode).Any(t=>t.Id==target) : target!=null) return Refuse("Cannot","601.2c","Cible illégale ou manquante.");
+        var ids=extras?.Targets??[];
+        if(ids.Length>variable || ids.Distinct().Count()!=ids.Length ||
+            ids.Length>0 && ids.Except(GroupTargets(owner,c).Select(p=>p.Id)).Any())
+            return Refuse("Cannot","601.2c","Sélectionne au plus X cibles légales et distinctes.");
+        var group=ids.Select(id=>Find(id)!).ToArray();
         if(Can(c,Op.Tribute) && (sacrifice is not Guid sid || !Sacrifices(owner,c).Any(v=>v.Id==sid)))
             return Refuse("Cannot","601.2h","Une créature doit être sacrifiée.");
         if(shock && (!Can(c,Op.Shock) || owner.Life<2)) return Refuse("Cannot","119.4");
@@ -112,19 +124,24 @@ public sealed partial class TrainingMatch
         {
             // Lock the target before mana abilities can sacrifice it (CR 601.2c, 601.2g).
             var targetName=target==null?"":" → "+Targets(c,mode).First(t=>t.Id==target).Name;
+            if(group.Length>0) targetName+=" → "+string.Join(", ",group.Select(p=>p.Copy.Name));
             var targetInstance=target is Guid chosen?Find(chosen)?.Instance:null;
             Spend(owner,plan!);
+            if(Can(c,Op.LifeX)) Lose(owner,variable);
+            if(extras?.PayLife==true) Lose(owner,DiscardOrLife(c));
+            if(extras?.Discard is Guid discarded) DiscardOne(owner,owner.Find(discarded)!,false);
             if(c.Zone==Command) casts[c.Id]=casts.GetValueOrDefault(c.Id)+1;
             Trace(Who(human)+" · "+c.Copy.Name+" "+plan!.Cost+(mode==null?"":" · "+mode.Plan!.Summary())+targetName,
                 rule+(alternative?" · coût alternatif":plan.Cost=="{0}"?" · 107.4d · 118.5a":""),(c.Zone==Command?"Command Zone":c.Zone.ToString())+" → Stack · "+plan.Explanation,script.Version,tactic);
             owner.Move(c.Id,PlayZone.Stack);
             stack.Add(new(human,c,mode??effect,target,true,x,y,
-                Amount:Can(c,Op.Tribute)?Power(owner.Find(sacrifice!.Value)!):0,
-                TargetInstance:targetInstance));
+                Amount:Can(c,Op.Tribute)?Power(owner.Find(sacrifice!.Value)!):variable,
+                TargetInstance:targetInstance,Offspring:extras?.Offspring==true){Group=[..group]});
             if(Can(c,Op.Tribute))
             {
                 Leave(owner,owner.Find(sacrifice!.Value)!,sacrifice:true);
             }
+            foreach(var chosenTarget in group) BecameTarget(owner,chosenTarget.Id);
             BecameTarget(owner,target);
             Emit(Signal.Cast,owner,c,human?++humanSpells:++botSpells);
             Check();if(human && Step!=DuelStep.Result) PendingTriggers();
@@ -189,7 +206,9 @@ public sealed partial class TrainingMatch
             else
             {
                 t.Move(c.Id,Field,item.X,item.Y,tapped:EntersTapped(t,c));
-                Entered(t,t.Find(c.Id)!);
+                var entered=t.Find(c.Id)!;
+                Entered(t,entered,item.Amount);
+                if(item.Offspring) Push(new(item.Human,entered,Abilities(entered).Single(a=>a.Code==Op.Offspring)));
             }
         }
         if(!legal){Trace(c.Copy.Name+" · cible devenue illégale","608.2b");return;}
@@ -199,6 +218,25 @@ public sealed partial class TrainingMatch
         var id=item.Target??Guid.Empty;
         switch(item.Effect.Code)
         {
+            case Op.Offspring:
+                int copies=ReplaceAmount(t,EffectKind.MultiplyTokens,1);
+                var created=new List<PlayCard>();
+                for(int i=0;i<copies;i++)
+                {
+                    var spot=OpenSpot(t);
+                    t.CreateToken(c.Copy.Name,spot.X,spot.Y,c.Copy);
+                    var token=t.In(Field)[^1];
+                    t.Mark(token.Id,p=>p with {Offspring=true});
+                    created.Add(t.Find(token.Id)!);
+                }
+                foreach(var token in created) Entered(t,token);
+                break;
+            case Op.DecayedAttack:
+                endCombat.Add(new(item.Human,c,new(Op.DecayedSacrifice,item.Effect.Clause)));
+                break;
+            case Op.DecayedSacrifice:
+                if(SameObject(t,c)) Leave(t,t.Find(c.Id)!,sacrifice:true);
+                break;
             case Op.PullExiled: ToGrave(Controller(Find(id)!),Find(id)!);break;
             case Op.Ritual:
                 string mana=string.Concat(item.Effect.Clause.Where(k=>k is 'B' or 'R'));
@@ -227,7 +265,7 @@ public sealed partial class TrainingMatch
                 break;
             case Op.Destroy: case Op.Exile:
                 var victim=Find(id)!;
-                if(item.Effect.Code==Op.Exile || !Has(victim,"Indestructible"))
+                if(item.Effect.Code==Op.Exile || !Has(victim,"Indestructible") && !Regenerate(victim))
                     Leave(You.Find(id)!=null?You:Bot,victim,item.Effect.Code==Op.Exile);
                 break;
             case Op.CounterAbility:
@@ -293,6 +331,10 @@ public sealed partial class TrainingMatch
     }
     void Depart(PracticeTable t,PlayCard c,bool exile,bool sacrifice)
     {
+        if(!exile && Creature(c))
+        {
+            if(t==You) humanEvents.Deaths++;else botEvents.Deaths++;
+        }
         ToGrave(t,c,exile);
         untapUsed.Remove(c.Id);fresh.Remove(c.Id);wounds.Remove(c.Id);
         attack.Remove(c.Id);blocks.Remove(c.Id);
@@ -317,6 +359,8 @@ public sealed partial class TrainingMatch
             ability==null || owner.Find(ability.Value) is not {Zone:Field} source)
             return Refuse("Cannot","701.21","Choisis une capacité qui autorise le sacrifice.");
         var op=Program(source.Copy.Name)?.Instructions.FirstOrDefault(i=>i.Code is Op.Grow or Op.Feeder or Op.Steep or Op.Market or Op.BlackDraw);
+        if(op==null && Abilities(source).FirstOrDefault(a=>a.Plan?.Cost?.Offering!=null) is {} abilityPlan)
+            return ActivatePlan(owner,source.Id,abilityPlan,target,victim);
         if(op==null) return Refuse("Cannot","602.2");
         PaymentPlan? cost=null;
         if(op.Code==Op.Grow)

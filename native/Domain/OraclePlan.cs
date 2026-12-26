@@ -3,16 +3,16 @@ using System.Collections.Immutable;
 namespace DeckLab.Domain;
 
 // Data only. Oracle text never becomes executable source or a list of arbitrary callbacks.
-public enum Signal { AsEnter, Spell, Activate, Static, Upkeep, DrawStep, Combat, EndStep, Enter, Die, Leave, Attack, Cast, Sacrifice, Gain, Loss, Draw, Discard, Cycle, AttackAlone, Block, Blocked, Engaged, Scry, Surveil }
+public enum Signal { AsEnter, Spell, Activate, Static, Upkeep, DrawStep, Combat, EndStep, Enter, Die, Leave, Attack, Cast, Sacrifice, Gain, Loss, Draw, Discard, Cycle, AttackAlone, Block, Blocked, Engaged, Scry, Surveil, HitPlayer, MinusPlaced }
 public enum Relation { You, Opponent, Either }
 public enum Subject { Any, Source, Other }
-public enum EffectKind { BlockRestriction, EnterTapped, Gain, Lose, Draw, Mill, Create, Counter, Damage, Destroy, Exile, Tap, Untap, Return, Raise, Grant, ExtraLife, Search, GrantTurn, Discard, ChooseDrawn, HandSize, SkipDrawStep, DrawLimit, ReplaceDraw, ControlSearch, ExileFound, MultiplyTokens, MultiplyCounters, Proliferate, Scry, Surveil }
-public enum Aim { None, Creature, Friendly, Enemy, Any, Player, Opponent, YourGrave, Artifact, Enchantment }
+public enum EffectKind { BlockRestriction, EnterTapped, Gain, Lose, Draw, Mill, Create, Counter, Damage, Destroy, Exile, Tap, Untap, Return, Raise, Grant, ExtraLife, Search, GrantTurn, Discard, ChooseDrawn, HandSize, SkipDrawStep, DrawLimit, ReplaceDraw, ControlSearch, ExileFound, MultiplyTokens, MultiplyCounters, Proliferate, Scry, Surveil, Reorder, Regenerate, Reanimate, TeamCounters, EntryCounters, TapTarget, MinusCounter, ShrinkAll, MaySacrifice, DestroyMany }
+public enum Aim { None, CreatureOrWalker, EnemyPermanent, NonblackCreature, Creature, Friendly, Enemy, Any, Player, Opponent, YourGrave, Artifact, Enchantment }
 public enum Recipient { Group, Source, EventCard }
-public enum Measure { Constant, Event, SacrificedPower, Creatures, CardsInHand }
+public enum Measure { Constant, Event, SacrificedPower, Creatures, CardsInHand, DeadToughness, DeadPower, Variable, GraveCreatures, NontokenEntries }
 public sealed record MatchObject(string Type="",Subject Subject=Subject.Any,bool? Token=null,string Subtype="",string Color="",int EventIndex=0);
-public sealed record Activation(string Mana,bool Tap,bool Sacrifice,int Life,bool Discard=false);
-public enum Metric { Permanents, Life, AnyLife, Hand, Blessing, Opponents }
+public sealed record Activation(string Mana,bool Tap,bool Sacrifice,int Life,bool Discard=false,MatchObject? Offering=null,bool Sorcery=false);
+public enum Metric { Permanents, Life, AnyLife, Hand, Blessing, Opponents, Keyword }
 public sealed record Requirement(MatchObject Filter,bool Absent=false,Metric Metric=Metric.Permanents,
     int Threshold=1,bool AtMost=false,bool Opposing=false,string Text="",Requirement? Alternative=null);
 public sealed record TokenSpec(string Type,string Colors,int Power,int Toughness,ImmutableArray<string> Keywords,
@@ -29,6 +29,9 @@ public sealed record Effect(EffectKind Kind,int Amount=1,Measure Scale=Measure.C
         string n=Scale==Measure.Constant?Amount.ToString():value?.ToString()??Scale.ToString();
         string effect=Kind switch {
             EffectKind.BlockRestriction=>(Opposing?"Requires blocker with ":"Can block only creatures with ")+Keyword,
+            EffectKind.MaySacrifice=>"May sacrifice "+Keyword+" · If you do",
+            EffectKind.DestroyMany=>"Destroy up to "+n+" · "+Keyword,
+            EffectKind.ShrinkAll=>$"All creatures · -{n}/-{n} until end of turn",
             EffectKind.EnterTapped=>"Enter tapped",
             EffectKind.Discard=>(Opposing?"Opponent · ":"")+"Discard "+n,
             EffectKind.ChooseDrawn=>$"Choose {n} drawn this turn · Pay {LifeCost} life or Top of Library",
@@ -37,11 +40,12 @@ public sealed record Effect(EffectKind Kind,int Amount=1,Measure Scale=Measure.C
             EffectKind.ControlSearch=>"Control opponent’s search",EffectKind.ExileFound=>"Exile → Play",
             EffectKind.Search=>Search!.Label,EffectKind.GrantTurn=>string.Join(" ",new[]{Target!=Aim.None?"":Recipient switch {Recipient.Source=>"Source ·",Recipient.EventCard=>"Creature ·",_=>"Creatures ·"},
                 Amount!=0 || Toughness!=0?Delta:"",Keyword.Replace(",",", "),"until end of turn"}.Where(v=>v!="")),
-            EffectKind.Scry or EffectKind.Surveil=>Kind+" "+n,
+            EffectKind.TeamCounters=>$"Team · +1/+1 counter × {n}",EffectKind.EntryCounters=>"Enter with counters · creatures lost this turn",
+            EffectKind.Scry or EffectKind.Surveil or EffectKind.Reorder=>Kind+" "+n,
             EffectKind.MultiplyCounters=>"Counters × "+n,EffectKind.MultiplyTokens=>"Tokens × "+n,
             EffectKind.Create=>$"Create {n} × {Token!.Name}"+(Token.Keywords.Length>0?" · "+string.Join(", ",Token.Keywords):""),
             EffectKind.Gain=>$"Gain {n} life", EffectKind.Lose=>(Opposing?"Opponent · ":"")+$"Lose {n} life",
-            EffectKind.Counter=>$"+1/+1 counter × {n}",EffectKind.Damage=>$"{n} damage",
+            EffectKind.MinusCounter=>$"-1/-1 counter × {n}",EffectKind.Counter=>$"+1/+1 counter × {n}",EffectKind.Damage=>$"{n} damage",
             EffectKind.Draw or EffectKind.Mill=>(ActivePlayer?"Active player · ":Opposing?"Opponent · ":"")+$"{Kind} {n}",EffectKind.Raise=>Delta,
             EffectKind.Grant=>Keyword,EffectKind.ExtraLife=>$"Gain +{Amount} life",
             EffectKind.Return=>"Graveyard → Hand",_=>Kind.ToString()};
@@ -54,7 +58,7 @@ public sealed record OraclePlan(Signal Event,Relation Whose,MatchObject Filter,I
     public Aim Target=>Steps.FirstOrDefault(s=>s.Target!=Aim.None)?.Target??Aim.None;
     public ImmutableArray<OraclePlan> Modes {get;init;}=[];
     public bool Modal=>!Modes.IsDefaultOrEmpty;
-    public string Summary(int? amount=null)=>Modal?string.Join(" / ",Modes.Select(m=>m.Summary(amount))):string.Join(" → ",Steps.Select(e=>e.Label(e.Scale==Measure.Event || e.Scale==Measure.SacrificedPower?amount:null)));
+    public string Summary(int? amount=null)=>Modal?string.Join(" / ",Modes.Select(m=>m.Summary(amount))):string.Join(" → ",Steps.Select(e=>e.Label(e.Scale==Measure.Variable?amount*e.Amount:e.Scale==Measure.Event || e.Scale==Measure.SacrificedPower?amount:null)));
     string EventName=>Event switch {
         Signal.AsEnter=>"As this enters",Signal.Enter=>"Enters",Signal.Die=>"Dies",Signal.Leave=>"Leaves the Battlefield",Signal.Attack=>"Attacks",
         Signal.DrawStep=>"Draw Step",Signal.EndStep=>"End Step",Signal.Combat=>"Beginning of Combat",
@@ -65,6 +69,6 @@ public sealed record OraclePlan(Signal Event,Relation Whose,MatchObject Filter,I
         Zone!=PlayZone.Field?Zone.ToString():"",Filter.Subject switch {Subject.Source=>"cette carte",Subject.Other=>"autre",_=>""},Filter.Type,Filter.Subtype,Filter.Color,
         Filter.EventIndex==0?"":Event+" #"+Filter.EventIndex,Filter.Token switch {true=>"Token",false=>"Nontoken",_=>""},
         Condition==null?"":Condition.Text!=""?(Event==Signal.AsEnter?"Unless · ":"")+Condition.Text:(Condition.Absent?"Sans ":"Avec ")+Condition.Filter.Subtype+" "+Condition.Filter.Type,
-        Cost==null?"":string.Join(" + ",new[]{Cost.Mana,Cost.Tap?"Tap":"",Cost.Discard?"Discard":"",Cost.Sacrifice?"Sacrifice":"",Cost.Life>0?$"Pay {Cost.Life} life":""}.Where(s=>s!="")),
+        Cost==null?"":string.Join(" + ",new[]{Cost.Mana,Cost.Tap?"Tap":"",Cost.Discard?"Discard":"",Cost.Sacrifice?"Sacrifice":Cost.Offering is {} f?"Sacrifice "+(f.Subject==Subject.Other?"another ":"")+(f.Subtype!=""?f.Subtype:f.Type):"",Cost.Sorcery?"Sorcery speed":"",Cost.Life>0?$"Pay {Cost.Life} life":""}.Where(s=>s!="")),
         Once?"Une fois par tour":"",Optional?"Optionnel":"",Summary()}.Where(s=>s.Length>0));
 }

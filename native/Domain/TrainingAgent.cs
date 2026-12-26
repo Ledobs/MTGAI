@@ -22,7 +22,7 @@ public static class TrainingAgent
         return new(plan,string.Concat(cards.SelectMany(c=>c.Identity).Distinct()),cards.Count(c=>c.Land),
             spells.Select(c=>c.Value??0).DefaultIfEmpty().Average(),sacrifice,life);
     }
-    public record Line(Guid Card,double Score,string Reason,Guid? Target=null,Guid? Sacrifice=null,Instruction? Mode=null);
+    public record Line(Guid Card,double Score,string Reason,Guid? Target=null,Guid? Sacrifice=null,Instruction? Mode=null,int Variable=0,Guid[]? Targets=null);
     public static Line? Choose(IEnumerable<Line> legal)=>legal.Take(256).MaxBy(l=>l.Score);
     public static LibraryPlan[] Library((Guid Id,double Value,bool Land)[] choices,int life,int count,int price)
     {
@@ -46,6 +46,19 @@ public sealed partial class TrainingMatch
     bool Listens(PlayCard c,Signal signal)=>Abilities(c).Any(i=>i.Plan?.Event==signal);
     bool HasEffect(PlayCard c,EffectKind kind)=>Abilities(c).Any(i=>i.Plan?.Steps.Any(e=>e.Kind==kind)==true);
     double Threat(PlayCard c)=>Power(c)*2+Health(c)+(Rules(c)?.Value??0)*.4+(c.Commander?2:0)+(Has(c,"Flying")?1:0);
+    CastExtras? ExtraCosts(PlayCard c)
+    {
+        int life=DiscardOrLife(c);
+        if(life>0)
+        {
+            var card=Bot.In(Hand).Where(p=>p.Id!=c.Id).MinBy(Threat);
+            if(card!=null && (Bot.Life<=life+8 || IsLand(card) && Bot.In(Field).Count(IsLand)>=5)) return new(Discard:card.Id);
+            return new(PayLife:true);
+        }
+        if(OffspringCost(c)!=null && SpellPayment(Bot,c,null,false,0,null,new(Offspring:true)) is {} plan && plan.LifeLoss<Bot.Life)
+            return new(Offspring:true);
+        return null;
+    }
     IEnumerable<TrainingAgent.Line> BotLines()
     {
         var hand=CastCandidates(Bot).ToArray();
@@ -54,6 +67,7 @@ public sealed partial class TrainingMatch
         foreach(var c in hand)
         {
             if(Validate(Bot,c,out var payment,alternative:FreeCast(Bot,c))!="" || payment?.LifeLoss>=Bot.Life) continue;
+            if(DiscardOrLife(c)>0 && ExtraCosts(c)?.PayLife==true && payment!.LifeLoss+DiscardOrLife(c)>=Bot.Life) continue;
             var r=Rules(c)!;
             var script=Program(c.Copy.Name)!;
             if(IsLand(c))
@@ -63,6 +77,31 @@ public sealed partial class TrainingMatch
                 continue;
             }
             if(script.Has(Op.Unknown) && (!Assisted || r.Spell)) continue;
+            if(Variable(c))
+            {
+                if(script.Instructions.Any(a=>a.Plan?.Steps.Any(e=>e.Scale==Measure.Variable)==true))
+                {
+                    if(HumanTurn || stack.Count>0) continue;
+                    var targets=GroupTargets(Bot,c).Where(p=>You.Find(p.Id)!=null && !Has(p,"Indestructible")).OrderByDescending(Threat).ToArray();
+                    for(int x=Resources(false);x>0;x--)
+                    {
+                        if(SpellPayment(Bot,c,null,false,x,null) is not {} cost || cost.LifeLoss>=Bot.Life) continue;
+                        yield return new(c.Id,17+x,"Effet variable · X = "+x,Variable:x,Targets:targets.Take(x).Select(p=>p.Id).ToArray());
+                        break;
+                    }
+                    continue;
+                }
+                // Evaluate public casualties and the actual payment, including any life cost.
+                if(!HumanTurn && stack.Count==0)
+                foreach(int x in You.In(Field).Where(Creature).Select(Health).Where(n=>n>0).Distinct())
+                {
+                    if(SpellPayment(Bot,c,null,false,x,null) is not {} cost || cost.LifeLoss+(Can(c,Op.LifeX)?x:0)>=Bot.Life) continue;
+                    double loss(PracticeTable t)=>t.In(Field).Where(p=>Creature(p) && Health(p)<=x).Sum(Threat);
+                    double advantage=loss(You)-loss(Bot);
+                    if(advantage>0) yield return new(c.Id,25+advantage-x*.1,"Affaiblir les créatures · X = "+x,Variable:x);
+                }
+                continue;
+            }
             var op=SpellEffect(c);
             Instruction? mode=null;
             if(op.Plan is {Modal:true})
@@ -145,12 +184,20 @@ public sealed partial class TrainingMatch
             foreach(var (source,ability) in Activations(Bot))
             {
                 var p=ability.Plan!;
+                if(p.Steps.Any(e=>e.Kind==EffectKind.Regenerate) && victimCard.Regeneration==0 &&
+                    !threat.Effect.Plan.Steps.Any(e=>e.Kind==EffectKind.Exile) &&
+                    (p.Target==Aim.None?id==source.Id:ProgramTargets(false,p).Any(o=>o.Id==id)) &&
+                    CanActivatePlan(Bot,source,ability,out var shield) && shield!.LifeLoss+p.Cost!.Life<Bot.Life)
+                    return ActivatePlan(Bot,source.Id,ability,p.Target==Aim.None?null:id)=="";
                 if(p.Cost!.Sacrifice || !p.Steps.Any(e=>e.Kind==EffectKind.GrantTurn &&
                     (e.Recipient!=Recipient.Source || id==source.Id) &&
-                    e.Keyword.Split(',').Any(k=>k is "hexproof" or "shroud"))) continue;
+                    e.Keyword.Split(',').Any(k=>k is "hexproof" or "shroud" || k=="indestructible" &&
+                        !Has(victimCard,"Indestructible") && !threat.Effect.Plan.Steps.Any(e=>e.Kind==EffectKind.Exile)))) continue;
                 if(p.Target!=Aim.None && !ProgramTargets(false,p).Any(o=>o.Id==id)) continue;
-                if(CanActivatePlan(Bot,source,ability,out var payment) && payment!.LifeLoss+p.Cost.Life<Bot.Life)
-                    return ActivatePlan(Bot,source.Id,ability,p.Target==Aim.None?null:id)=="";
+                var offering=Offerings(Bot,source,ability).Where(c=>c.Id!=id && !c.Commander).MinBy(Threat);
+                if(p.Cost.Offering!=null && offering==null) continue;
+                if(CanActivatePlan(Bot,source,ability,out var payment,offering?.Id) && payment!.LifeLoss+p.Cost.Life<Bot.Life)
+                    return ActivatePlan(Bot,source.Id,ability,p.Target==Aim.None?null:id,offering?.Id)=="";
             }
         }
         if(Bot.In(Field).FirstOrDefault(p=>Can(p,Op.Crypt) && !p.Tapped && !Sick(p)) is {} crypt &&
@@ -158,7 +205,7 @@ public sealed partial class TrainingMatch
             return ExileGraveyard(Bot,crypt.Id,true)=="";
         if(TrainingAgent.Choose(BotLines()) is {} best && PlayableBy(Bot,best.Card) is {} c)
         {
-            var result=Play(Bot,c,0,0,best.Target,null,Can(c,Op.Shock) && Bot.Life>8,best.Reason,FreeCast(Bot,c),best.Sacrifice,best.Mode);
+            var result=Play(Bot,c,0,0,best.Target,null,Can(c,Op.Shock) && Bot.Life>8,best.Reason,FreeCast(Bot,c),best.Sacrifice,best.Mode,best.Variable,best.Targets==null?ExtraCosts(c):new(Targets:best.Targets));
             return result=="" || Choice==Decision.Assistance;
         }
         var army=Bot.In(Field).Where(Creature).ToArray();

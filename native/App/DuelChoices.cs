@@ -48,8 +48,17 @@ public partial class PlayDesk
         {
             case Decision.Inspect:
                 InspectionPanel(panel,m,SyncDesk);break;
+            case Decision.OptionalSacrifice:
+                panel.Add(Line(m.ChoiceSource+" · Sacrifice facultatif","#FFCB91",22));
+                foreach(var candidate in m.OptionalVictims())
+                    Option("Sacrifice · "+candidate.Copy.Name,()=>m.OfferPermanent(candidate.Id));
+                Option("Décliner",()=>m.OfferPermanent(null));break;
+            case Decision.SearchOffer:
+                panel.Add(Line(m.StackItems[^1].Source.Copy.Name+" · Search Library","#FFCB91",22));
+                Option("Chercher dans ta Library",()=>m.AcceptSearch(true),true);
+                Option("Décliner sans Shuffle",()=>m.AcceptSearch(false));break;
             case Decision.Search:
-                SearchPanel(panel,m,id=>{m.ChooseSearch(id);SyncDesk();});
+                SearchPanel(panel,m,(id,grave)=>{m.ChooseSearch(id,grave);SyncDesk();});
                 break;
             case Decision.ProgramMode:
                 panel.Add(Line(m.AwaitingMode!.Source.Copy.Name+" · Mode","#FFCB91",22));
@@ -202,19 +211,19 @@ public partial class PlayDesk
                     var up=DuelButton("↑",()=>Shift(-1));up.IsEnabled=index>0;
                     var down=DuelButton("↓",()=>Shift(1));down.IsEnabled=index+1<cards.Count;
                     grid.Add(up,1);grid.Add(down,2);
-                    grid.Add(DuelButton("→ "+move,()=>{cards.Remove(card);other.Add(card);Redraw();}),3);
+                    if(m.Inspection!=EffectKind.Reorder) grid.Add(DuelButton("→ "+move,()=>{cards.Remove(card);other.Add(card);Redraw();}),3);
                     rows.Add(grid);
                 }
             }
             Group("Top",top,aside,destination);
-            Group(destination,aside,top,"Top");
+            if(m.Inspection!=EffectKind.Reorder) Group(destination,aside,top,"Top");
         }
         Redraw();
         panel.Add(DuelButton("Confirmer et poursuivre la résolution",()=>{
             if(m.Arrange(top.Select(c=>c.Id).ToArray(),aside.Select(c=>c.Id).ToArray())=="") done();
         },true));
     }
-    void SearchPanel(VerticalStackLayout panel,TrainingMatch m,Action<Guid?> select)
+    void SearchPanel(VerticalStackLayout panel,TrainingMatch m,Action<Guid?,bool> select)
     {
         var spec=m.PendingSearch!;
         var options=m.SearchOptions;
@@ -235,12 +244,14 @@ public partial class PlayDesk
                 var c=group.First();
                 var suffix=group.Count()>1?" × "+group.Count():"";
                 var label=c.Copy.Name+suffix+" · "+m.Rules(c)?.Cost+" · "+m.Rules(c)?.Type;
-                list.Add(DuelButton(label,()=>select(c.Id)));
+                bool alternate=spec.HandOrGrave && !m.SearchExiles;
+                list.Add(DuelButton(label+(alternate?" → Hand":""),()=>select(c.Id,false)));
+                if(alternate) list.Add(DuelButton(c.Copy.Name+" → Graveyard",()=>select(c.Id,true)));
             }
         }
         query.TextChanged+=(_,_)=>Refresh();panel.Add(query);panel.Add(count);
         if(spec.Restricted || options.Length==0)
-            panel.Add(DuelButton("Ne rien trouver · Shuffle",()=>select(null)));
+            panel.Add(DuelButton("Ne rien trouver · Shuffle",()=>select(null,false)));
         panel.Add(list);Refresh();
     }
     void LibrarySelect(VerticalStackLayout panel,TrainingMatch m,Action done)
@@ -317,7 +328,19 @@ public partial class PlayDesk
                 target=options[i].Id;
             }
         }
-        ExecuteDuel(()=>m.ActivatePlan(c.Id,ability,target));
+        Guid? offering=null;
+        if(ability.Plan.Cost?.Offering!=null)
+        {
+            var choices=m.Offerings(m.You,c,ability);
+            if(choices.Length>0)
+            {
+                var names=choices.Select((p,i)=>$"{i+1} · {p.Copy.Name}"+(p.Id==target?" · cible choisie":"")).ToArray();
+                int i=Array.IndexOf(names,await Select("Sacrifice · coût d’activation",names));
+                if(i<0 || duel!=m) return;
+                offering=choices[i].Id;
+            }
+        }
+        ExecuteDuel(()=>m.ActivatePlan(c.Id,ability,target,offering));
     }
     async void TryPlay(PlayCard c,double x,double y)
     {
@@ -370,25 +393,66 @@ public partial class PlayDesk
             if(choice is "Enter tapped" or "Payer 2 PV") ExecuteDuel(()=>m.Cast(c,x,y,shock:choice=="Payer 2 PV"));
             return;
         }
-        if(m.IsLand(c) || m.Proposal(c) is not {} proposal || proposal.Sources.Length==0)
-        {ExecuteDuel(()=>m.Cast(c,x,y,mode:mode,target:target,sacrifice:sacrifice));return;}
+        CastExtras? extras=null;
+        if(m.DiscardOrLife(c) is >0 and var life)
+        {
+            var hand=m.You.In(Hand).Where(p=>p.Id!=c.Id).ToArray();
+            var costs=hand.Select((p,i)=>$"{i+1} · Discard · {p.Copy.Name}").ToList();
+            if(m.You.Life>=life) costs.Add("Pay "+life+" life");
+            if(costs.Count==0){ExecuteDuel(()=>m.Cast(c,x,y,target:target));return;}
+            int pick=costs.IndexOf(await Select("Coût supplémentaire",costs.ToArray())??"");
+            if(pick<0 || duel!=m) return;
+            extras=pick==hand.Length?new(PayLife:true):new(Discard:hand[pick].Id);
+        }
+        if(m.OffspringCost(c) is {} extra)
+        {
+            string withCost="Payer "+extra+" · Offspring";
+            var result=await Select("Offspring",new[]{"Sans Offspring",withCost});
+            if(result==null || duel!=m) return;
+            extras=new(Offspring:result==withCost);
+        }
+        int variable=0;
+        if(m.Variable(c))
+        {
+            var choice=await Owner.DisplayPromptAsync(c.Copy.Name,m.Program(c.Copy.Name)?.Has(Op.LifeX)==true?
+                "X PV à payer au lancement · même si le spell est contré":"Valeur de X à payer en mana",
+                "Confirmer","Annuler",keyboard:Keyboard.Numeric,initialValue:"0");
+            if(duel!=m || !int.TryParse(choice,out variable) || variable<0) return;
+        }
+        if(variable>0 && m.GroupTargets(m.You,c) is {Length:>0} legalGroup)
+        {
+            var remaining=legalGroup.ToList();
+            List<Guid> picked=[];
+            while(remaining.Count>0 && picked.Count<variable)
+            {
+                var labels=remaining.Select((p,i)=>$"{i+1} · "+(m.You.Find(p.Id)==null?"IA":"Toi")+" · "+p.Copy.Name).ToList();
+                labels.Add("Terminer · "+picked.Count+" cible(s)");
+                int pick=labels.IndexOf(await Select($"Jusqu’à {variable} cibles",labels.ToArray())??"");
+                if(pick<0 || duel!=m) return;
+                if(pick==remaining.Count) break;
+                picked.Add(remaining[pick].Id);remaining.RemoveAt(pick);
+            }
+            extras=(extras??new CastExtras()) with {Targets=picked.ToArray()};
+        }
+        if(m.IsLand(c) || m.Proposal(c,variable:variable,sacrifice:sacrifice,extras:extras) is not {} proposal || proposal.Sources.Length==0)
+        {ExecuteDuel(()=>m.Cast(c,x,y,mode:mode,target:target,sacrifice:sacrifice,variable:variable,extras:extras));return;}
         var body=new VerticalStackLayout{Spacing=8};
         body.Add(Line("Lancer "+c.Copy.Name+" · "+proposal.Cost,"#FFCB91",21));
         body.Add(Line("Choisis les sources de mana à utiliser. Pour produire du mana en avance, utilise le clic droit sur une source."));
         var chosen=proposal.Sources.ToHashSet();
         var note=Line("");
         var submit=DuelButton("Confirmer le paiement",()=>{
-            CloseOverlay();ExecuteDuel(()=>m.Cast(c,x,y,mode:mode,target:target,sources:chosen.ToArray(),sacrifice:sacrifice));
+            CloseOverlay();ExecuteDuel(()=>m.Cast(c,x,y,mode:mode,target:target,sources:chosen.ToArray(),sacrifice:sacrifice,variable:variable,extras:extras));
         },true);
         void CheckPlan()
         {
-            var p=m.Proposal(c,chosen.ToArray());
+            var p=m.Proposal(c,chosen.ToArray(),variable,sacrifice,extras);
             submit.IsEnabled=p!=null;note.Text=p?.Explanation??"Sélection insuffisante, excessive ou de mauvaise couleur.";
         }
         int n=0;
         foreach(var s in m.Sources)
         {
-            var label=$"{++n} · {s.Copy.Name} · "+string.Join(" / ",m.Colors(s).Distinct().Select(k=>m.ManaLabel(s,k)));
+            var label=$"{++n} · {s.Copy.Name} · "+string.Join(" / ",m.Colors(s).Distinct().Select(k=>m.ManaLabel(s,k)).Concat(m.ManaOptions(s).Select(r=>r.Label)));
             var button=DuelButton((chosen.Contains(s.Id)?"✓ ":"")+label,()=>{});
             button.Clicked+=(_,_)=>{if(!chosen.Remove(s.Id))chosen.Add(s.Id);button.Text=(chosen.Contains(s.Id)?"✓ ":"")+label;CheckPlan();};
             body.Add(button);
@@ -411,6 +475,7 @@ public partial class PlayDesk
         foreach(var item in m.StackItems.Reverse())
         {
             panel.Add(Line((item.Human?"Toi":"IA")+" · "+item.Source.Copy.Name+" · "+TrainingMatch.EffectLabel(item),"#98E9CC"));
+            foreach(var chosen in item.Group) panel.Add(Line("Target · "+chosen.Copy.Name));
             if(item.Target is Guid id)
                 panel.Add(Line("Target · "+(id==TrainingMatch.Self?"Toi":id==TrainingMatch.Rival?"IA":
                     m.You.Find(id)?.Copy.Name??m.Bot.Find(id)?.Copy.Name??m.StackItems.FirstOrDefault(a=>a.Key==id)?.Source.Copy.Name??"cible absente")));

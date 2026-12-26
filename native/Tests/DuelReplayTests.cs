@@ -24,6 +24,19 @@ public class DuelReplayTests(Xunit.Abstractions.ITestOutputHelper output)
         {
             var scripts=list.Lines.Where(l=>l.Zone is DeckZone.Main or DeckZone.Commander)
                 .Select(l=>TrainingOracle.Compile(data.Cards[DeckStudy.Canonical(l.Name)])).ToArray();
+            if(list==player)
+            {
+                string[] expected=["Pest Infestation","Bitter Triumph","The Sackville-Bagginses","Starscape Cleric","South Wind Avatar","Gyome, Master Chef","The Meathook Massacre","Creakwood Liege",
+                    "Wight of the Reliquary","Cabal Coffers","Mirri's Guile","Nykthos, Shrine to Nyx","Asceticism","Cauldron of Essence",
+                    "Attrition","Hapatra, Vizier of Poisons","Dina's Guidance","Assassin's Trophy","Gorma, the Gullet","Toxic Deluge",
+                    "Twilight Mire","Mazirek, Kraul Death Priest","Awakening Zone","Jadar, Ghoulcaller of Nephalia"];
+                foreach(var name in expected)
+                {
+                    var script=TrainingOracle.Compile(data.Cards[name]);
+                    Assert.False(script.Has(Op.Unknown),name+" · "+script.Missing);
+                }
+                foreach(var card in scripts.Where(s=>s.Has(Op.Unknown))) output.WriteLine(card.Face+" · "+card.Missing);
+            }
             var clauses=scripts.SelectMany(s=>s.Instructions).ToArray();
             output.WriteLine($"{list.Name} · {scripts.Length} lignes · {scripts.Count(s=>s.Status=="Pris en charge")} reconnues · {scripts.Count(s=>s.Status=="Partiel")} partielles · {scripts.Count(s=>s.Status=="Inconnu")} inconnues · {clauses.Count(c=>c.Code!=Op.Unknown)}/{clauses.Length} clauses");
         }
@@ -52,6 +65,8 @@ public class DuelReplayTests(Xunit.Abstractions.ITestOutputHelper output)
                 if(m.Choice==Decision.Assistance) m.Assist();
                 else if(m.Choice==Decision.GraveTarget) m.ChooseGraveyard(false);
                 else if(m.Choice==Decision.MayReturn) m.MayReturn(true);
+                else if(m.Choice==Decision.OptionalSacrifice) m.OfferPermanent(null);
+                else if(m.Choice==Decision.SearchOffer) m.AcceptSearch(true);
                 else if(m.Choice==Decision.Search) m.ChooseSearch(m.SearchOptions.FirstOrDefault()?.Id);
                 else if(m.Choice==Decision.CounterPayment) m.CounterPay(true);
                 else if(m.Choice==Decision.Inspect) m.Arrange(m.Inspected.Select(c=>c.Id).ToArray(),[]);

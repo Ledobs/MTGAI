@@ -14,7 +14,7 @@ internal static partial class OracleGrammar
         foreach(string word in body.Split([", ","; "],StringSplitOptions.None))
         {
             string lower=word.ToLowerInvariant();
-            if(KeywordText.IsMatch(lower) || lower is "partner" or "flash")
+            if(KeywordText.IsMatch(lower) || lower is "partner" or "flash" or "decayed")
             {
                 programs.Add(new(Op.Keyword,word));
                 continue;

@@ -6,6 +6,8 @@ internal static partial class OracleGrammar
 {
     static Requirement? Guard(string text)
     {
+        if(text=="you control no creatures with decayed")
+            return new(new("creature",Subtype:"decayed"),true,Metric.Keyword,Text:text);
         if(text=="you have the city's blessing") return new(new(),Metric:Metric.Blessing,Text:text);
         var opponents=Regex.Match(text,"^you have ("+Words+") or more opponents$");
         if(opponents.Success) return new(new(),Metric:Metric.Opponents,Threshold:Count(opponents.Groups[1].Value),Text:text);
@@ -64,6 +66,9 @@ internal static partial class OracleGrammar
     {
         if(!body.EndsWith('.')) return null;
         body=body[..^1];
+        if(Regex.Match(body,@"^This creature (gets [+-]\d{1,2}/[+-]\d{1,2}) for each creature card in your graveyard$") is {Success:true} grave &&
+            Modification(grave.Groups[1].Value,false) is {} bonus)
+            return new(Signal.Static,Relation.You,new(Subject:Subject.Source),[bonus with {Scale=Measure.GraveCreatures}]);
         Requirement? condition=null;
         if(body.StartsWith("As long as "))
         {

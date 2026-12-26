@@ -3,7 +3,7 @@ using static DeckLab.Domain.PlayZone;
 namespace DeckLab.Domain;
 
 public enum DuelStep { Opening, Untap, Upkeep, Draw, Main, Combat, Attack, Block, FirstStrike, Damage, EndCombat, Second, End, Cleanup, Result }
-public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn, ProgramMode, ProgramTarget, ProgramOption, Search, Inspect, CounterPayment }
+public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn, ProgramMode, ProgramTarget, ProgramOption, Search, Inspect, OptionalSacrifice, SearchOffer, CounterPayment }
 public record DuelEvent(string Key,params object[] Args)
 {
     public int DecisionId {get;init;}
@@ -14,10 +14,11 @@ public record DuelEvent(string Key,params object[] Args)
     public string Context {get;init;}="";
 }
 public record StackItem(bool Human,PlayCard Source,Instruction Effect,Guid? Target=null,bool Spell=false,
-    double X=0,double Y=0,int Amount=0,bool Waiting=false,int? TargetInstance=null,PlayCard? EventCard=null)
+    double X=0,double Y=0,int Amount=0,bool Waiting=false,int? TargetInstance=null,PlayCard? EventCard=null,int LastPower=0,int LastToughness=0,bool Offspring=false)
 {
     // A single permanent can put several distinct abilities on the stack.
     public Guid Key {get;init;}=Guid.NewGuid();
+    public System.Collections.Immutable.ImmutableArray<PlayCard> Group {get;init;}=[];
 }
 public record LibraryPlan(Guid Card,bool Pay);
 
@@ -55,7 +56,7 @@ public sealed partial class TrainingMatch
     public string LastReason {get;private set;}="";
     public bool FreeCast(PracticeTable owner,PlayCard card)=>Can(card,Op.FreeCommander) && owner.In(Field).Any(c=>c.Commander);
     public string Pool(bool human)=>human?humanPool:botPool;
-    public IReadOnlyList<StackItem> StackItems=>Choice==Decision.Discard || resume!=null?stack.Where(i=>!i.Waiting).ToArray():stack;
+    public IReadOnlyList<StackItem> StackItems=>Choice is Decision.Discard or Decision.SearchOffer or Decision.Search || resume!=null?stack.Where(i=>!i.Waiting).ToArray():stack;
     public IReadOnlyList<DuelEvent> Log=>log;
     public IReadOnlySet<Guid> Attackers=>attack;
     public IReadOnlyDictionary<Guid,Guid> Blocks=>blocks; // blocker -> attacker
@@ -68,7 +69,7 @@ public sealed partial class TrainingMatch
     public const string RulesEdition="CR · 2026-11-06";
     public const string RulesUrl="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt";
     public const string LibraryUrl="https://media.wizards.com/2023/downloads/DMR_Release_Notes/EN_MTGDMR_ReleaseNotes_20221129.pdf#page=34";
-    readonly bool zonePrograms;
+    readonly bool zonePrograms,hasRecipes;
     readonly Dictionary<string,Script> programs=new(StringComparer.OrdinalIgnoreCase);
     HashSet<(Guid,int,Instruction)> usedTriggers=[];
     HashSet<(Guid,int)> drawn=[];
@@ -76,9 +77,10 @@ public sealed partial class TrainingMatch
     Dictionary<Guid,int> casts=[],damage=[],wounds=[];
     Dictionary<Guid,Guid> blocks=[];
     List<DuelEvent> log=[];
-    List<StackItem> stack=[];
+    List<StackItem> stack=[],endCombat=[];
     List<Guid> returning=[];
     bool humanGain,botGain,humanFirst,playedLand,declaring,botPassed;
+    (int Deaths,int Entries) humanEvents,botEvents;
     int turn,exposure,humanDraws,botDraws,humanSpells,botSpells;
     public int DrawsThisTurn(bool human)=>human?humanDraws:botDraws;
     string humanPool="",botPool="";
@@ -96,6 +98,7 @@ public sealed partial class TrainingMatch
             throw new ArgumentException("Liste non vérifiée pour ce profil.");
         foreach(var row in player.Lines.Concat(opponent.Lines))
             if(index.TryGetValue(DeckStudy.Canonical(row.Name),out var c)) programs.TryAdd(c.Name,TrainingOracle.Compile(c));
+        hasRecipes=programs.Values.SelectMany(p=>p.Instructions).Any(a=>a.Recipe!=null);
         zonePrograms=programs.Values.SelectMany(p=>p.Instructions).Any(a=>a.Plan is {Zone:Graveyard or Exile});
         forestSource=programs.Values.Any(p=>p.Has(Op.AllForest));
         swampSource=programs.Values.Any(p=>p.Has(Op.AllSwamp));
@@ -108,8 +111,8 @@ public sealed partial class TrainingMatch
     public OracleCard? Rules(PlayCard c)=>c.Definition!=null?null:index.GetValueOrDefault(DeckStudy.Canonical(c.Copy.Name));
     public bool IsLand(PlayCard c)=>Rules(c)?.Land==true;
     public bool Creature(PlayCard c)=>!c.EnchantmentOnly && (c.Definition is {} token?token.CardType=="Creature":Rules(c)?.Type.Split(" // ")[0].Contains("Creature")==true || c.Token && c.Copy.Name.Contains('/'));
-    public int Power(PlayCard c)=>Math.Max(0,(c.Definition?.Power??Rules(c)?.Power??(Creature(c)?1:0))+c.Counters+c.BonusPower+StaticBonus(c,false));
-    public int Health(PlayCard c)=>(c.Definition?.Toughness??Rules(c)?.Toughness??(Creature(c)?1:0))+c.Counters+c.BonusToughness+StaticBonus(c,true);
+    public int Power(PlayCard c)=>Math.Max(0,(c.Offspring?1:c.Definition?.Power??Rules(c)?.Power??(Creature(c)?1:0))+c.Counters-c.MinusCounters+c.BonusPower+StaticBonus(c,false));
+    public int Health(PlayCard c)=>(c.Offspring?1:c.Definition?.Toughness??Rules(c)?.Toughness??(Creature(c)?1:0))+c.Counters-c.MinusCounters+c.BonusToughness+StaticBonus(c,true);
     public bool Has(PlayCard c,string word)=>c.Granted.Split(',').Contains(word,StringComparer.OrdinalIgnoreCase) ||
         Rules(c) is {Text:""} r && r.Keywords?.Contains(word,StringComparer.OrdinalIgnoreCase)==true ||
         Abilities(c).Any(a=>a.Code==Op.Keyword && a.Clause.Split(", ").Contains(word,StringComparer.OrdinalIgnoreCase)) ||
@@ -147,8 +150,9 @@ public sealed partial class TrainingMatch
         You=player.Deal(index,Life,unchecked(Seed+GameNumber-1+100003));
         untapUsed.Clear();blessings.Clear();
         fresh.Clear(); casts.Clear(); damage.Clear(); attack.Clear(); blocks.Clear(); usedTriggers.Clear();
-        drawn.Clear(); wounds.Clear(); blocked.Clear(); firstStrikers.Clear(); stack.Clear(); returning.Clear();
+        drawn.Clear(); wounds.Clear(); blocked.Clear(); firstStrikers.Clear(); stack.Clear(); endCombat.Clear(); returning.Clear();
         undo.Clear();redo.Clear();current=0;
+        humanEvents=botEvents=default;
         turn=humanDraws=botDraws=humanSpells=botSpells=0; humanPool=botPool=Problem=LastReason="";
         playedLand=declaring=botPassed=cleanupPriority=false;resume=null;
         Choice=Decision.None;

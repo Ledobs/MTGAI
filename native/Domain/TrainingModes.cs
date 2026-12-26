@@ -28,8 +28,8 @@ public sealed partial class TrainingMatch
         {
             string side=Who(t==You);
             if(t.Poison>0 || t.Energy>0) yield return new(t==You?Self:Rival,$"{side} · Poison {t.Poison} · Energy {t.Energy}");
-            foreach(var c in t.In(Field).Where(c=>c.Counters>0))
-                yield return new(c.Id,$"{side} · {c.Copy.Name} · {c.Counters} × +1/+1");
+            foreach(var c in t.In(Field).Where(c=>c.Counters>0 || c.MinusCounters>0))
+                yield return new(c.Id,$"{side} · {c.Copy.Name} · {c.Counters} × +1/+1 · {c.MinusCounters} × -1/-1");
         }
     }
     public string Proliferate(params Guid[] selection)
@@ -37,10 +37,10 @@ public sealed partial class TrainingMatch
         if(Choice!=Decision.Proliferate || selection.Distinct().Count()!=selection.Length ||
             selection.Except(ProliferateOptions().Select(o=>o.Id)).Any()) return Refuse("Cannot","701.34");
         Remember("Proliferate");
-        ApplyProliferate(selection);
+        ApplyProliferate(You,selection);
         ContinueProgram();Pump();return "";
     }
-    void ApplyProliferate(Guid[] selection)
+    void ApplyProliferate(PracticeTable actor,Guid[] selection)
     {
         foreach(var id in selection)
         {
@@ -49,6 +49,7 @@ public sealed partial class TrainingMatch
                 var t=Side(id==Self);
                 t.Adjust(poison:t.Poison>0?1:0,energy:t.Energy>0?1:0);
             }
+            else if(Find(id) is {MinusCounters:>0} c) AddMinusCounters(actor,c,1);
             else AddCounters(Find(id)!,1);
         }
         Trace("Proliferate · "+selection.Length+" choix","701.34");

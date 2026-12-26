@@ -7,21 +7,31 @@ public sealed partial class TrainingMatch
     public IEnumerable<(PlayCard Source,Instruction Instruction)> Activations(PracticeTable owner)=>
         owner.In(Field).Concat(owner.In(Hand)).SelectMany(c=>Abilities(c).Where(a=>a.Plan is {Event:Signal.Activate} p && p.Zone==c.Zone).SelectMany(Variants).Select(a=>(c,a)));
 
-    bool CanActivatePlan(PracticeTable owner,PlayCard source,Instruction ability,out PaymentPlan? payment)
+    public PlayCard[] Offerings(PracticeTable owner,PlayCard source,Instruction ability)=>
+        ability.Plan?.Cost?.Offering is {} filter?owner.In(Field).Where(c=>Matches(filter,c,source)).ToArray():[];
+    bool CanActivatePlan(PracticeTable owner,PlayCard source,Instruction ability,out PaymentPlan? payment,Guid? offering=null)
     {
         payment=null;
         if(!Priority || ability.Plan is not {Cost:{} cost} plan || !SameObject(owner,source) ||
+            cost.Sorcery && (owner!=Active || Step is not (DuelStep.Main or DuelStep.Second) || stack.Count!=0) ||
             source.Zone!=plan.Zone || plan.Once && usedTriggers.Contains((source.Id,source.Instance,ability)) ||
             cost.Tap && (source.Tapped || Sick(source)) || cost.Life>owner.Life ||
             plan.Target!=Aim.None && ProgramTargets(owner==You,plan).Length==0) return false;
-        payment=Payment(owner,source,ability:true,activation:cost.Mana,exclude:cost.Tap || cost.Sacrifice?source.Id:null);
+        if(cost.Offering!=null)
+        {
+            var options=Offerings(owner,source,ability);
+            if(offering==null?options.Length==0:!options.Any(c=>c.Id==offering)) return false;
+        }
+        else if(offering!=null) return false;
+        payment=Payment(owner,source,ability:true,activation:cost.Mana,exclude:cost.Tap || cost.Sacrifice?source.Id:null,
+            reserved:offering);
         return payment!=null && payment.Uses.Sum(u=>u.PayLife)+cost.Life<=owner.Life;
     }
-    public string ActivatePlan(Guid id,Instruction ability,Guid? target=null)=>ActivatePlan(You,id,ability,target);
-    string ActivatePlan(PracticeTable t,Guid id,Instruction ability,Guid? target)
+    public string ActivatePlan(Guid id,Instruction ability,Guid? target=null,Guid? offering=null)=>ActivatePlan(You,id,ability,target,offering);
+    string ActivatePlan(PracticeTable t,Guid id,Instruction ability,Guid? target,Guid? offering=null)
     {
         if(t.Find(id) is not {Zone:Field or Hand} c || !Abilities(c).SelectMany(Variants).Contains(ability) || ability.Plan is not {Cost:{} cost} plan ||
-            !CanActivatePlan(t,c,ability,out var payment)) return Refuse("Cannot","602.2","Vérifie la zone, le coût, les limites d’activation, la cible et la Priority.");
+            cost.Offering!=null && offering==null || !CanActivatePlan(t,c,ability,out var payment,offering)) return Refuse("Cannot","602.2","Vérifie la zone, le coût, les limites d’activation, la cible et la Priority.");
         if(plan.Target==Aim.None?target!=null:!ProgramTargets(t==You,plan).Any(p=>p.Id==target))
             return Refuse("Cannot","601.2c");
         if(t==You) Remember("l’activation de "+c.Copy.Name,c.Id);else exposure++;
@@ -35,6 +45,7 @@ public sealed partial class TrainingMatch
         if(cost.Tap) t.Change(id,tap:true);
         if(cost.Life>0) Lose(t,cost.Life);
         if(cost.Sacrifice) Leave(t,c,sacrifice:true);
+        if(offering is Guid victim) Leave(t,t.Find(victim)!,sacrifice:true);
         if(cost.Discard)
         {
             DiscardOne(t,c,false);
@@ -45,7 +56,7 @@ public sealed partial class TrainingMatch
         return "";
     }
 
-    static bool Beneficial(Effect e)=>e.Kind is EffectKind.Counter or EffectKind.Untap or EffectKind.Return ||
+    static bool Beneficial(Effect e)=>e.Kind is EffectKind.Counter or EffectKind.Untap or EffectKind.Return or EffectKind.Reanimate or EffectKind.Regenerate ||
         e.Kind==EffectKind.GrantTurn && e.Keyword!="can't block" && e.Amount>=0 && e.Toughness>=0;
     double ModeValue(OraclePlan plan)
     {
@@ -83,14 +94,15 @@ public sealed partial class TrainingMatch
             score+=e.Kind switch {
                 EffectKind.Discard=>e.Opposing?Math.Min(You.Hand.Count,e.Amount)*3:-Math.Min(Bot.Hand.Count,e.Amount)*2,
                 EffectKind.Search=>You.In(Field).Any(c=>HasEffect(c,EffectKind.ExileFound))?-15:7,
-                EffectKind.Scry or EffectKind.Surveil=>1+e.Amount,
+                EffectKind.Scry or EffectKind.Surveil or EffectKind.Reorder=>1+e.Amount,
                 EffectKind.Proliferate=>Bot.In(Field).Count(c=>c.Counters>0)*3,
                 EffectKind.GrantTurn=>e.Target==Aim.None?Bot.In(Field).Count(Creature)*2:3,
                 EffectKind.Gain=>e.Amount*(Bot.Life<10?2:1),
                 EffectKind.Lose=>e.Opposing?e.Amount*2:-e.Amount,
                 EffectKind.Draw=>e.Amount*(e.Opposing?-4:4),EffectKind.Create=>e.Amount*(e.Token!.CardType=="Artifact"?3:e.Token.Power*2+e.Token.Toughness),
                 EffectKind.Damage=>e.Amount*2,EffectKind.Destroy or EffectKind.Exile=>9,
-                EffectKind.Counter=>e.Amount*3,EffectKind.Return=>5,EffectKind.Mill=>0,
+                EffectKind.TeamCounters=>Bot.In(Field).Count(Creature)*2,EffectKind.Regenerate=>0,
+                EffectKind.Counter=>e.Amount*3,EffectKind.Return or EffectKind.Reanimate=>5,EffectKind.Mill=>0,
                 EffectKind.Raise or EffectKind.Grant=>Bot.In(Field).Count(Creature)*2,_=>1};
             if(depth>=2) continue;
             var next=e.Kind switch {EffectKind.Gain=>Signal.Gain,EffectKind.Draw=>Signal.Draw,
@@ -112,6 +124,9 @@ public sealed partial class TrainingMatch
         {
             var plan=ability.Plan!;
             var cost=plan.Cost!;
+            // Keep reactive protection available for removal rather than tapping our own army.
+            if(plan.Steps.Any(e=>e.Kind==EffectKind.TapTarget) &&
+                plan.Steps.Any(e=>e.Kind==EffectKind.GrantTurn && e.Keyword=="indestructible")) continue;
             if(plan.Steps is [{Kind:EffectKind.GrantTurn,Recipient:Recipient.Source} boost] &&
                 (boost.Toughness+Health(source)<=0 || boost.Amount==0 && boost.Toughness==0 &&
                     boost.Keyword.Split(',').All(word=>word is "hexproof" or "shroud" || Has(source,word)))) continue;
@@ -125,7 +140,11 @@ public sealed partial class TrainingMatch
                 if(pick.Id!=Self && (Bot.Find(pick.Id)!=null)!=Beneficial(plan.Steps.First(e=>e.Target!=Aim.None))) continue;
                 target=pick.Id;
             }
-            return ActivatePlan(Bot,source.Id,ability,target)=="";
+            var food=Offerings(Bot,source,ability).Where(c=>!c.Commander && c.Id!=target)
+                .OrderByDescending(c=>c.Token).ThenBy(Threat).FirstOrDefault();
+            if(cost.Offering!=null && (food==null || Threat(food)>PlanValue(plan) ||
+                !CanActivatePlan(Bot,source,ability,out _,food.Id))) continue;
+            return ActivatePlan(Bot,source.Id,ability,target,food?.Id)=="";
         }
         return false;
     }

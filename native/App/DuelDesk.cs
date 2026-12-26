@@ -91,7 +91,7 @@ public partial class PlayDesk
         double top=Math.Max(95,edge*.43);
         double ch=Math.Max(40,top-35),cw=ch/1.397;
         var cards=bot.In(Field).OrderByDescending(match.IsLand).ToArray();
-        var title=TextLine($"IA · {bot.Life} PV    |    Hand {bot.Hand.Count}    |    Library {bot.Remaining}    |    Graveyard {bot.In(Graveyard).Length}    |    Mana disponible {match.Resources(false)} ({match.Pool(false).Length} Mana Pool)    •    Toi · {match.Resources(true)} mana ({match.Pool(true).Length} Mana Pool)",14,"#FFE6CC");
+        var title=TextLine($"IA · {bot.Life} PV    |    Hand {bot.Hand.Count}    |    Library {bot.Remaining}    |    Graveyard {bot.In(Graveyard).Length}    |    Mana direct {match.Resources(false)} ({match.Pool(false).Length} Mana Pool)    •    Toi · {match.Resources(true)} mana direct ({match.Pool(true).Length} Mana Pool)",14,"#FFE6CC");
         title.BackgroundColor=Color.FromArgb("#DD201B29");
         Place(title,new(0,0,w,26));
         double commandWidth=match.Opponent.Leaders>0?Math.Min(w*.34,400):0;

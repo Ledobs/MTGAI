@@ -9,10 +9,10 @@ public enum Op
     Recover, ReturnEnchantment,
     Steep, AllForest, AllSwamp, UntapLands, Ascend, BlackDiscount, Market, Devotion, CounterAbility, BlackDraw,
     CastExiled, CastBoth, CastWithZombie, BackTapped, LandReturn, UpkeepReturn, EvadeTarget,
-    ExileGrave, Crypt, PullExiled
+    ExileGrave, Crypt, PullExiled, DecayedAttack, DecayedSacrifice, LifeX, DiscardOrLife, Offspring
 }
 public enum TokenKind { None, Pest, Saproling, Faerie, Soldier, HumanSoldier }
-public record Instruction(Op Code,string Clause,string Activation="",OraclePlan? Plan=null,ManaMode? Mana=null,MatchObject? Sacrifice=null,CounterRule? Counter=null);
+public record Instruction(Op Code,string Clause,string Activation="",OraclePlan? Plan=null,ManaMode? Mana=null,MatchObject? Sacrifice=null,CounterRule? Counter=null,ManaRecipe? Recipe=null);
 public record Script(string Identity,string Face,string Version,System.Collections.Immutable.ImmutableArray<Instruction> Instructions)
 {
     public bool Has(Op code)=>Instructions.Any(i=>i.Code==code);
@@ -23,7 +23,7 @@ public record Script(string Identity,string Face,string Version,System.Collectio
 // Compile whole clauses, never an arbitrary prefix of a spell. A changed Oracle text gets a new program.
 public static class TrainingOracle
 {
-    public const string Version="0.18";
+    public const string Version="0.19";
     // Immutable card snapshots are replaced on an Oracle update. Keep compiled programs only while their snapshot lives.
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<OracleCard,Script> Cache=new();
     public static Script Compile(OracleCard card)=>Cache.GetValue(card,Build);
@@ -44,7 +44,11 @@ public static class TrainingOracle
             ops.Add(i==start?Parse(lines[i],card):ReadModes(lines[start..(i+1)],card));
         }
         if(card.FrontText!=null) ops.Add(new(Op.Unknown,"Plusieurs faces · "+card.Text));
-        if(!card.Land && !Regex.IsMatch(card.Cost,@"^(?:\{(?:\d+|[WUBRGC])\})+$"))
+        bool variable=ops.Any(i=>i.Plan?.Steps.Any(e=>e.Kind==EffectKind.ShrinkAll || e.Scale==Measure.Variable)==true);
+        bool life=ops.Any(i=>i.Code==Op.LifeX);
+        if(variable && !card.Cost.Contains("{X}") && !life || life && !variable)
+            ops=[new(Op.Unknown,text)];
+        if(!card.Land && !Regex.IsMatch(variable?card.Cost.Replace("{X}","{0}"):card.Cost,@"^(?:\{(?:\d+|[WUBRGC]|[WUBRG]/[WUBRG])\})+$"))
             ops.Add(new(Op.Unknown,"Coût "+(card.Cost==""?"absent":card.Cost)));
         if(card.Spell)
         {
@@ -52,7 +56,7 @@ public static class TrainingOracle
             if(actions.Length>1)
             {
                 // Multiple instructions of one spell resolve without an intermediate priority window.
-                if(actions.All(i=>i.Plan is {Modal:false} && !i.Plan.Steps.Any(e=>e.Search!=null || e.Kind==EffectKind.ChooseDrawn)) && actions.Count(i=>i.Plan!.Target!=Aim.None)<=1 &&
+                if(actions.All(i=>i.Plan is {Modal:false} && !i.Plan.Steps.Any(e=>e.Search!=null || e.Kind==EffectKind.ChooseDrawn)) && actions.Count(i=>i.Plan!.Target!=Aim.None)<=1 && !actions.Any(i=>i.Plan!.Steps.Any(e=>e.Kind==EffectKind.DestroyMany)) &&
                     actions.Sum(i=>i.Plan!.Steps.Length)<=12)
                 {
                     var joined=actions[0].Plan! with {Steps=[..actions.SelectMany(i=>i.Plan!.Steps)]};
@@ -85,7 +89,7 @@ public static class TrainingOracle
             string body=line[1..].Trim();
             if(body.Length==0 || body.Contains("This ability triggers only once") ||
                 Parse(prefix+body,card).Plan is not {} p || p.Event is Signal.Static or Signal.AsEnter || p.Modal ||
-                p.Steps.Any(e=>e.Scale==Measure.SacrificedPower || e.Kind==EffectKind.ChooseDrawn || pair && e.Search!=null))
+                p.Steps.Any(e=>e.Scale is Measure.SacrificedPower or Measure.Variable || e.Kind==EffectKind.ChooseDrawn || pair && e.Search!=null))
                 return unknown;
             if(modes.Count>0 && (modes[0] with {Steps=p.Steps})!=p) return unknown;
             modes.Add(p);
@@ -112,17 +116,25 @@ public static class TrainingOracle
         var body=Regex.Replace(line,@" \([^()]*\)$","");
         if(c.Land) body=body.Trim('(',')');
 
+        if(c.Spell && Regex.Match(body,@"^As an additional cost to cast this spell, discard a card or pay ([1-9]\d?) life\.$") is {Success:true} extra)
+            return new(Op.DiscardOrLife,line,Activation:extra.Groups[1].Value);
+        if(!c.Spell && Regex.Match(body,@"^Offspring ((?:\{(?:\d{1,2}|[WUBRGC])\})+)$") is {Success:true} child)
+            return new(Op.Offspring,line,Activation:child.Groups[1].Value);
+        if(c.Spell && body=="As an additional cost to cast this spell, pay X life.") return new(Op.LifeX,line);
         if(c.Spell && CounterRule.Read(body) is {} counter) return new(Op.Counter,line,Counter:counter);
         if(c.Spell && OracleGrammar.Tribute(body) is {} required) return new(Op.Tribute,line,Sacrifice:required);
+        if(!c.Spell && ManaRecipe.Read(body) is {} recipe) return new(Op.Mana,line,Recipe:recipe);
         if(ManaMode.Read(body,c.Name) is {} mana) return new(Op.Mana,line,Mana:mana);
         var shortName=c.Name.Split(',')[0];
         foreach(var name in new[]{c.Name,shortName}.Distinct().Where(n=>n.Length>0))
-            body=body.Replace("Whenever "+name+" or another ","Whenever this creature or another ")
+            body=body.Replace(" counter on "+name+"."," counter on this creature.").Replace(" counters on "+name+"."," counters on this creature.")
+                .Replace("When "+name+" enter, ","When this permanent enters, ")
+                .Replace("Whenever "+name+" or another ","Whenever this creature or another ")
                 .Replace("Whenever "+name+" ","Whenever this permanent ").Replace("When "+name+" ","When this permanent ")
                 .Replace(", "+name+" deals ",", this permanent deals ").Replace(": "+name+" gets ",": this creature gets ")
                 .Replace(", "+name+" gets ",", this creature gets ").Replace(": "+name+" gains ",": this creature gains ");
         if(OracleGrammar.Read(body,c.Spell,c.Name) is {} plan) return new(Op.Plan,line,Plan:plan);
-        if(Regex.Match(body,@"^((?:\{(?:\d+|[WUBRGC])\})+): Return this card from your graveyard to the battlefield tapped\.$") is {Success:true} back)
+        if(Regex.Match(body,@"^((?:\{(?:\d+|[WUBRGC]|[WUBRG]/[WUBRG])\})+): Return this card from your graveyard to the battlefield tapped\.$") is {Success:true} back)
             return new(Op.BackTapped,line,Activation:back.Groups[1].Value);
         return new(body switch
         {

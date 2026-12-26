@@ -11,7 +11,7 @@ public sealed partial class TrainingMatch
 
     public string Arrange(Guid[] top,Guid[] aside)
     {
-        if(Inspection is not {} kind || !top.Concat(aside).Order().SequenceEqual(Inspected.Select(c=>c.Id).Order()))
+        if(Inspection is not {} kind || kind==EffectKind.Reorder && aside.Length!=0 || !top.Concat(aside).Order().SequenceEqual(Inspected.Select(c=>c.Id).Order()))
             return Refuse("Cannot","701.22 · 701.25","Classe chaque carte exactement une fois.");
         Remember("l’ordre de "+kind);
         Arrange(You,kind,top,aside);
@@ -27,6 +27,7 @@ public sealed partial class TrainingMatch
         double Value(PlayCard card)=>IsLand(card)?lands<3?100:lands>5?-2:1:
             Program(card.Copy.Name)?.Has(Op.Unknown)==true?-1:Threat(card)+3;
         var ranked=cards.OrderByDescending(Value).ToArray();
+        if(kind==EffectKind.Reorder){Arrange(owner,kind,ranked.Select(c=>c.Id).ToArray(),[]);return;}
         Arrange(owner,kind,ranked.Where(c=>Value(c)>=0).Select(c=>c.Id).ToArray(),
             ranked.Where(c=>Value(c)<0).Select(c=>c.Id).ToArray());
     }
@@ -38,6 +39,10 @@ public sealed partial class TrainingMatch
             if(scry) owner.Move(id,Library,bottom:true);
             else ToGrave(owner,owner.Find(id)!);
         foreach(var id in top.Reverse()) owner.Move(id,Library);
+        if(kind==EffectKind.Reorder)
+        {
+            Trace($"{Who(owner==You)} · Top {top.Length} · ordre privé","608.2");return;
+        }
         Trace($"{Who(owner==You)} · {kind} {top.Length+aside.Length} · Top {top.Length} · "+
             (scry?"Bottom ":"Graveyard ")+aside.Length,scry?"701.22":"701.25");
         // The event happens even when a nonzero instruction finds an empty Library.
