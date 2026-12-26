@@ -3,33 +3,43 @@ using static DeckLab.Domain.PlayZone;
 
 namespace DeckLab.Domain;
 
-public record PaymentPlan(string Cost,Guid[] Sources,string Remainder,string Explanation);
+public record PaymentPlan(string Cost,Guid[] Sources,string Remainder,string Explanation,ManaUse[] Uses)
+{
+    public int LifeLoss=>Uses.Sum(u=>u.Damage+u.PayLife);
+}
 public sealed partial class TrainingMatch
 {
     string Identity(PracticeTable owner)=>string.Concat((owner==You?player:opponent).Lines
         .Where(l=>l.Zone==DeckZone.Commander).Select(l=>index.GetValueOrDefault(DeckStudy.Canonical(l.Name))?.Identity));
+    IEnumerable<ManaMode> Modes(PracticeTable owner,PlayCard c)
+    {
+        if(c.Tapped || Sick(c) || Rules(c) is not {} r) yield break;
+        if(r.Basic && r.Produces.Length>0) yield return new(r.Produces);
+        if(Can(c,Op.Petal)) yield return new("WUBRG");
+        foreach(var a in Abilities(c))
+            if(a.Mana is {} mode && mode.PayLife<=owner.Life)
+                yield return mode.Commander?mode with {Colors=Identity(owner)}:mode;
+        if(!IsLand(c)) yield break;
+        if(AllLandsHaveType(Op.AllForest)) yield return new("G");
+        if(AllLandsHaveType(Op.AllSwamp)) yield return new("B");
+    }
     string Mana(PracticeTable owner,PlayCard c)
     {
-        if(c.Tapped || Sick(c) || Rules(c) is not {} r) return "";
-        var colors=PrintedMana(owner,c,r);
-        if(!IsLand(c)) return colors;
-        if(!colors.Contains('G') && AllLandsHaveType(Op.AllForest)) colors+="G";
-        if(!colors.Contains('B') && AllLandsHaveType(Op.AllSwamp)) colors+="B";
-        return colors;
+        var modes=Modes(owner,c).ToArray();
+        bool twice=modes.Any(m=>m.Colors=="CC");
+        return (twice?"CC":"")+string.Concat(modes.SelectMany(m=>m.Colors).Where(k=>!twice || k!='C').Distinct());
     }
-    string PrintedMana(PracticeTable owner,PlayCard c,OracleCard r)
+    ManaUse? ChooseMana(PracticeTable owner,PlayCard source,string colors)
     {
-        if(r.Basic) return r.Produces;
-        if(Can(c,Op.Petal)) return "WUBRG";
-        if(!Can(c,Op.Mana)) return "";
-        if(r.Text.Contains("commander's color identity")) return Identity(owner);
-        if(r.Text.Contains("{T}: Add {C}{C}.")) return "CC";
-        var clause=Program(c.Copy.Name)!.Instructions.First(i=>i.Code==Op.Mana).Clause;
-        return clause.Contains("any color")?"WUBRG":string.Concat(Regex.Matches(clause,@"\{([WUBRGC])\}").Select(m=>m.Groups[1].Value));
+        foreach(var m in Modes(owner,source).OrderBy(m=>m.Damage+m.PayLife).ThenBy(m=>m.PayLife))
+            foreach(char k in m.Colors)
+                if(colors.Contains(k)) return new(source.Id,k,m.Damage,m.PayLife);
+        return null;
     }
+    public string ManaLabel(PlayCard source,char color)=>"{"+color+"}"+ChooseMana(You,source,color.ToString())?.Consequence;
     public int Resources(bool human)=>Pool(human).Length+Side(human).In(Field).Sum(c=>Mana(Side(human),c) switch {""=>0,var m when m.StartsWith("CC")=>2,_=>1});
     string Price(PlayCard c)=>Rules(c)?.Cost.Split(" // ")[0]+(c.Zone==Command && Tax(c)>0?" + {"+Tax(c)+"}":"");
-    public PaymentPlan? Proposal(PlayCard card,Guid[]? sources=null)=>You.Find(card.Id) is {} c?Payment(You,c,sources):null;
+    public PaymentPlan? Proposal(PlayCard card,Guid[]? sources=null)=>PlayableBy(You,card.Id) is {} c?Payment(You,c,sources):null;
     public PlayCard[] Sources=>You.In(Field).Where(c=>Mana(You,c)!="").ToArray();
 
     // Match colored requirements to individual mana units. Generic mana uses the remaining units.
@@ -76,34 +86,54 @@ public sealed partial class TrainingMatch
             }
         }
         var pips=symbols.Where(x=>"WUBRGC".Contains(x)).ToArray();
-        var paid=new Dictionary<int,int>();
-        bool Assign(int pip,HashSet<int> seen)
+        if(generic>units.Count-pips.Length) return null;
+        var needs=pips.Concat(Enumerable.Repeat("",generic)).ToArray();
+        var costs=new int[needs.Length,units.Count];
+        var choices=new ManaUse?[needs.Length,units.Count];
+        bool flexibleColor=!ability && Borrowed(owner,c);
+        for(int row=0;row<needs.Length;row++)
+        for(int col=0;col<units.Count;col++)
         {
-            for(int i=0;i<units.Count;i++)
-                if(units[i].Colors.Contains(pips[pip]) && seen.Add(i) &&
-                    (!paid.TryGetValue(i,out int prior) || Assign(prior,seen))) {paid[i]=pip;return true;}
-            return false;
+            var (colors,source)=units[col];
+            var want=needs[row];
+            if(want!="" && !(flexibleColor && want!="C")) colors=colors.Contains(want)?want:"";
+            if(colors==""){costs[row,col]=-1;continue;}
+            if(source==null) continue;
+            var choice=ChooseMana(owner,source,colors);
+            choices[row,col]=choice;
+            costs[row,col]=choice==null?-1:(choice.PayLife+choice.Damage)*10000+
+                (Can(source,Op.Petal)?100:Creature(source)?20:colors=="CC"?1:2);
         }
-        for(int i=0;i<pips.Length;i++) if(!Assign(i,[])) return null;
-        foreach(var i in Enumerable.Range(0,units.Count).Where(i=>!paid.ContainsKey(i))
-            .OrderBy(i=>units[i].Source==null?0:Mana(owner,units[i].Source!)=="CC"?1:2))
+        var paid=ManaAssignment.Solve(costs);
+        if(paid==null) return null;
+        List<ManaUse> uses=[];List<string> details=[];
+        for(int row=0;row<paid.Length;row++)
         {
-            if(generic==0) break;
-            paid.Add(i,-1);generic--;
+            int col=paid[row];
+            var (colors,source)=units[col];
+            var choice=choices[row,col];
+            if(choice!=null) uses.Add(choice);
+            details.Add((source?.Copy.Name??"Mana Pool")+" → {"+(choice?.Color??colors[0])+"}"+choice?.Consequence);
         }
-        if(generic!=0) return null;
-        var use=paid.Keys.Select(i=>units[i].Source).OfType<PlayCard>().Distinct().ToArray();
-        if(selected!=null && use.Length!=selected.Length) return null;
-        string left=string.Concat(units.Where((u,i)=>!paid.ContainsKey(i) && (u.Source==null || use.Contains(u.Source))).Select(u=>u.Colors));
-        string detail=string.Join(", ",paid.Select(p=>(units[p.Key].Source?.Copy.Name??"Mana Pool")+" → "+
-            (p.Value<0?units[p.Key].Colors[..1]:pips[p.Value])));
-        return new(cost,use.Select(s=>s.Id).ToArray(),left,cost+" · "+(detail==""?"aucune source à Tap":detail));
+        var ids=uses.Select(u=>u.Source).Distinct().ToArray();
+        if(selected!=null && ids.Length!=selected.Length || uses.Sum(u=>u.PayLife)>owner.Life) return null;
+        string left=string.Concat(units.Where((u,i)=>!paid.Contains(i) && (u.Source==null || ids.Contains(u.Source.Id))).Select(u=>u.Colors));
+        return new(cost,ids,left,cost+" · "+(details.Count==0?"aucune source à Tap":string.Join(", ",details)),[..uses]);
+    }
+    void PayConsequences(PracticeTable owner,ManaUse use)
+    {
+        if(use.PayLife>0) Lose(owner,use.PayLife);
+        if(use.Damage>0) Lose(owner,use.Damage);
+        if(use.PayLife+use.Damage>0)
+            Trace(owner.Find(use.Source)?.Copy.Name+" → "+Who(owner==You)+" · {"+use.Color+"}"+
+                use.Consequence.Replace("sur toi","sur "+Who(owner==You)),"605.3b · 119.2");
     }
     void Spend(PracticeTable owner,PaymentPlan plan)
     {
         foreach(var id in plan.Sources)
         {
             owner.Change(id,tap:true);
+            PayConsequences(owner,plan.Uses.First(u=>u.Source==id));
             if(owner.Find(id) is {} source && Can(source,Op.Petal)) Leave(owner,source,sacrifice:true);
         }
         if(owner==You) humanPool=plan.Remainder;else botPool=plan.Remainder;
@@ -112,12 +142,14 @@ public sealed partial class TrainingMatch
     {
         if(!Priority || You.Find(card.Id) is not {Zone:Field} c || !Mana(You,c).Contains(color))
             return Refuse("Cannot","605.3b · 302.6");
+        if(ChooseMana(You,c,color.ToString()) is not {} use) return Refuse("Cannot","605.3b");
         Remember("la production de mana");
         var produced=color=='C' && Mana(You,c).StartsWith("CC")?"CC":color.ToString();
-        You.Change(c.Id,tap:true);
+        You.Change(c.Id,tap:true);PayConsequences(You,use);
         if(Can(c,Op.Petal)) Leave(You,c,sacrifice:true);
         humanPool+=produced;botPassed=false;
         Trace(c.Copy.Name+" · +"+produced,"605.3b · 106.4",oracle:Rules(c)!.Text);
+        Check();if(Step!=DuelStep.Result) PendingTriggers();
         return "";
     }
     public string Colors(PlayCard c)=>Mana(You,c);

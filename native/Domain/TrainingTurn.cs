@@ -44,7 +44,8 @@ public sealed partial class TrainingMatch
             if(Step==DuelStep.Result) break;
             PendingTriggers();
             if(Choice!=Decision.None || declaring) return;
-            if(Step==DuelStep.Untap || Step==DuelStep.Cleanup && stack.Count==0){NextStep();continue;}
+            if(Step==DuelStep.Cleanup && stack.Count>0) cleanupPriority=true;
+            if(Step==DuelStep.Untap || Step==DuelStep.Cleanup && !cleanupPriority){NextStep();continue;}
             if(!HumanTurn && !botPassed)
             {
                 if(BotAction()) continue;
@@ -70,18 +71,20 @@ public sealed partial class TrainingMatch
         botPassed=false;humanPool=botPool="";
         if(Step==DuelStep.Cleanup)
         {
-            if(Active.Hand.Count<=7){HumanTurn=!HumanTurn;Begin();return;}
-            Step=DuelStep.End;
+            if(!cleanupPriority){HumanTurn=!HumanTurn;Begin();return;}
+            // CR 514.3a. Passing on an empty stack starts another cleanup, even at seven cards.
+            cleanupPriority=false;Step=DuelStep.End;
         }
+        if(Step==DuelStep.Upkeep && turn==1) Trace(Who(HumanTurn)+" · première Draw Step sautée en duel","103.8a");
         Step=Step switch
         {
-            DuelStep.Upkeep when turn==1 && FreeMulligan==0=>DuelStep.Main,
+            DuelStep.Upkeep when turn==1 || PlayerEffects(Active,EffectKind.SkipDrawStep).Any()=>DuelStep.Main,
             DuelStep.Attack when attack.Count==0=>DuelStep.EndCombat,
             DuelStep.Block when !HasInitiative()=>DuelStep.Damage,
             _=>Step+1
         };
         Trace(Phase+" · "+Who(HumanTurn),Step switch {
-            DuelStep.Draw=>"504.1",DuelStep.Main when turn==1 && FreeMulligan==0=>"103.8a",
+            DuelStep.Draw=>"504.1",DuelStep.Main when turn==1=>"103.8a",
             DuelStep.Attack=>"508.1",DuelStep.Block=>"509.1",DuelStep.FirstStrike=>"510.4",
             DuelStep.Damage=>"510.1",DuelStep.Cleanup=>"514.1",_=>"117.3a"});
         switch(Step)
@@ -89,7 +92,7 @@ public sealed partial class TrainingMatch
             case DuelStep.Upkeep: Upkeep();break;
             case DuelStep.Draw:
                 DrawOne(Active);
-                if(Step!=DuelStep.Result) {Emit(Signal.DrawStep,Active);Trigger(Active,Op.Library);}
+                if(Step!=DuelStep.Result) Emit(Signal.DrawStep,Active);
                 break;
             case DuelStep.Combat:Emit(Signal.Combat,Active);break;
             case DuelStep.Attack:
@@ -105,27 +108,11 @@ public sealed partial class TrainingMatch
             case DuelStep.EndCombat: attack.Clear();blocks.Clear();blocked.Clear();firstStrikers.Clear();break;
             case DuelStep.End:Emit(Signal.EndStep,Active);break;
             case DuelStep.Cleanup:
-                foreach(var c in Observers().Where(p=>p.BonusPower!=0)) Controller(c).Boost(c.Id,-c.BonusPower);
-                if(HumanTurn && You.Hand.Count>7) Choice=Decision.Discard;
-                else
-                {
-                    while(Active.Hand.Count>7) DiscardOne(Active,Active.In(Hand).MinBy(c=>IsLand(c)?0:Threat(c))!);
-                    wounds.Clear();
-                }
+                if(HumanTurn && Excess(You)>0){Choice=Decision.Discard;break;}
+                while(Excess(Active)>0) DiscardOne(Active,BotDiscard(Active),true);
+                EndOfTurnEffects();
                 break;
         }
-    }
-    void DiscardOne(PracticeTable owner,PlayCard c)
-    {
-        owner.Move(c.Id,Graveyard); drawn.Remove(c.Id);Emit(Signal.Discard,owner,c);
-        Trace(Who(owner==You)+" défausse "+c.Copy.Name,"514.1");
-    }
-    public string Discard(Guid id)
-    {
-        if(Choice!=Decision.Discard || You.Find(id) is not {Zone:Hand} c) return Refuse("Cannot","514.1");
-        Remember("la défausse");DiscardOne(You,c);
-        if(You.Hand.Count<=7){wounds.Clear();Choice=Decision.None;Pump();}
-        return "";
     }
     void Trigger(PracticeTable owner,params Op[] types)
     {
@@ -142,70 +129,19 @@ public sealed partial class TrainingMatch
     void DrawOne(PracticeTable owner)
     {
         bool human=owner==You;
-        if((human?humanDraws:botDraws)>0 && You.In(Field).Concat(Bot.In(Field)).Any(c=>Can(c,Op.LimitDraw)))
+        if(PlayerEffects(owner,EffectKind.DrawLimit).Any(e=>(human?humanDraws:botDraws)>=e.Amount))
         {
-            Trace("Pioche interdite · limite atteinte","121.2b");return;
+            Trace(Who(human)+" · pioche interdite · limite atteinte","121.2b");return;
         }
-        if(You.In(Field).Concat(Bot.In(Field)).FirstOrDefault(c=>Can(c,Op.SkipDraw)) is {} portal)
+        if(PlayerEffects(owner,EffectKind.ReplaceDraw).Any())
         {
-            Trace("Pioche remplacée · "+portal.Copy.Name,"614.1b · 614.11a",oracle:Rules(portal)!.Text);return;
+            Trace(Who(human)+" · pioche remplacée","614.1b · 614.11a");return;
         }
         if(owner.In(Library).FirstOrDefault() is not {} card) {Finish(human?-1:1);return;}
         owner.Draw();
         if(human) humanDraws++; else botDraws++;
-        exposure++;drawn.Add(card.Id);Emit(Signal.Draw,owner);
+        exposure++;drawn.Add((card.Id,owner.Find(card.Id)!.Instance));
         Trace(Who(human)+" · une carte piochée","121.1 · 121.2");
-    }
-    public PlayCard[] Eligible=>Choice==Decision.SelectCards?Candidates(You):[];
-    PlayCard[] Candidates(PracticeTable t)=>t.In(Hand).Where(c=>drawn.Contains(c.Id)).ToArray();
-    public string LibraryDraw(bool accept)
-    {
-        if(Choice!=Decision.Library) return Refuse("Cannot","608.2");
-        Remember("le choix de Sylvan Library");
-        LibraryStart(accept);Pump();return "";
-    }
-    void LibraryStart(bool accept)
-    {
-        var item=stack[^1];
-        var owner=Side(item.Human);
-        Trace(Who(item.Human)+" · Sylvan Library · "+(accept?"piocher deux cartes":"passer"),
-            "504.1 · 603.3 · 121.2",oracle:item.Effect.Clause);
-        if(accept)
-        {
-            DrawOne(owner);
-            if(Step!=DuelStep.Result) DrawOne(owner);
-            if(Step==DuelStep.Result) return;
-            var options=Candidates(owner);
-            if(options.Length>0)
-            {
-                if(item.Human) {Choice=Decision.SelectCards;return;}
-                var plan=TrainingAgent.Library(options.Select(c=>(c.Id,Value:Threat(c),Land:IsLand(c))).ToArray(),owner.Life);
-                LibraryFinish(owner,plan);return;
-            }
-        }
-        stack.Remove(item);Choice=Decision.None;
-    }
-    public string LibraryKeep(params LibraryPlan[] plans)
-    {
-        var choices=Eligible;
-        if(Choice!=Decision.SelectCards || plans.Length!=Math.Min(2,choices.Length) ||
-            plans.Select(p=>p.Card).Distinct().Count()!=plans.Length ||
-            plans.Any(p=>!choices.Any(c=>c.Id==p.Card))) return Refuse("Cannot","608.2");
-        if(plans.Count(p=>p.Pay)*4>You.Life) return Refuse("Cannot","119.4","Paiement impossible avec tes PV actuels.");
-        Remember("le paiement de Sylvan Library");
-        LibraryFinish(You,plans);Pump();return "";
-    }
-    void LibraryFinish(PracticeTable owner,LibraryPlan[] plans)
-    {
-        int cost=4*plans.Count(p=>p.Pay);
-        foreach(var p in plans.Where(p=>!p.Pay).Reverse())
-        {
-            owner.Move(p.Card,Library);drawn.Remove(p.Card);
-        }
-        var item=stack.Last(i=>i.Effect.Code==Op.Library && !i.Waiting);stack.Remove(item);
-        foreach(var p in plans.Where(p=>p.Pay)) Lose(owner,4);
-        Trace(Who(owner==You)+$" · Sylvan Library · {cost} PV payés · {plans.Count(p=>!p.Pay)} carte(s) remise(s)",
-            "119.4 · 121.2","Paiement de vie sans blessures. Ordre privé.",item.Effect.Clause);
-        Choice=Decision.None;
+        Emit(Signal.Draw,owner,amount:human?humanDraws:botDraws);
     }
 }

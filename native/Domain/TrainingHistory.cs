@@ -6,17 +6,18 @@ public sealed partial class TrainingMatch
     sealed record Frame(PracticeTable You,PracticeTable Bot,DuelStep Step,Decision Choice,bool Human,bool Land,bool HumanGain,bool BotGain,
         bool Declaring,bool BotPassed,int Turn,int Seen,int HumanDraws,int BotDraws,int Wins,int Losses,
         string Pool,string BotPool,string Problem,bool Assisted,int Current,HashSet<Guid> Fresh,
-        HashSet<(Guid,int,Instruction)> Used,HashSet<Guid> Attack,HashSet<Guid> Drawn,HashSet<Guid> Blocked,HashSet<Guid> FirstStrikers,
+        HashSet<(Guid,int,Instruction)> Used,HashSet<Guid> Attack,HashSet<(Guid,int)> Drawn,HashSet<Guid> Blocked,HashSet<Guid> FirstStrikers,
         Dictionary<Guid,int> Casts,Dictionary<Guid,int> Damage,Dictionary<Guid,int> Wounds,
-        Dictionary<Guid,Guid> Blocks,List<StackItem> Stack,List<Guid> Returning,List<DuelEvent> Log,HashSet<Guid> UntapUsed,HashSet<bool> Blessings);
+        Dictionary<Guid,Guid> Blocks,List<StackItem> Stack,List<Guid> Returning,List<DuelEvent> Log,HashSet<Guid> UntapUsed,HashSet<bool> Blessings,bool Cleanup,Continuation? Resume);
     sealed record Point(int Id,string Name,Guid? Card,Frame Before);
     readonly List<Point> undo=[],redo=[];
     int serial,current;
     Frame Save()=>new(You.Fork(),Bot.Fork(),Step,Choice,HumanTurn,playedLand,humanGain,botGain,declaring,botPassed,turn,exposure,
         humanDraws,botDraws,Wins,Losses,humanPool,botPool,Problem,Assisted,current,[..fresh],[..usedTriggers],
-        [..attack],[..drawn],[..blocked],[..firstStrikers],new(casts),new(damage),new(wounds),new(blocks),[..stack],[..returning],[..log],[..untapUsed],[..blessings]);
+        [..attack],[..drawn],[..blocked],[..firstStrikers],new(casts),new(damage),new(wounds),new(blocks),[..stack],[..returning],[..log],[..untapUsed],[..blessings],cleanupPriority,resume);
     void Restore(Frame f)
     {
+        cleanupPriority=f.Cleanup;resume=f.Resume;
         You=f.You; Bot=f.Bot; Step=f.Step; Choice=f.Choice; HumanTurn=f.Human; playedLand=f.Land;humanGain=f.HumanGain;botGain=f.BotGain;
         declaring=f.Declaring; botPassed=f.BotPassed; turn=f.Turn; exposure=f.Seen; humanDraws=f.HumanDraws;
         botDraws=f.BotDraws; Wins=f.Wins; Losses=f.Losses; humanPool=f.Pool; botPool=f.BotPool;

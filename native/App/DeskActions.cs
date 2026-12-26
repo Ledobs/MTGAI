@@ -122,7 +122,7 @@ public partial class PlayDesk
             if(duel.Program(c.Copy.Name)?.Has(Op.Feeder)==true)
                 choices.Add(new("Sacrifier une créature",()=>Feeder(c)));
             foreach(char color in duel.Colors(c).Distinct())
-                choices.Add(new("Produire "+color,()=>ExecuteDuel(()=>duel.TapMana(c,color))));
+                choices.Add(new("Produire "+duel.ManaLabel(c,color),()=>ExecuteDuel(()=>duel.TapMana(c,color))));
             if(!duel.Assisted) return choices;
             if(duel.Creature(c)) choices.Add(new("Sacrifice · effet manuel",()=>ExecuteDuel(()=>duel.AssistedLeave(c.Id,sacrifice:true))));
         }

@@ -29,18 +29,20 @@ public sealed partial class TrainingMatch
             .Select(g=>$"{g.Source.Copy.Name} ({g.Source.Zone})"+(g.Need==""?"":" + "+g.Need)+" → "+g.Grant));
     }
 
-    public bool CastFromZone(PracticeTable owner,PlayCard c)=>c.Zone switch {
+    public bool CastFromZone(PracticeTable owner,PlayCard c)=>Borrowed(owner,c) || owner.Find(c.Id)!=null && c.Zone switch {
         Hand or Command=>true,
         Exile=>Can(c,Op.CastExiled) || Can(c,Op.CastBoth),
         Graveyard=>Can(c,Op.CastBoth) || Can(c,Op.CastWithZombie) && owner.In(Field)
             .Any(p=>Creature(p) && Rules(p)?.Type.Split(" // ")[0].Split(' ').Contains("Zombie")==true),
         _=>false};
     IEnumerable<PlayCard> CastCandidates(PracticeTable t)=>t.In(Hand).Concat(t.In(Command))
-        .Concat(t.In(Graveyard).Concat(t.In(Exile)).Where(c=>CastFromZone(t,c)));
+        .Concat(t.In(Graveyard).Concat(t.In(Exile)).Where(c=>CastFromZone(t,c)))
+        .Concat(Side(t!=You).In(Exile).Where(c=>Borrowed(t,c)));
 
     public string ZoneEffect(PracticeTable t,PlayCard c)
     {
         if(c.Zone is not (Graveyard or Exile)) return "";
+        if(c.PlayByOpponent) return $"Jouable par {Who(t!=You)} depuis Exile · mana de toute couleur";
         if(CastFromZone(t,c)) return "Cast depuis "+c.Zone+" · timing et coût habituels";
         foreach(var a in Abilities(c))
             if(a.Plan is {} p && p.Zone==c.Zone)

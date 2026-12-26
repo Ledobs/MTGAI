@@ -3,7 +3,7 @@ using static DeckLab.Domain.PlayZone;
 namespace DeckLab.Domain;
 
 public enum DuelStep { Opening, Untap, Upkeep, Draw, Main, Combat, Attack, Block, FirstStrike, Damage, EndCombat, Second, End, Cleanup, Result }
-public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn, ProgramTarget, ProgramOption }
+public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn, ProgramTarget, ProgramOption, Search }
 public record DuelEvent(string Key,params object[] Args)
 {
     public int DecisionId {get;init;}
@@ -45,7 +45,7 @@ public sealed partial class TrainingMatch
     public DuelStep Step {get;private set;}
     public Decision Choice {get;private set;}
     public bool HumanTurn {get;private set;}
-    public bool Priority=>Choice==Decision.None && !declaring && Step is not (DuelStep.Result or DuelStep.Opening or DuelStep.Untap) && (Step!=DuelStep.Cleanup || stack.Count!=0);
+    public bool Priority=>Choice==Decision.None && !declaring && Step is not (DuelStep.Result or DuelStep.Opening or DuelStep.Untap) && (Step!=DuelStep.Cleanup || cleanupPriority);
     public bool BotPassed=>botPassed;
     public bool Declaring=>declaring;
     public HashSet<DuelStep> Stops {get;}=[];
@@ -55,14 +55,15 @@ public sealed partial class TrainingMatch
     public string LastReason {get;private set;}="";
     public bool FreeCast(PracticeTable owner,PlayCard card)=>Can(card,Op.FreeCommander) && owner.In(Field).Any(c=>c.Commander);
     public string Pool(bool human)=>human?humanPool:botPool;
-    public IReadOnlyList<StackItem> StackItems=>stack;
+    public IReadOnlyList<StackItem> StackItems=>Choice is Decision.Discard or Decision.SelectCards?stack.Where(i=>!i.Waiting).ToArray():stack;
     public IReadOnlyList<DuelEvent> Log=>log;
     public IReadOnlySet<Guid> Attackers=>attack;
     public IReadOnlyDictionary<Guid,Guid> Blocks=>blocks; // blocker -> attacker
     public int Tax(PlayCard card)=>2*casts.GetValueOrDefault(card.Id);
     public int CommanderDamage(PlayCard card)=>damage.GetValueOrDefault(card.Id);
     public int Owed=>Step==DuelStep.Opening?Math.Max(0,You.Hand.Count-7+You.Mulligans-FreeMulligan):0;
-    int FreeMulligan=>Life==40 && player.Leaders>0?1:0;
+    int FreeMulligan=>Format=="brawl"?1:0;
+    public bool CanRedraw=>Step==DuelStep.Opening && You.Mulligans<7+FreeMulligan && You.CanMulligan;
     public const string Brewer="Dina, Essence Brewer";
     public const string RulesEdition="CR · 2026-11-06";
     public const string RulesUrl="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt";
@@ -70,7 +71,8 @@ public sealed partial class TrainingMatch
     readonly bool zonePrograms;
     readonly Dictionary<string,Script> programs=new(StringComparer.OrdinalIgnoreCase);
     HashSet<(Guid,int,Instruction)> usedTriggers=[];
-    HashSet<Guid> fresh=[],attack=[],drawn=[],blocked=[],firstStrikers=[];
+    HashSet<(Guid,int)> drawn=[];
+    HashSet<Guid> fresh=[],attack=[],blocked=[],firstStrikers=[];
     Dictionary<Guid,int> casts=[],damage=[],wounds=[];
     Dictionary<Guid,Guid> blocks=[];
     List<DuelEvent> log=[];
@@ -107,7 +109,7 @@ public sealed partial class TrainingMatch
     public bool Creature(PlayCard c)=>!c.EnchantmentOnly && (Rules(c)?.Type.Split(" // ")[0].Contains("Creature")==true || c.Token && c.Copy.Name.Contains('/'));
     public int Power(PlayCard c)=>Math.Max(0,(c.Definition?.Power??Rules(c)?.Power??(Creature(c)?1:0))+c.Counters+c.BonusPower+ContinuousBonus(c)+StaticBonus(c,false));
     public int Health(PlayCard c)=>(c.Definition?.Toughness??Rules(c)?.Toughness??(Creature(c)?1:0))+c.Counters+ContinuousBonus(c)+StaticBonus(c,true);
-    public bool Has(PlayCard c,string word)=>Rules(c)?.Keywords?.Contains(word,StringComparer.OrdinalIgnoreCase)==true ||
+    public bool Has(PlayCard c,string word)=>c.Granted.Split(',').Contains(word,StringComparer.OrdinalIgnoreCase) || Rules(c)?.Keywords?.Contains(word,StringComparer.OrdinalIgnoreCase)==true ||
         Abilities(c).Any(a=>a.Code==Op.Keyword && a.Clause.Split(", ").Contains(word,StringComparer.OrdinalIgnoreCase)) ||
         c.Definition?.Keywords.Contains(word,StringComparer.OrdinalIgnoreCase)==true ||
         c.Definition==null && c.Kind==TokenKind.Faerie && word=="Flying" ||
@@ -147,7 +149,7 @@ public sealed partial class TrainingMatch
         drawn.Clear(); wounds.Clear(); blocked.Clear(); firstStrikers.Clear(); stack.Clear(); returning.Clear();
         undo.Clear();redo.Clear();current=0;
         turn=0; humanPool=botPool=Problem=LastReason="";
-        playedLand=declaring=botPassed=false;
+        playedLand=declaring=botPassed=cleanupPriority=false;resume=null;
         Choice=Decision.None;
         Step=DuelStep.Opening;
         for(int i=0;i<3 && RedrawBot();i++) Bot.Mulligan();
@@ -202,7 +204,7 @@ public sealed partial class TrainingMatch
 
     public void Redraw()
     {
-        if(Step!=DuelStep.Opening || You.Mulligans>=7+FreeMulligan || !You.CanMulligan) return;
+        if(!CanRedraw) return;
         Remember("le mulligan"); You.Mulligan(); exposure++;
         Trace("Nouvelle main · "+Owed+" à remettre","103.5");
     }

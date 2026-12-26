@@ -27,7 +27,7 @@ public class DuelReplayTests(Xunit.Abstractions.ITestOutputHelper output)
             var clauses=scripts.SelectMany(s=>s.Instructions).ToArray();
             output.WriteLine($"{list.Name} · {scripts.Length} lignes · {scripts.Count(s=>s.Status=="Pris en charge")} reconnues · {scripts.Count(s=>s.Status=="Partiel")} partielles · {scripts.Count(s=>s.Status=="Inconnu")} inconnues · {clauses.Count(c=>c.Code!=Op.Unknown)}/{clauses.Length} clauses");
         }
-        foreach(string name in new[]{"Pest Rescuer","Dina, Soul Steeper","Enduring Tenacity","Veinwitch Coven","Brawn","Tend the Pests",
+        foreach(string name in new[]{"Worldly Tutor","Llanowar Wastes","Vito, Thorn of the Dusk Rose","Demonic Tutor","Vampiric Tutor","Opposition Agent","Marsh Flats","Natural Order","Talisman of Indulgence","Pest Rescuer","Dina, Soul Steeper","Enduring Tenacity","Veinwitch Coven","Brawn","Tend the Pests",
             "Slimefoot, the Stowaway","Beledros Witherbloom","Tendershoot Dryad","Bastion of Remembrance","Bontu's Monument","Exquisite Blood","Culling the Weak","Darkmoss Bridge","Cankerbloom","Ayara, First of Locthwain",
             "Filth","Wonder","Valor","Anger","Bojuka Bog","Bloodghast","Teacher's Pest","Urborg, Tomb of Yawgmoth","Yavimaya, Cradle of Growth",
             "Misthollow Griffin","Eternal Scourge","Squee, the Immortal","Gravecrawler","Reassembling Skeleton","Tormod's Crypt","Pull from Eternity"})
@@ -35,7 +35,7 @@ public class DuelReplayTests(Xunit.Abstractions.ITestOutputHelper output)
             var script=TrainingOracle.Compile(data.Cards[name]);
             Assert.True(!script.Has(Op.Unknown),name+" · "+script.Missing);
         }
-        Assert.Equal(Op.Library,TrainingOracle.Compile(data.Cards["Sylvan Library"]).Instructions.Single().Code);
+        Assert.Equal(EffectKind.ChooseDrawn,TrainingOracle.Compile(data.Cards["Sylvan Library"]).Instructions.Single().Plan!.Steps.Last().Kind);
         Assert.True(TrainingOracle.Compile(data.Cards[TrainingMatch.Brewer]).Has(Op.Grow));
         foreach(bool first in new[]{true,false})
         {
@@ -52,6 +52,7 @@ public class DuelReplayTests(Xunit.Abstractions.ITestOutputHelper output)
                 if(m.Choice==Decision.Assistance) m.Assist();
                 else if(m.Choice==Decision.GraveTarget) m.ChooseGraveyard(false);
                 else if(m.Choice==Decision.MayReturn) m.MayReturn(true);
+                else if(m.Choice==Decision.Search) m.ChooseSearch(m.SearchOptions.FirstOrDefault()?.Id);
                 else if(m.Choice==Decision.ProgramTarget) m.SelectProgramTarget(m.ProgramTargets(true,m.AwaitingTarget!.Effect.Plan!).First().Id);
                 else if(m.Choice==Decision.ProgramOption) m.AcceptProgram(true);
                 else if(m.Choice==Decision.Review) m.Acknowledge();

@@ -4,15 +4,15 @@ namespace DeckLab.Domain;
 
 public enum Op
 {
-    Plan, Unknown, Keyword, Mana, Tapped, Library, Grow,
-    Artist, UpkeepDamage, Destroy, Exile, Counter, LimitDraw, NoBlock, Feeder, SkipDraw, Shock, Ritual, Tribute, Discount, FreeCommander, Petal,
+    Plan, Unknown, Keyword, Mana, Tapped, Grow,
+    Artist, UpkeepDamage, Destroy, Exile, Counter, NoBlock, Feeder, Shock, Ritual, Tribute, Discount, FreeCommander, Petal,
     Recover, ReturnEnchantment,
     Steep, AllForest, AllSwamp, UntapLands, Ascend, SaprolingBoost, BlackDiscount, Market, Devotion, CounterAbility, CankerArtifact, CankerEnchant, Proliferate, BlackDraw,
     CastExiled, CastBoth, CastWithZombie, BackTapped, LandReturn, UpkeepReturn, LowLifeHaste, EvadeTarget,
     ExileGrave, Crypt, PullExiled
 }
 public enum TokenKind { None, Pest, Saproling, Faerie, Soldier, HumanSoldier }
-public record Instruction(Op Code,string Clause,string Activation="",OraclePlan? Plan=null);
+public record Instruction(Op Code,string Clause,string Activation="",OraclePlan? Plan=null,ManaMode? Mana=null,MatchObject? Sacrifice=null);
 public record Script(string Identity,string Face,string Version,System.Collections.Immutable.ImmutableArray<Instruction> Instructions)
 {
     public bool Has(Op code)=>Instructions.Any(i=>i.Code==code);
@@ -23,7 +23,7 @@ public record Script(string Identity,string Face,string Version,System.Collectio
 // Compile whole clauses, never an arbitrary prefix of a spell. A changed Oracle text gets a new program.
 public static class TrainingOracle
 {
-    public const string Version="0.14";
+    public const string Version="0.15";
     // Immutable card snapshots are replaced on an Oracle update. Keep compiled programs only while their snapshot lives.
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<OracleCard,Script> Cache=new();
     public static Script Compile(OracleCard card)=>Cache.GetValue(card,Build);
@@ -43,7 +43,7 @@ public static class TrainingOracle
             if(actions.Length>1)
             {
                 // Multiple instructions of one spell resolve without an intermediate priority window.
-                if(actions.All(i=>i.Plan!=null) && actions.Count(i=>i.Plan!.Target!=Aim.None)<=1 &&
+                if(actions.All(i=>i.Plan!=null && !i.Plan.Steps.Any(e=>e.Search!=null || e.Kind==EffectKind.ChooseDrawn)) && actions.Count(i=>i.Plan!.Target!=Aim.None)<=1 &&
                     actions.Sum(i=>i.Plan!.Steps.Length)<=12)
                 {
                     var joined=actions[0].Plan! with {Steps=[..actions.SelectMany(i=>i.Plan!.Steps)]};
@@ -69,8 +69,8 @@ public static class TrainingOracle
         if(body.Split(", ").All(w=>w.ToLowerInvariant() is "first strike" or "flying" or "haste" or "partner"
             or "double strike" or "trample" or "swampwalk" or "menace" or "deathtouch" or "indestructible" or "vigilance"
             or "lifelink" or "reach" or "flash" or "defender")) return new(Op.Keyword,line);
-        if(Regex.IsMatch(body,@"^\{T\}: Add (?:\{[WUBRGC]\}|\{C\}\{C\}|\{[WUBRGC]\} or \{[WUBRGC]\}|one mana of any color(?: in your commander's color identity)?)\.$"))
-            return new(Op.Mana,line);
+        if(c.Spell && OracleGrammar.Tribute(body) is {} required) return new(Op.Tribute,line,Sacrifice:required);
+        if(ManaMode.Read(body,c.Name) is {} mana) return new(Op.Mana,line,Mana:mana);
         var shortName=c.Name.Split(',')[0];
         foreach(var name in new[]{c.Name,shortName}.Distinct().Where(n=>n.Length>0))
             body=body.Replace("Whenever "+name+" or another ","Whenever this creature or another ")
@@ -82,7 +82,6 @@ public static class TrainingOracle
         return new(body switch
         {
             "This land enters tapped." or "This artifact enters tapped." or "This creature enters tapped."=>Op.Tapped,
-            "At the beginning of your draw step, you may draw two additional cards. If you do, choose two cards in your hand drawn this turn. For each of those cards, pay 4 life or put the card on top of your library."=>Op.Library,
             "{2}, {T}, Sacrifice another creature: You gain X life and put X +1/+1 counters on target creature you control, where X is the sacrificed creature's power."=>Op.Grow,
             "Black creature spells you cast cost {1} less to cast."=>Op.BlackDiscount,
             "{T}, Sacrifice another black creature: Draw a card."=>Op.BlackDraw,
@@ -109,12 +108,9 @@ public static class TrainingOracle
             "Saprolings you control get +2/+2 as long as you have the city's blessing."=>Op.SaprolingBoost,
             "Whenever this creature or another creature dies, target player loses 1 life and you gain 1 life."=>Op.Artist,
             "At the beginning of your upkeep, this creature deals 1 damage to each opponent. You gain life equal to the damage dealt this way."=>Op.UpkeepDamage,
-            "If a player would draw a card, that player skips that draw instead."=>Op.SkipDraw,
             "As this land enters, you may pay 2 life. If you don't, it enters tapped."=>Op.Shock,
-            "Each player can't draw more than one card each turn."=>Op.LimitDraw,
             "This creature can't block."=>Op.NoBlock,
             "Sacrifice a creature: Put a +1/+1 counter on this creature."=>Op.Feeder,
-            "As an additional cost to cast this spell, sacrifice a creature."=>Op.Tribute,
             "This spell costs {2} less to cast if you gained life this turn."=>Op.Discount,
             "If you control a commander, you may cast this spell without paying its mana cost."=>Op.FreeCommander,
             "Add {B}{B}{B}." or "Add {B}{B}{B}{B}." or "Add {R}{R}{R}."=>Op.Ritual,

@@ -1,4 +1,4 @@
-# Replenish · Windows 0.14.0 et Android 0.5.1
+# Replenish · Windows 0.15.0 et Android 0.5.1
 
 Replenish permet de gérer une collection de Magic: The Gathering, de classer les cartes dans des cartables, de suivre leur valeur en dollars canadiens et d’analyser des decks. La version Windows propose aussi un plateau manuel et des duels d’entraînement contre une IA.
 
@@ -13,7 +13,8 @@ pwsh -NoProfile -File .\native\DeckLab.ps1 windows
 
 Ouvre **Tester le deck → Défier l’IA** avec une liste complète. Replenish utilise les données Oracle de Scryfall et deux copies de jeu temporaires. Les choix de réserve et les résultats restent dans le duel. Ta collection et tes listes enregistrées restent intactes.
 
-* **Commander** se joue ici à deux avec 100 cartes, un ou deux commandants, 40 PV, une première pioche et un mulligan gratuit. Le profil historique à 20 PV est une variante maison. **Construit** accepte au moins 60 cartes principales sans commandant. Vérifie les avertissements de format et la couverture Oracle des deux listes avant de commencer.
+* **Commander** se joue ici à deux avec 100 cartes, un ou deux commandants et 40 PV. Le profil historique à 20 PV est une variante maison. **Construit** accepte au moins 60 cartes principales sans commandant. Vérifie les avertissements de format et la couverture Oracle des deux listes avant de commencer.
+* En duel, le joueur qui commence saute sa première Draw Step. Le premier mulligan compte. Les cartes remises sous la Library au mulligan ne déclenchent aucun Discard. Les deux côtés appliquent les mêmes règles. Voir les [règles générales de Magic](https://magic.wizards.com/en/rules), sections 103, 504 et 514.
 * Choisis une manche ou deux manches gagnantes et décide qui commence, ou laisse le hasard choisir. Entre les manches en construit, **Réserve** permet d’échanger une carte à la fois.
 * Garde ta main ou prends un mulligan. Clique sur les cartes à remettre sous la bibliothèque si le plateau le demande. Joue tes terrains et tes sorts par clic ou glisser. Laisse tes sources de mana dégagées pour le paiement automatique.
 * Le bouton orange ou **N** fait avancer la partie. Sélectionne les attaquants avant de confirmer. En défense, clique sur l’attaquant adverse puis sur ton bloqueur. Les paires sont numérotées. Le clic droit sur **Dina, Essence Brewer** permet de choisir la créature sacrifiée puis celle qui reçoit les marqueurs.
@@ -52,9 +53,23 @@ Clique sur **Effets** à côté des arrêts de Priority. Le panneau indique les 
 * **Bojuka Bog** cible un joueur au placement du trigger sur la Stack. Les cartes présentes dans son Graveyard au moment de la résolution passent en Exile. **Tormod’s Crypt** offre un effet comparable avec un coût d’activation.
 * **Misthollow Griffin**, **Eternal Scourge** et **Squee, the Immortal** peuvent être lancés depuis l’Exile. Une telle permission laisse en vigueur les autres règles de lancement. Les cartes en Exile face cachée et les permissions temporaires générales ne sont pas simulées.
 
+### Mana, recherche et choix en cours de résolution
+
+La proposition de paiement affiche la couleur de chaque source et le coût en PV éventuel. Avec deux Forest et Llanowar Wastes, Vito coûte {2}{B}. Le terrain produit {B} et inflige 1 damage à son contrôleur. Il peut aussi produire {C} sans infliger de damage. Le moteur évalue les combinaisons et privilégie celles qui préservent les PV. Le clic droit permet de produire du mana à l'avance.
+
+**Worldly Tutor** ouvre une recherche à la résolution. Filtre les créatures par nom ou par type. Le moteur révèle la carte retenue, mélange la Library et la place au-dessus. Un tutor sans restriction exige de trouver une carte si possible. Certaines recherches se terminent en Hand ou sur le Battlefield. Le choix est privé sauf si le texte impose une révélation ou un déplacement vers une zone publique.
+
+Si l'adversaire contrôle **Opposition Agent** quand la recherche commence, il choisit parmi les cartes admissibles et la carte trouvée va en Exile. Si tu contrôles cet effet, utilise **Effets** pour jouer la carte en respectant le timing et les coûts. Voir les [notes de Commander Legends](https://magic.wizards.com/en/news/feature/commander-legends-release-notes).
+
+Pendant une résolution, chaque choix suspend le programme en cours. La partie reprend à l'instruction suivante. Les triggers en attente sont placés sur la Stack avant le retour de la Priority. Pendant la Cleanup Step, seul le joueur actif se défausse jusqu'à la limite applicable. Si des triggers ouvrent une fenêtre de Priority, une nouvelle Cleanup Step suit la fermeture de cette fenêtre.
+
 ### Tester Sylvan Library
 
 Lance l’enchantement pendant ta Main Phase et confirme le paiement. Utilise **Pass Priority** pour permettre sa résolution. Au début de ta prochaine Draw Step, la pioche normale précède la mise sur la Stack de sa capacité. Après les réponses, choisis **Passer** ou **Piocher 2 cartes**. Le panneau privé permet de choisir les cartes piochées ce tour-ci encore en main, de payer 4 PV par carte choisie à garder et de régler l’ordre des cartes remises. Le journal public masque les cartes et leur ordre.
+
+Si trois cartes ont été piochées et sont encore en Hand, en garder une au total coûte 0 PV, en garder deux coûte 4 PV, en garder trois coûte 8 PV. Une carte arrivée en Hand sans pioche est exclue. Si une seule carte est admissible après une pioche remplacée, il faut la remettre ou payer 4 PV pour la garder. Voir les [notes de Dominaria Remastered](https://magic.wizards.com/en/news/feature/dominaria-remastered-release-notes).
+
+Le moteur lit les quantités et le coût dans le texte Oracle. Les [tests de mécanique](native/Tests/MechanicsTests.cs) vérifient aussi une variante à trois pioches supplémentaires et 2 PV par carte, les deux ordres de départ et les interactions pendant la Cleanup Step.
 
 ### Deck adverse
 

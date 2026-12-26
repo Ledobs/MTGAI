@@ -42,7 +42,7 @@ public partial class PlayDesk
         {
             Info(M("AI"),M("Invalid",player.Main,player.Leaders));return;
         }
-        var format=PickOne(commander?["Commander  ·  40 PV · maison à deux, première pioche et mulligan gratuit","Duel Commander historique · 20 PV · maison"]:
+        var format=PickOne(commander?["Commander  ·  40 PV · duel · le premier joueur saute sa première Draw Step","Duel Commander historique · 20 PV · maison"]:
             [M("Constructed"),"Standard","Pioneer","Modern","Legacy","Vintage","Pauper"]);
         if(!commander && Array.FindIndex(format.ItemsSource.Cast<string>().ToArray(),x=>x.Equals(player.Source,StringComparison.OrdinalIgnoreCase)) is int known && known>0)
             format.SelectedIndex=known;

@@ -46,6 +46,9 @@ public partial class PlayDesk
         void Option(string name,Action act,bool primary=false)=>panel.Add(DuelButton(name,()=>{act();SyncDesk();},primary));
         switch(m.Choice)
         {
+            case Decision.Search:
+                SearchPanel(panel,m,id=>{m.ChooseSearch(id);SyncDesk();});
+                break;
             case Decision.ProgramTarget:
                 var pending=m.AwaitingTarget!;
                 panel.Add(Line(pending.Source.Copy.Name+" · Target","#FFCB91",22));
@@ -130,11 +133,11 @@ public partial class PlayDesk
                 Option("Ne pas payer",()=>m.Recover(false));break;
             case Decision.Assistance:OfferAssist();return;
             case Decision.Library:
-                panel.Add(Line("Sylvan Library · Draw Step","#FFCB91",24));
-                panel.Add(Line("La pioche normale a déjà été traitée. Si tu acceptes, choisis ensuite deux cartes piochées ce tour-ci, ou autant que possible."));
-                Option("Piocher 2 cartes",()=>m.LibraryDraw(true),true);
+                panel.Add(Line(m.ChoiceSource+" · "+m.Phase,"#FFCB91",24));
+                panel.Add(Line($"Si tu acceptes, choisis ensuite jusqu’à {m.DrawChoice.Amount} carte(s) piochée(s) ce tour-ci, autant que possible. Pour chacune, remets-la sur la Library ou paie {m.DrawChoice.LifeCost} PV."));
+                Option($"Piocher {m.ExtraDraws} carte"+(m.ExtraDraws>1?"s":""),()=>m.LibraryDraw(true),true);
                 Option("Passer",()=>m.LibraryDraw(false));break;
-            case Decision.SelectCards:LibrarySelect(panel);break;
+            case Decision.SelectCards:LibrarySelect(panel,m,SyncDesk);break;
             case Decision.Commander:
                 panel.Add(Line(m.PendingCommander!.Copy.Name+" · retour en Command Zone ?","#FFCB91",22));
                 Option("Remettre en Command Zone",()=>m.ReturnCommander(true));
@@ -148,17 +151,51 @@ public partial class PlayDesk
         panel.Add(DuelButton("Consulter le plateau · N pour revenir",CloseOverlay));
         Overlay(panel);
     }
-    void LibrarySelect(VerticalStackLayout panel)
+    void SearchPanel(VerticalStackLayout panel,TrainingMatch m,Action<Guid?> select)
     {
-        var m=duel!;
+        var spec=m.PendingSearch!;
+        var options=m.SearchOptions;
+        panel.Add(Line(m.StackItems[^1].Source.Copy.Name+" · Search Library","#FFCB91",22));
+        panel.Add(Line(m.SearchExiles?"Opposition Agent · choisis dans la Library adverse. La carte va en Exile et tu pourras la jouer.":spec.Label,"#9AEDD5",17));
+        panel.Add(Line("Choix privé · ordre alphabétique. La Priority reprendra une fois le spell ou la capacité résolu.","#B7C6DB",14));
+        var query=new Entry{Placeholder="Filtrer par nom ou par type",TextColor=Colors.White,BackgroundColor=Color.FromArgb("#252438")};
+        var count=Line("");
+        var list=new VerticalStackLayout{Spacing=5};
+        void Refresh()
+        {
+            list.Clear();
+            var cards=options.Where(c=>(c.Copy.Name+" "+m.Rules(c)?.Type).Contains(query.Text?.Trim()??"",StringComparison.OrdinalIgnoreCase))
+                .GroupBy(c=>c.Copy.Name).ToArray();
+            count.Text=cards.Sum(g=>g.Count())+" / "+options.Length+" cartes admissibles";
+            foreach(var group in cards)
+            {
+                var c=group.First();
+                var suffix=group.Count()>1?" × "+group.Count():"";
+                var label=c.Copy.Name+suffix+" · "+m.Rules(c)?.Cost+" · "+m.Rules(c)?.Type;
+                list.Add(DuelButton(label,()=>select(c.Id)));
+            }
+        }
+        query.TextChanged+=(_,_)=>Refresh();panel.Add(query);panel.Add(count);
+        if(spec.Restricted || options.Length==0)
+            panel.Add(DuelButton("Ne rien trouver · Shuffle",()=>select(null)));
+        panel.Add(list);Refresh();
+    }
+    void LibrarySelect(VerticalStackLayout panel,TrainingMatch m,Action done)
+    {
+        var game=m.You;
         var cards=m.Eligible;
         var plans=new List<LibraryPlan>();
-        panel.Add(Line("Sylvan Library · choix privé","#FFCB91",24));
-        panel.Add(Line($"Choisis {Math.Min(2,cards.Length)} carte(s). Les autres restent en main sans frais. Sélectionne d’abord celle à remettre sur le dessus."));
+        int price=m.DrawChoice.LifeCost,required=Math.Min(m.DrawChoice.Amount,cards.Length);
+        panel.Add(Line(m.ChoiceSource+" · choix privé","#FFCB91",24));
+        string freeText=(cards.Length-required) switch {
+            0=>"",1=>" La carte non sélectionnée reste en Hand gratuitement.",
+            var n=>$" Les {n} cartes non sélectionnées restent en Hand gratuitement."};
+        panel.Add(Line($"Cartes à choisir parmi celles piochées ce tour-ci et encore en Hand · {required} sur {cards.Length}."+freeText+" La première remise sera sur le dessus."));
+        panel.Add(Line(string.Join("     /     ",Enumerable.Range(0,required+1).Select(n=>$"Garder {cards.Length-required+n} · {n*price} PV")),"#FFCB91",17));
         var rows=new VerticalStackLayout{Spacing=7};
         panel.Add(rows);
         var summary=Line("","#98E9CC",17);panel.Add(summary);
-        var confirm=DuelButton("Confirmer",()=>{if(m.LibraryKeep(plans.ToArray())=="") SyncDesk();},true);
+        var confirm=DuelButton("Confirmer",()=>{if(m.LibraryKeep(plans.ToArray())=="") done();},true);
         void Update()
         {
             rows.Clear();
@@ -170,20 +207,34 @@ public partial class PlayDesk
                 void Pick(bool pay)
                 {
                     if(current!=null) plans.Remove(current);
-                    if(current?.Pay!=pay && plans.Count<2) plans.Add(new(card.Id,pay));
+                    if(current?.Pay!=pay && plans.Count<required) plans.Add(new(card.Id,pay));
                     Update();
                 }
-                var keep=DuelButton("Garder et payer 4 PV",()=>Pick(true),current?.Pay==true);
+                var keep=DuelButton($"Garder et payer {price} PV",()=>Pick(true),current?.Pay==true);
                 var put=DuelButton("Remettre sur la Library",()=>Pick(false),current?.Pay==false);
-                keep.IsEnabled=current?.Pay==true || (plans.Count<2 || current!=null) && 4*(1+plans.Count(p=>p.Pay))<=game.Life;
-                put.IsEnabled=plans.Count<2 || current!=null;
+                keep.IsEnabled=current?.Pay==true || (plans.Count<required || current!=null) && price*(1+plans.Count(p=>p.Pay))<=game.Life;
+                put.IsEnabled=plans.Count<required || current!=null;
                 row.Add(keep,1);row.Add(put,2);rows.Add(row);
             }
-            int cost=plans.Count(p=>p.Pay)*4;
+            int cost=plans.Count(p=>p.Pay)*price;
             string order=string.Join(" puis ",plans.Where(p=>!p.Pay).Select(p=>
                 $"{Array.FindIndex(cards,c=>c.Id==p.Card)+1} · {game.Find(p.Card)!.Copy.Name}"));
-            summary.Text=$"{cost} PV à payer · {game.Life} → {game.Life-cost} PV"+(order==""?"":"\nPremière pioche · "+order);
-            confirm.IsEnabled=plans.Count==Math.Min(cards.Length,2) && cost<=game.Life;
+            summary.Text=plans.Count<required?$"Sélection en cours · {plans.Count} sur {required}":
+                $"En Hand après résolution · {cards.Length-plans.Count(p=>!p.Pay)} sur {cards.Length} · {cost} PV à payer · {game.Life} → {game.Life-cost} PV"+
+                (order==""?"":"\nDessus de la Library · "+order);
+            confirm.IsEnabled=plans.Count==required && cost<=game.Life;confirm.Opacity=confirm.IsEnabled?1:.45;
+        }
+        if(cards.Length==required+1)
+        {
+            var free=PickOne(["Garder une seule carte gratuitement…",..cards.Select(c=>c.Copy.Name)]);
+            free.SelectedIndexChanged+=(_,_)=>{
+                if(free.SelectedIndex<1) return;
+                int keep=free.SelectedIndex-1;
+                plans.Clear();
+                plans.AddRange(cards.Where((_,i)=>i!=keep).Select(c=>new LibraryPlan(c.Id,false)));
+                free.SelectedIndex=0;Update();
+            };
+            panel.Add(free);
         }
         panel.Add(DuelButton("Inverser l’ordre",()=>{plans.Reverse();Update();}));
         panel.Add(confirm);Update();
@@ -224,7 +275,7 @@ public partial class PlayDesk
         Guid? sacrifice=null;
         if(m.Program(c.Copy.Name)?.Has(Op.Tribute)==true)
         {
-            var creatures=game.In(Field).Where(m.Creature).ToArray();
+            var creatures=m.Sacrifices(game,c);
             if(creatures.Length>0)
             {
                 var choices=creatures.Select((p,i)=>$"{i+1} · {p.Copy.Name}").ToArray();
@@ -264,7 +315,7 @@ public partial class PlayDesk
         int n=0;
         foreach(var s in m.Sources)
         {
-            var label=$"{++n} · {s.Copy.Name} · {m.Colors(s)}"+(m.Program(s.Copy.Name)?.Has(Op.Petal)==true?" · sacrifier":"");
+            var label=$"{++n} · {s.Copy.Name} · "+string.Join(" / ",m.Colors(s).Distinct().Select(k=>m.ManaLabel(s,k)))+(m.Program(s.Copy.Name)?.Has(Op.Petal)==true?" · sacrifier":"");
             var button=DuelButton((chosen.Contains(s.Id)?"✓ ":"")+label,()=>{});
             button.Clicked+=(_,_)=>{if(!chosen.Remove(s.Id))chosen.Add(s.Id);button.Text=(chosen.Contains(s.Id)?"✓ ":"")+label;CheckPlan();};
             body.Add(button);

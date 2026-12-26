@@ -40,7 +40,8 @@ public sealed partial class TrainingMatch
     }
     IEnumerable<PlayCard> OtherZones(PracticeTable t)=>zonePrograms?t.In(Graveyard).Concat(t.In(Exile)):[];
     bool MatchesEvent(Occurrence e,PracticeTable t,PlayCard source,OraclePlan p)=>
-        p.Event==e.Signal && (p.Whose==Relation.Either || (p.Whose==Relation.You)==(e.Actor==t)) &&
+        p.Event==e.Signal && (p.Filter.DrawIndex==0 || p.Filter.DrawIndex==e.Amount) &&
+        (p.Whose==Relation.Either || (p.Whose==Relation.You)==(e.Actor==t)) &&
         (e.Card==null || Matches(p.Filter,e.Card,source));
     void Emit(Signal signal,PracticeTable actor,PlayCard? card=null,int amount=0,PlayCard[]? witnesses=null)
     {
@@ -147,25 +148,27 @@ public sealed partial class TrainingMatch
             && Find(key)?.Instance==item.TargetInstance;
         bool condition=Satisfies(owner,source,p);
         if(legal && condition && item.Human && p.Optional && accept==null)
-        {Choice=Decision.ProgramOption;return;}
-        stack.RemoveAt(stack.Count-1);
-        HashSet<Guid> lethal=[];
+        {Choice=p.Steps.Any(e=>e.Kind==EffectKind.ChooseDrawn)?Decision.Library:Decision.ProgramOption;return;}
+        if(!item.Human && p.Optional && p.Steps.Any(e=>e.Kind==EffectKind.Draw &&
+            (e.Amount>owner.Remaining || PlayerEffects(owner,EffectKind.DrawLimit).Any(limit=>botDraws>=limit.Amount) ||
+            PlayerEffects(owner,EffectKind.ReplaceDraw).Any()))) accept=false;
+        if(legal && condition && accept!=false && p.Steps[0].Search is {} search)
+        {
+            BeginSearch(item,search);
+            return;
+        }
         if(!legal || !condition || accept==false)
         {
+            stack.Remove(item);
+            if(item.Spell) ToGrave(owner,source);
             Trace(source.Copy.Name+(!legal?" · cible devenue illégale":!condition?" · condition non remplie à la résolution":" · choix refusé"),
                 !legal?"608.2b":!condition?"603.4 · 608.2a":"608.2",p.Description,item.Effect.Clause);
         }
         else
         {
             Trace("Résolution · "+source.Copy.Name+" · "+p.Summary(item.Amount),"608.2",p.Description,item.Effect.Clause);
-            foreach(var effect in p.Steps)
-            {
-                if(Step==DuelStep.Result) break;
-                ExecuteEffect(item,effect,owner,lethal);
-            }
+            RunSteps(item,0,[]);
         }
-        if(item.Spell) ToGrave(owner,source);
-        if(Step!=DuelStep.Result) Deaths(lethal);
     }
     void ExecuteEffect(StackItem item,Effect e,PracticeTable owner,HashSet<Guid> lethal)
     {
@@ -178,12 +181,16 @@ public sealed partial class TrainingMatch
             Measure.CardsInHand=>owner.Hand.Count,_=>1});
         switch(e.Kind)
         {
+            case EffectKind.GrantTurn:
+                foreach(var creature in owner.In(Field).Where(Creature))
+                    owner.Mark(creature.Id,c=>c with {Granted=string.Join(',',c.Granted.Split(',').Append(e.Keyword).Distinct())});
+                break;
             case EffectKind.Gain:Gain(owner,n);break;
             case EffectKind.Lose:
                 var loser=e.Opposing?other:owner;
                 Lose(loser,n);Trace(Who(loser==You)+" · −"+n+" PV · "+source.Copy.Name,"119.3");break;
             case EffectKind.Draw:
-                for(int k=0;k<n && Step!=DuelStep.Result;k++) DrawOne(owner);
+                for(int k=0;k<n && Step!=DuelStep.Result;k++) DrawOne(e.ActivePlayer?Active:e.Opposing?other:owner);
                 break;
             case EffectKind.Mill:
                 foreach(var c in owner.In(Library).Take(n)) ToGrave(owner,c);

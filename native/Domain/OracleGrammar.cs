@@ -16,6 +16,8 @@ internal static partial class OracleGrammar
     {
         ["your upkeep"]=(Signal.Upkeep,Relation.You),["each upkeep"]=(Signal.Upkeep,Relation.Either),
         ["each opponent's upkeep"]=(Signal.Upkeep,Relation.Opponent),
+        ["each player's draw step"]=(Signal.DrawStep,Relation.Either),
+        ["each opponent's draw step"]=(Signal.DrawStep,Relation.Opponent),
         ["your draw step"]=(Signal.DrawStep,Relation.You),["each draw step"]=(Signal.DrawStep,Relation.Either),
         ["combat on your turn"]=(Signal.Combat,Relation.You),["each combat"]=(Signal.Combat,Relation.Either),
         ["your end step"]=(Signal.EndStep,Relation.You),["each end step"]=(Signal.EndStep,Relation.Either),
@@ -51,6 +53,13 @@ internal static partial class OracleGrammar
         s=s[(s.IndexOf(' ')+1)..];
         if(PlayerEvents.TryGetValue(s,out ev))
         { who=s.StartsWith("you ")?Relation.You:Relation.Opponent;return true; }
+        var draw=Regex.Match(s,@"^(you draw your|an opponent draws their) (first|second|third|fourth) card each turn$");
+        if(draw.Success)
+        {
+            ev=Signal.Draw;who=s.StartsWith("you ")?Relation.You:Relation.Opponent;
+            filter=new(DrawIndex:draw.Groups[2].Value switch {"first"=>1,"second"=>2,"third"=>3,_=>4});
+            return true;
+        }
         var action=Regex.Match(s,@"^(you|an opponent) (cast|casts|sacrifice|sacrifices) (.+)$");
         if(action.Success)
         {
@@ -79,13 +88,19 @@ internal static partial class OracleGrammar
         }
         return false;
     }
+    internal static MatchObject? Tribute(string text)
+    {
+        const string prefix="As an additional cost to cast this spell, sacrifice ";
+        if(!text.StartsWith(prefix) || !text.EndsWith("creature.")) return null;
+        return Selector(text[prefix.Length..^1]) is {Type:"creature"} f?f:null;
+    }
     static Activation? ParseCost(string text)
     {
         string mana="";bool tap=false,sac=false;int life=0;
         foreach(var part in text.Split(", "))
         {
             if(part=="{T}" && !tap) tap=true;
-            else if(part is "Sacrifice this artifact" or "Sacrifice this creature" or "Sacrifice this enchantment" or "Sacrifice this permanent" && !sac) sac=true;
+            else if(part is "Sacrifice this artifact" or "Sacrifice this creature" or "Sacrifice this enchantment" or "Sacrifice this land" or "Sacrifice this permanent" && !sac) sac=true;
             else if(Regex.Match(part,@"^Pay ([1-9][0-9]?) life$") is {Success:true} l && life==0) life=Count(l.Groups[1].Value);
             else if(Regex.IsMatch(part,@"^(?:\{(?:\d{1,2}|[WUBRGC])\})+$") && mana=="") mana=part;
             else return null;
@@ -97,6 +112,7 @@ internal static partial class OracleGrammar
     static Requirement? ReadLand(Match m)=>m.Groups[2].Success?new(new("land",Subtype:m.Groups[2].Value),false):null;
     static OraclePlan? Static(string body)
     {
+        if(PlayerRule(body) is {} player) return player;
         if(body.StartsWith("As long as ") && ZoneCondition.Match(body) is {Success:true} z)
         {
             string clause=z.Groups[3].Value;
@@ -157,8 +173,13 @@ internal static partial class OracleGrammar
         bool once=ev is not (Signal.Spell or Signal.Activate) && body.EndsWith(limit,StringComparison.Ordinal);
         if(once) body=body[..^limit.Length];
         if(!body.EndsWith('.') && !body.EndsWith('"')) return null;
+        if(SearchInstruction(body) is {} search)
+            return new(ev,who,filter,[new(EffectKind.Search,Search:search)],condition,cost,optional,zone,once);
+        if(Regex.Match(body,@"^[Cc]reatures you control gain ("+Keywords+@") until end of turn\.$") is {Success:true} grant)
+            return new(ev,who,filter,[new(EffectKind.GrantTurn,Keyword:grant.Groups[1].Value)],condition,cost,optional,zone,once);
         var steps=ReadSteps(body,name,depth);
         if(steps.IsDefaultOrEmpty || steps.Length>12 || steps.Count(s=>s.Target!=Aim.None)>1) return null;
+        if(steps.Any(s=>s.ActivePlayer) && ev is not (Signal.DrawStep or Signal.Upkeep or Signal.EndStep)) return null;
         if(steps.Any(s=>s.Scale==Measure.Event && ev is not (Signal.Loss or Signal.Gain))) return null;
         if(steps.Any(s=>s.Scale==Measure.SacrificedPower) && !spell) return null;
         if(steps.Any(s=>s.Kind==EffectKind.Counter && s.Target==Aim.None) && spell) return null;

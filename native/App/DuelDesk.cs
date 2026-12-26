@@ -27,7 +27,7 @@ public partial class PlayDesk
             DuelStep.Opening=>"Mulligan",DuelStep.Attack when m.Declaring=>M("All"),
             DuelStep.Result=>M(m.CanBoard?"Reserve":"Quit"),
             DuelStep.Block when m.Declaring=>M("ResetBlocks"),_=>"Stack · "+m.StackItems.Count };
-        DrawNow.IsEnabled=m.Step!=DuelStep.Opening || game.CanMulligan && game.Mulligans<(m.Life==40?8:7);
+        DrawNow.IsEnabled=m.Step!=DuelStep.Opening || m.CanRedraw;
         Advance.Text=m.Step==DuelStep.Result?M(m.Complete?"Rematch":"GoResult"):"N · "+(m.Choice!=Decision.None?"Choix en attente":
             m.Step==DuelStep.Opening?"Garder cette main":
             m.Declaring && m.Step==DuelStep.Attack?$"Confirmer {m.Attackers.Count} attaquant(s)":
@@ -117,7 +117,7 @@ public partial class PlayDesk
             DuelStep.Opening=>M(match.Starts?"First":"SecondPlayer"),
             DuelStep.Block when selectedAttacker is Guid id=>M("SelectBlock",bot.Find(id)?.Copy.Name??""),
             DuelStep.Result=>match.Mode+" · "+EventText(match.Log.Last()),
-            _ when match.Choice==Decision.Discard=>"Cleanup · clique sur une carte à défausser.",
+            _ when match.Choice==Decision.Discard=>match.DiscardPrompt,
             _ when match.Choice!=Decision.None=>"Choix en attente · N pour revenir",
             _ when match.StackItems.LastOrDefault() is {} head=>"Stack · "+head.Source.Copy.Name+" · "+TrainingMatch.EffectLabel(head)+
                 (match.BotPassed?"   |   L’IA a passé. Réponds ou appuie sur N pour résoudre ce seul élément.":"   |   Réponds ou appuie sur N. Si l’IA passe aussi, seul cet élément se résout."),
@@ -273,6 +273,8 @@ public partial class PlayDesk
                     body.Add(Line(title+"  ·  aucune capacité automatisée ici","#B1ACBE",13));continue;
                 }
                 body.Add(Line(title,"#A2F5D9",17));body.Add(Line(detail));
+                if(t==m.Bot && m.Priority && m.CastFromZone(m.You,c))
+                    body.Add(DuelButton((m.IsLand(c)?"Play · ":"Cast · ")+c.Copy.Name+" "+m.Rules(c)?.Cost,()=>{CloseOverlay();Play(c);},true));
                 if(t!=m.You || !m.Priority) continue;
                 if(m.CastFromZone(t,c))
                     body.Add(DuelButton("Cast · "+c.Copy.Name+" "+m.Rules(c)?.Cost,()=>{CloseOverlay();Play(c);},true));

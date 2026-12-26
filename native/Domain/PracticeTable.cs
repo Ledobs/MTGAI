@@ -3,7 +3,7 @@ namespace DeckLab.Domain;
 public enum PlayZone { Hand, Field, Library, Graveyard, Exile, Command, Reserve, Stack }
 
 public sealed record PlayCard(Copy Copy, PlayZone Zone, bool Commander=false, bool Token=false,
-    bool Tapped=false, bool Reverse=false, int Counters=0, double X=0, double Y=0, bool Frozen=false,TokenKind Kind=TokenKind.None,bool EnchantmentOnly=false,int Instance=0,int BonusPower=0,TokenSpec? Definition=null)
+    bool Tapped=false, bool Reverse=false, int Counters=0, double X=0, double Y=0, bool Frozen=false,TokenKind Kind=TokenKind.None,bool EnchantmentOnly=false,int Instance=0,int BonusPower=0,TokenSpec? Definition=null,bool PlayByOpponent=false,bool Foreign=false,string Granted="")
 {
     public Guid Id=>Copy.Id;
 }
@@ -103,6 +103,14 @@ public sealed class PracticeTable
         Save(Now with { Cards=cards,Mulligans=Mulligans+1 });
     }
 
+    internal void Mark(Guid id,Func<PlayCard,PlayCard> update)=>
+        Save(Now with {Cards=Now.Cards.Select(c=>c.Id==id?update(c):c).ToList()});
+    internal void TransferTo(Guid id,PracticeTable destination)
+    {
+        var card=Find(id)!;
+        Save(Now with {Cards=Now.Cards.Where(c=>c.Id!=id).ToList()});
+        destination.Save(destination.Now with {Cards=[..destination.Now.Cards,card with {Foreign=!card.Foreign,PlayByOpponent=false}]});
+    }
     public void Shuffle()
     {
         if(Remaining<2) return;
@@ -152,7 +160,7 @@ public sealed class PracticeTable
                 Instance=card.Instance+(TrackInstances && card.Zone!=zone?1:0),EnchantmentOnly=card.Zone==zone?card.EnchantmentOnly:enchantmentOnly});
         else if(!card.Token)
         {
-            var fresh=new PlayCard(card.Copy,zone,card.Commander,Instance:card.Instance+(TrackInstances && card.Zone!=zone?1:0));
+            var fresh=new PlayCard(card.Copy,zone,card.Commander,Foreign:card.Foreign,Instance:card.Instance+(TrackInstances && card.Zone!=zone?1:0));
             if(zone==PlayZone.Library && !bottom) cards.Insert(0,fresh);
             else if(zone==PlayZone.Hand && handIndex is int index &&
                 cards.Where(c=>c.Zone==zone).ElementAtOrDefault(index) is {} before)

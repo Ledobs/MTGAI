@@ -24,10 +24,10 @@ public static class TrainingAgent
     }
     public record Line(Guid Card,double Score,string Reason,Guid? Target=null,Guid? Sacrifice=null);
     public static Line? Choose(IEnumerable<Line> legal)=>legal.Take(256).MaxBy(l=>l.Score);
-    public static LibraryPlan[] Library((Guid Id,double Value,bool Land)[] choices,int life)
+    public static LibraryPlan[] Library((Guid Id,double Value,bool Land)[] choices,int life,int count,int price)
     {
-        int budget=Math.Clamp((life-12)/4,0,2);
-        return choices.OrderBy(c=>c.Land?0:c.Value).Take(2)
+        int budget=Math.Clamp((life-12)/price,0,2);
+        return choices.OrderBy(c=>c.Land?0:c.Value).Take(count)
             .Select(c=>new LibraryPlan(c.Id,!c.Land && c.Value>=4 && budget-->0)).ToArray();
     }
 }
@@ -53,7 +53,7 @@ public sealed partial class TrainingMatch
         string need=string.Concat(hand.Select(c=>Rules(c)?.Cost));
         foreach(var c in hand)
         {
-            if(Validate(Bot,c,out _,alternative:FreeCast(Bot,c))!="") continue;
+            if(Validate(Bot,c,out var payment,alternative:FreeCast(Bot,c))!="" || payment?.LifeLoss>=Bot.Life) continue;
             var r=Rules(c)!;
             var script=Program(c.Copy.Name)!;
             if(IsLand(c))
@@ -66,8 +66,10 @@ public sealed partial class TrainingMatch
             var op=SpellEffect(c);
             if(script.Has(Op.Tribute))
             {
-                var food=Bot.In(Field).Where(p=>Creature(p) && !p.Commander && !p.Token && Power(p)>=2)
+                var food=Sacrifices(Bot,c).Where(p=>!p.Commander && (op.Plan?.Steps[0].Search!=null || !p.Token && Power(p)>=2))
                     .OrderByDescending(p=>stack.Any(i=>i.Human && i.Target==p.Id)).ThenBy(Threat).FirstOrDefault();
+                if(op.Plan?.Steps[0].Search!=null && food!=null && !HumanTurn && stack.Count==0)
+                    yield return new(c.Id,21,"Sacrifier une créature pour chercher un permanent.",Sacrifice:food.Id);
                 if(op.Plan?.Steps.Any(e=>e.Kind==EffectKind.Create)==true && food!=null && (stack.Any(i=>i.Human && i.Target==food.Id) ||
                     !HumanTurn && Step==DuelStep.Main && stack.Count==0 && !HasEffect(food,EffectKind.ExtraLife) && !Listens(food,Signal.Gain)))
                     yield return new(c.Id,18,"Convertir la force d’une créature en tokens.",Sacrifice:food.Id);
@@ -117,21 +119,21 @@ public sealed partial class TrainingMatch
                     "Déployer les capacités reconnues et leurs synergies.");
             else if(Strategy.Sacrifice && (Can(c,Op.Grow) || Listens(c,Signal.Sacrifice) || Can(c,Op.Feeder)))
                 yield return new(c.Id,27,"Associer un sacrifice à la pioche ou aux counters.");
-            else if(Can(c,Op.Library) || Can(c,Op.Recover))
+            else if(Can(c,Op.Recover))
                 yield return new(c.Id,24,"Développer les options de jeu.");
             else if(Can(c,Op.Mana) || Can(c,Op.Petal)) yield return new(c.Id,22,"Développer le mana disponible.");
             else if(Creature(c)) yield return new(c.Id,5+Threat(c)+(Has(c,"Haste")?3:0),"Développer le champ de bataille.");
             else if(!r.Spell) yield return new(c.Id,2,"Déployer un permanent.");
         }
     }
-    public string? ForecastBot()=>TrainingAgent.Choose(BotLines()) is {} line?Bot.Find(line.Card)?.Copy.Name:null;
+    public string? ForecastBot()=>TrainingAgent.Choose(BotLines()) is {} line?PlayableBy(Bot,line.Card)?.Copy.Name:null;
     bool BotAction()
     {
         if(stack.LastOrDefault() is {Human:false}) return false;
         if(Bot.In(Field).FirstOrDefault(p=>Can(p,Op.Crypt) && !p.Tapped && !Sick(p)) is {} crypt &&
             (ZoneGrants(You).Any(g=>g.Source.Zone==Graveyard) || stack.Any(i=>i.Human && i.Effect.Code is Op.BackTapped or Op.LandReturn or Op.UpkeepReturn or Op.Recover)))
             return ExileGraveyard(Bot,crypt.Id,true)=="";
-        if(TrainingAgent.Choose(BotLines()) is {} best && Bot.Find(best.Card) is {} c)
+        if(TrainingAgent.Choose(BotLines()) is {} best && PlayableBy(Bot,best.Card) is {} c)
         {
             var result=Play(Bot,c,0,0,best.Target,null,Can(c,Op.Shock) && Bot.Life>8,best.Reason,FreeCast(Bot,c),best.Sacrifice);
             return result=="" || Choice==Decision.Assistance;

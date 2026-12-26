@@ -67,7 +67,19 @@ public partial class PlayDesk
                 body.Add(Line(i.Source.Copy.Name+"  →  "+TrainingMatch.EffectLabel(i)));
             if(error!="") body.Add(Line(Issue(error)+" "+m.LastReason,"#FFCB91"));
             if(error!="" && m.You.Find(card.Id)?.Zone==Hand) return;
-            if(m.Choice==Decision.ProgramTarget)
+            if(m.Choice==Decision.Search) SearchPanel(body,m,id=>Refresh(m.ChooseSearch(id)));
+            else if(m.Choice==Decision.Library)
+            {
+                body.Add(DuelButton("Draw "+m.ExtraDraws,()=>Refresh(m.LibraryDraw(true)),true));
+                body.Add(DuelButton("Passer",()=>Refresh(m.LibraryDraw(false))));
+            }
+            else if(m.Choice==Decision.SelectCards) LibrarySelect(body,m,()=>Refresh(""));
+            else if(m.Choice==Decision.Discard)
+            {
+                body.Add(Line(m.DiscardPrompt));
+                foreach(var c in m.You.In(Hand)) body.Add(DuelButton(c.Copy.Name,()=>Refresh(m.Discard(c.Id))));
+            }
+            else if(m.Choice==Decision.ProgramTarget)
                 foreach(var o in m.ProgramTargets(true,m.AwaitingTarget!.Effect.Plan!))
                     body.Add(DuelButton("Target · "+o.Name,()=>Refresh(m.SelectProgramTarget(o.Id))));
             else if(m.Choice==Decision.ProgramOption)

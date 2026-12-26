@@ -6,10 +6,10 @@ namespace DeckLab.Domain;
 public enum Signal { Spell, Activate, Static, Upkeep, DrawStep, Combat, EndStep, Enter, Die, Leave, Attack, Cast, Sacrifice, Gain, Loss, Draw, Discard }
 public enum Relation { You, Opponent, Either }
 public enum Subject { Any, Source, Other }
-public enum EffectKind { Gain, Lose, Draw, Mill, Create, Counter, Damage, Destroy, Exile, Tap, Untap, Return, Raise, Grant, ExtraLife }
+public enum EffectKind { Gain, Lose, Draw, Mill, Create, Counter, Damage, Destroy, Exile, Tap, Untap, Return, Raise, Grant, ExtraLife, Search, GrantTurn, Discard, ChooseDrawn, HandSize, SkipDrawStep, DrawLimit, ReplaceDraw, ControlSearch, ExileFound }
 public enum Aim { None, Creature, Friendly, Enemy, Any, Player, Opponent, YourGrave }
 public enum Measure { Constant, Event, SacrificedPower, Creatures, CardsInHand }
-public sealed record MatchObject(string Type="",Subject Subject=Subject.Any,bool? Token=null,string Subtype="",string Color="");
+public sealed record MatchObject(string Type="",Subject Subject=Subject.Any,bool? Token=null,string Subtype="",string Color="",int DrawIndex=0);
 public sealed record Activation(string Mana,bool Tap,bool Sacrifice,int Life);
 public sealed record Requirement(MatchObject Filter,bool Absent);
 public sealed record TokenSpec(string Type,string Colors,int Power,int Toughness,ImmutableArray<string> Keywords,
@@ -18,16 +18,22 @@ public sealed record TokenSpec(string Type,string Colors,int Power,int Toughness
     public string Name=>$"{Type} {Power}/{Toughness}";
 }
 public sealed record Effect(EffectKind Kind,int Amount=1,Measure Scale=Measure.Constant,Aim Target=Aim.None,
-    TokenSpec? Token=null,int Toughness=0,string Keyword="",bool Opposing=false)
+    TokenSpec? Token=null,int Toughness=0,string Keyword="",bool Opposing=false,SearchSpec? Search=null,int LifeCost=0,bool ActivePlayer=false)
 {
     public string Label(int? value=null)
     {
         string n=Scale==Measure.Constant?Amount.ToString():value?.ToString()??Scale.ToString();
         string effect=Kind switch {
+            EffectKind.Discard=>(Opposing?"Opponent · ":"")+"Discard "+n,
+            EffectKind.ChooseDrawn=>$"Choose {n} drawn this turn · Pay {LifeCost} life or Top of Library",
+            EffectKind.HandSize=>Amount<0?"No maximum hand size":"Maximum hand size · "+n,
+            EffectKind.DrawLimit=>"Draw limit · "+n, EffectKind.ReplaceDraw=>"Skip draw",EffectKind.SkipDrawStep=>"Skip Draw Step",
+            EffectKind.ControlSearch=>"Control opponent’s search",EffectKind.ExileFound=>"Exile → Play",
+            EffectKind.Search=>Search!.Label,EffectKind.GrantTurn=>"Creatures · "+Keyword+" until end of turn",
             EffectKind.Create=>$"Create {n} × {Token!.Name}"+(Token.Keywords.Length>0?" · "+string.Join(", ",Token.Keywords):""),
             EffectKind.Gain=>$"Gain {n} life", EffectKind.Lose=>(Opposing?"Opponent · ":"")+$"Lose {n} life",
             EffectKind.Counter=>$"+1/+1 counter × {n}",EffectKind.Damage=>$"{n} damage",
-            EffectKind.Draw or EffectKind.Mill=>$"{Kind} {n}",EffectKind.Raise=>$"+{Amount}/+{Toughness}",
+            EffectKind.Draw or EffectKind.Mill=>(ActivePlayer?"Active player · ":Opposing?"Opponent · ":"")+$"{Kind} {n}",EffectKind.Raise=>$"+{Amount}/+{Toughness}",
             EffectKind.Grant=>Keyword,EffectKind.ExtraLife=>$"Gain +{Amount} life",
             EffectKind.Return=>"Graveyard → Hand",_=>Kind.ToString()};
         return effect+(Target==Aim.None?"":" · "+Target);
@@ -46,7 +52,7 @@ public sealed record OraclePlan(Signal Event,Relation Whose,MatchObject Filter,I
     public string Description=>string.Join(" · ",new[]{EventName,Event is Signal.Spell or Signal.Activate or Signal.Static || Filter.Subject==Subject.Source?"":Whose switch {
             Relation.You=>"toi",Relation.Opponent=>"adversaire",_=>"chaque joueur"},
         Zone!=PlayZone.Field?Zone.ToString():"",Filter.Subject switch {Subject.Source=>"cette carte",Subject.Other=>"autre",_=>""},Filter.Type,Filter.Subtype,Filter.Color,
-        Filter.Token switch {true=>"Token",false=>"Nontoken",_=>""},
+        Filter.DrawIndex==0?"":"Draw #"+Filter.DrawIndex,Filter.Token switch {true=>"Token",false=>"Nontoken",_=>""},
         Condition==null?"":(Condition.Absent?"Sans ":"Avec ")+Condition.Filter.Subtype+" "+Condition.Filter.Type,
         Cost==null?"":string.Join(" + ",new[]{Cost.Mana,Cost.Tap?"Tap":"",Cost.Sacrifice?"Sacrifice":"",Cost.Life>0?$"Pay {Cost.Life} life":""}.Where(s=>s!="")),
         Once?"Une fois par tour":"",Optional?"Optionnel":"",Summary()}.Where(s=>s.Length>0));

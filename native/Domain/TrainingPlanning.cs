@@ -13,8 +13,8 @@ public sealed partial class TrainingMatch
         if(!Priority || ability.Plan is not {Cost:{} cost} plan || !SameObject(owner,source) ||
             source.Zone!=Field || cost.Tap && (source.Tapped || Sick(source)) || cost.Life>owner.Life ||
             plan.Target!=Aim.None && ProgramTargets(owner==You,plan).Length==0) return false;
-        payment=Payment(owner,source,ability:true,activation:cost.Mana,exclude:cost.Tap?source.Id:null);
-        return payment!=null;
+        payment=Payment(owner,source,ability:true,activation:cost.Mana,exclude:cost.Tap || cost.Sacrifice?source.Id:null);
+        return payment!=null && payment.Uses.Sum(u=>u.PayLife)+cost.Life<=owner.Life;
     }
     public string ActivatePlan(Guid id,Instruction ability,Guid? target=null)=>ActivatePlan(You,id,ability,target);
     string ActivatePlan(PracticeTable t,Guid id,Instruction ability,Guid? target)
@@ -62,9 +62,12 @@ public sealed partial class TrainingMatch
         foreach(var e in plan.Steps)
         {
             score+=e.Kind switch {
+                EffectKind.Discard=>e.Opposing?Math.Min(You.Hand.Count,e.Amount)*3:-Math.Min(Bot.Hand.Count,e.Amount)*2,
+                EffectKind.Search=>You.In(Field).Any(c=>HasEffect(c,EffectKind.ExileFound))?-15:7,
+                EffectKind.GrantTurn=>Bot.In(Field).Count(Creature)*2,
                 EffectKind.Gain=>e.Amount*(Bot.Life<10?2:1),
                 EffectKind.Lose=>e.Opposing?e.Amount*2:-e.Amount,
-                EffectKind.Draw=>e.Amount*4,EffectKind.Create=>e.Amount*(e.Token!.Power*2+e.Token.Toughness),
+                EffectKind.Draw=>e.Amount*(e.Opposing?-4:4),EffectKind.Create=>e.Amount*(e.Token!.Power*2+e.Token.Toughness),
                 EffectKind.Damage=>e.Amount*2,EffectKind.Destroy or EffectKind.Exile=>9,
                 EffectKind.Counter=>e.Amount*3,EffectKind.Return=>5,EffectKind.Mill=>0,
                 EffectKind.Raise or EffectKind.Grant=>Bot.In(Field).Count(Creature)*2,_=>1};
@@ -89,7 +92,7 @@ public sealed partial class TrainingMatch
             var plan=ability.Plan!;
             var cost=plan.Cost!;
             if(cost.Life>=Bot.Life || !cost.Tap && !cost.Sacrifice && cost.Mana=="{0}" ||
-                PlanValue(plan)<=cost.Life || !CanActivatePlan(Bot,source,ability,out _)) continue;
+                PlanValue(plan)<=cost.Life || !CanActivatePlan(Bot,source,ability,out var payment) || payment!.LifeLoss+cost.Life>=Bot.Life) continue;
             Guid? target=null;
             if(plan.Target!=Aim.None)
             {

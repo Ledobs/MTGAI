@@ -21,10 +21,11 @@ public partial class PlayDesk
             var other=TrainingLibrary.Included.First(d=>d.Name.Contains("Rograkh Silas Storm Combo"));
             if(mode=="precon") other=TrainingLibrary.Included.First(d=>d.Source=="SCD");
             if(mode=="local") other=player;
+            if(mode=="draw") other=new TrainingDeck("Témoin","",[new DeckLine("Forest",99,"","","nonfoil",DeckZone.Main),lines[0]]);
             if(mode=="60") player=other=TrainingLibrary.Included.First(d=>d.Fits(false));
             if(mode=="zones")
                 player=player with {Lines=lines.Select(l=>l.Name=="Culling the Weak"?l with {Name="Eternal Scourge",Code="",Number=""}:l).ToArray()};
-            var m=new TrainingMatch(player,other,data.Cards,mode=="60"?20:40,false,mode!="rog",52080);
+            var m=new TrainingMatch(player,other,data.Cards,mode=="60"?20:40,false,mode is not ("rog" or "draw"),52080);
             if(mode=="zones")
             {
                 var t=m.You;
@@ -37,6 +38,17 @@ public partial class PlayDesk
                     t.Move(t.In(Library).First(c=>c.Copy.Name==name).Id,zone);
                 m.Advance();
             }
+            if(mode=="tutor")
+            {
+                var t=m.You;
+                foreach(var c in t.In(Hand)) t.Move(c.Id,Library,bottom:true);
+                int col=0;
+                foreach(var name in new[]{"Llanowar Wastes","Forest","Forest"})
+                    t.Move(t.In(Library).First(c=>c.Copy.Name==name).Id,Field,.63+col++*.105,.6);
+                foreach(var name in new[]{"Worldly Tutor","Vito, Thorn of the Dusk Rose"})
+                    t.Move(t.In(Library).First(c=>c.Copy.Name==name).Id,Hand);
+                t.Adjust(-2);m.Advance();
+            }
             if(mode=="pest")
             {
                 var t=m.You;
@@ -47,6 +59,16 @@ public partial class PlayDesk
                 t.Move(t.In(Library).First(c=>c.Copy.Name=="Brawn").Id,Graveyard);
                 t.Move(t.In(Library).First(c=>c.Copy.Name=="Culling the Weak").Id,Hand);
                 m.Stops.Add(DuelStep.Upkeep);m.Advance();
+            }
+            if(mode=="draw")
+            {
+                var t=m.You;
+                foreach(var c in t.In(Hand)) t.Move(c.Id,Library,bottom:true);
+                t.Move(t.In(Library).First(c=>c.Copy.Name=="Sylvan Library").Id,Field);
+                foreach(var name in new[]{"Brawn","Worldly Tutor","Vito, Thorn of the Dusk Rose"})
+                    t.Move(t.In(Library).First(c=>c.Copy.Name==name).Id,Library);
+                m.Stops.Add(DuelStep.Draw);
+                m.Advance();
             }
             if(mode=="sylvan")
             {

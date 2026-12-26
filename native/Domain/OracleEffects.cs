@@ -5,10 +5,10 @@ namespace DeckLab.Domain;
 
 internal static partial class OracleGrammar
 {
-    static readonly Regex Boundary=new(@"(?:\.\s+|,? (?:and |then |and then )|, )(?=(?:you |each opponent |target opponent |gain |lose |draw |create |put |destroy |exile |tap |untap |mill |return ))",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    static readonly Regex Boundary=new(@"(?:\.\s+|,? (?:and |then |and then )|, )(?=(?:you |each opponent |target opponent |gain |lose |draw |discard |create |put |destroy |exile |tap |untap |mill |return ))",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     static readonly Regex TokenText=new(@"^create ("+Words+@"|X) ([0-9]{1,2})/([0-9]{1,2}) ((?:"+Colors+@")(?: and (?:"+Colors+@"))?) ([A-Z][a-zA-Z'-]*(?: [A-Z][a-zA-Z'-]*){0,2}) creature tokens?(?: with (.+))?$");
     static readonly Regex LifeText=new(@"^(you gain|gain|you lose|lose|each opponent loses|target opponent loses) ("+Words+@"|that much) life$");
-    static readonly Regex DrawText=new(@"^(?:you )?(draw|mill) ("+Words+@") cards?$");
+    static readonly Regex DrawText=new(@"^(?:you )?(draw|mill|discard) ("+Words+@") (?:additional )?cards?$");
     static readonly Regex CounterText=new(@"^put ("+Words+@") \+1/\+1 counters? on (this creature|this permanent|this token|target creature|target creature you control)$");
     static readonly Regex DamageText=new(@"^(?:this creature|this spell|this artifact|this enchantment|this permanent|this token) deals ([1-9]\d?) damage to (any target|target creature|target opponent|each opponent)$");
     static readonly Regex MoveText=new(@"^(destroy|exile|tap|untap) (target creature|target creature you control|target creature an opponent controls)$");
@@ -20,6 +20,7 @@ internal static partial class OracleGrammar
 
     static ImmutableArray<Effect> ReadSteps(string body,string name,int depth)
     {
+        if(ReadDrawChoice(body) is {} choice) return choice;
         if(body.Count(c=>c=='"')%2!=0) return [];
         var effects=ImmutableArray.CreateBuilder<Effect>();
         int at=0;
@@ -49,8 +50,12 @@ internal static partial class OracleGrammar
             return new(EffectKind.Counter,Count(counter.Groups[1].Value),Target:Target(counter.Groups[2].Value));
         if(DamageText.Match(text) is {Success:true} hit)
             return new(EffectKind.Damage,Count(hit.Groups[1].Value),Target:Target(hit.Groups[2].Value));
+        if(Regex.Match(text,"^(that player|each opponent) draws ("+Words+") (?:additional )?cards?$") is {Success:true} extra)
+            return new(EffectKind.Draw,Count(extra.Groups[2].Value),Opposing:extra.Groups[1].Value=="each opponent",ActivePlayer:extra.Groups[1].Value=="that player");
         if(DrawText.Match(text) is {Success:true} draw)
-            return new(draw.Groups[1].Value=="draw"?EffectKind.Draw:EffectKind.Mill,Count(draw.Groups[2].Value));
+            return new(Enum.Parse<EffectKind>(draw.Groups[1].Value,true),Count(draw.Groups[2].Value));
+        if(Regex.Match(text,"^each opponent discards ("+Words+") cards?$") is {Success:true} discard)
+            return new(EffectKind.Discard,Count(discard.Groups[1].Value),Opposing:true);
 
         Measure scale=Measure.Constant;
         foreach(var (suffix,measure) in new[]{(" for each creature you control",Measure.Creatures),(" for each card in your hand",Measure.CardsInHand)})

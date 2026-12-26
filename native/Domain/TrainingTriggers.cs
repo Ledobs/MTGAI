@@ -71,7 +71,7 @@ public sealed partial class TrainingMatch
         Op.CounterAbility=>"Counter ability",Op.Counter=>"Counter spell",Op.Unknown=>"Oracle à vérifier",
         Op.Recover=>"Return creature · {B} optionnel",
         Op.ReturnEnchantment=>"Return as enchantment",Op.Steep=>$"+{item.Amount}/+0",
-        Op.Library=>"Draw 2 · optionnel",Op.Grow=>"Gain life et +1/+1 counters",
+        Op.Grow=>"Gain life et +1/+1 counters",
         _=>item.Spell?"Spell":"Ability"});
 
     // Collect simultaneous triggers before opening priority. Active player places theirs first.
