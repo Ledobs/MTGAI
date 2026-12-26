@@ -4,7 +4,7 @@ namespace DeckLab.Domain;
 
 public enum Op
 {
-    Plan, Unknown, Keyword, Mana, Grow,
+    Plan, Unknown, Keyword, Mana, Grow, Protection,
     Artist, UpkeepDamage, Destroy, Exile, Counter, Feeder, Shock, Ritual, Tribute, Discount, FreeCommander, Petal,
     Recover, ReturnEnchantment,
     Steep, AllForest, AllSwamp, UntapLands, Ascend, BlackDiscount, Market, Devotion, CounterAbility, BlackDraw,
@@ -23,7 +23,7 @@ public record Script(string Identity,string Face,string Version,System.Collectio
 // Compile whole clauses, never an arbitrary prefix of a spell. A changed Oracle text gets a new program.
 public static class TrainingOracle
 {
-    public const string Version="0.19";
+    public const string Version="0.20";
     // Immutable card snapshots are replaced on an Oracle update. Keep compiled programs only while their snapshot lives.
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<OracleCard,Script> Cache=new();
     public static Script Compile(OracleCard card)=>Cache.GetValue(card,Build);
@@ -115,6 +115,8 @@ public static class TrainingOracle
     {
         var body=Regex.Replace(line,@" \([^()]*\)$","");
         if(c.Land) body=body.Trim('(',')');
+        if(!c.Spell && Regex.Match(body,@"^Protection from (Human|Goblin|Zombie|Dragon|Wizard|Soldier|Vampire)s$") is {Success:true} protection)
+            return new(Op.Protection,line,Activation:protection.Groups[1].Value);
 
         if(c.Spell && Regex.Match(body,@"^As an additional cost to cast this spell, discard a card or pay ([1-9]\d?) life\.$") is {Success:true} extra)
             return new(Op.DiscardOrLife,line,Activation:extra.Groups[1].Value);

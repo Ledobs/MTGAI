@@ -107,10 +107,16 @@ internal static partial class OracleGrammar
     }
     static Activation? ParseCost(string text)
     {
-        string mana="";bool tap=false,sac=false;int life=0;MatchObject? offering=null;
+        string mana="";bool tap=false,sac=false,discard=false;int life=0,quantity=1;MatchObject? offering=null;
         foreach(var part in text.Split(", "))
         {
             if(part=="{T}" && !tap) tap=true;
+            else if(part=="Discard a card" && !discard) discard=true;
+            else if(!sac && offering==null && Regex.Match(part,@"^Sacrifice ("+Words+@") other creatures$") is {Success:true} many)
+            {
+                quantity=Count(many.Groups[1].Value);
+                offering=new("creature",Subject.Other);
+            }
             else if(part is "Sacrifice this artifact" or "Sacrifice this creature" or "Sacrifice this enchantment" or "Sacrifice this land" or "Sacrifice this permanent" or "Sacrifice this token" && !sac && offering==null) sac=true;
             else if(!sac && offering==null && Regex.IsMatch(part,@"^Sacrifice (?:another|an?) (?:creature|artifact|land|permanent|enchantment|Food|Treasure|Clue)$"))
                 offering=Selector(part[10..]);
@@ -118,7 +124,8 @@ internal static partial class OracleGrammar
             else if(Regex.IsMatch(part,@"^(?:\{(?:\d{1,2}|[WUBRGC])\})+$") && mana=="") mana=part;
             else return null;
         }
-        return new(mana==""?"{0}":mana,tap,sac,life,Offering:offering);
+        if(quantity>1 && mana!="") return null;
+        return new(mana==""?"{0}":mana,tap,sac,life,Offering:offering,DiscardCard:discard,Quantity:quantity);
     }
     static readonly Regex ZoneCondition=new(@"^(?:As long as|if) this card is in (your graveyard|exile)(?: and you control an? (Forest|Mountain|Swamp|Plains|Island))?, (.+)$");
     static PlayZone ReadZone(Match m)=>m.Groups[1].Value=="exile"?PlayZone.Exile:PlayZone.Graveyard;
@@ -211,7 +218,11 @@ internal static partial class OracleGrammar
             var option=new Effect(EffectKind.MaySacrifice,Keyword:offer.Groups[1].Value+offer.Groups[2].Value);
             return new(ev,who,filter,followUp.Insert(0,option),condition,cost,false,zone,once);
         }
-        var steps=ReadSteps(body,name,depth);
+        if(ev==Signal.Activate && Regex.Match(body,@"^Any number of target players each lose ("+Words+@") life and sacrifice a creature of their choice\. You add ((?:\{[WUBRGC]\})+) and draw ("+Words+@") cards?\.$") is {Success:true} players)
+            return new OraclePlan(ev,who,filter,[new(EffectKind.Draw,Count(players.Groups[3].Value))],condition,cost,optional,zone,once)
+                {Players=new(Count(players.Groups[1].Value),string.Concat(players.Groups[2].Value.Where("WUBRGC".Contains)))};
+        bool upTo=ev==Signal.Activate && Regex.IsMatch(body,@"^Put ("+Words+@") -1/-1 counters? on up to one target creature(?: and draw (?:"+Words+@") cards?)?\.$");
+        var steps=ReadSteps(upTo?body.Replace("up to one target","target"):body,name,depth);
         if(steps.Any(s=>s.Scale is Measure.DeadToughness or Measure.DeadPower) && ev!=Signal.Die) return null;
         if(steps.Any(s=>s.Kind==EffectKind.Regenerate && s.Target==Aim.None) && spell) return null;
         if(steps.Any(s=>s.Kind==EffectKind.TapTarget) && (steps.Length!=2 || steps[0].Target==Aim.None)) return null;
@@ -229,6 +240,6 @@ internal static partial class OracleGrammar
         if(steps.Any(s=>s.Scale==Measure.SacrificedPower) && !spell) return null;
         if(steps.Any(s=>s.Kind==EffectKind.Counter && s.Target==Aim.None) && spell) return null;
         if(ev==Signal.Activate && cost!.Sacrifice && steps.Any(s=>s.Kind==EffectKind.Counter && s.Target==Aim.None)) return null;
-        return new(ev,who,filter,steps,condition,cost,optional,zone,once);
+        return new OraclePlan(ev,who,filter,steps,condition,cost,optional,zone,once){OptionalTarget=upTo};
     }
 }

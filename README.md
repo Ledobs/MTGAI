@@ -1,4 +1,4 @@
-# Replenish · Windows 0.19.0 et Android 0.5.1
+# Replenish · Windows 0.20.0 et Android 0.5.1
 
 Replenish permet de gérer une collection de Magic: The Gathering, de classer les cartes dans des cartables, de suivre leur valeur en dollars canadiens et d’analyser des decks. La version Windows propose aussi un plateau manuel et des duels d’entraînement contre une IA.
 
@@ -36,11 +36,27 @@ La grammaire couvre une partie du vocabulaire Oracle. Un programme générique p
 
 Les [tests de l’interpréteur](native/Tests/InterpreterTests.cs) utilisent des textes indépendants du catalogue. Les tests de catalogue et de replay exploitent aussi les données locales quand la variable `REPLENISH_FIXTURES` pointe vers le dossier contenant `oracle.gz` et la liste Moxfield de test.
 
-### Duels Windows 0.19.0
+### Duels Windows 0.20.0
+
+Dans **Défier l’IA**, lance un tutor depuis ta Hand. Utilise **Payer et passer la Priority · Search Library**. Si tu préfères répondre à ton propre spell, garde la Priority puis appuie sur **N · Pass Priority**. Si le mana était déjà dans ta Mana Pool, utilise N après le lancement. Si l’IA répond, seul le sommet du Stack se résout après deux passes. Un clic sur **Library** permet de reprendre une recherche en attente. La liste est filtrable par nom ou type. Clique sur une carte, lis son texte et confirme la destination.
+
+* **Vampiric Tutor** coûte {B}. Si la Library contient une carte, il faut en choisir une. Le moteur met ce choix à part, mélange le reste puis place la carte sur le dessus et fait perdre 2 PV à la résolution. Le repère **Top · privé** disparaît dès que le dessus change. Le journal masque le nom. Aucune pioche immédiate. La première Draw Step du joueur qui commence est sautée en duel.
+* **Worldly Tutor** permet de ne rien trouver. Une créature trouvée est révélée puis placée sur le dessus. **Demonic Tutor** met directement la carte choisie en Hand. Un spell contré ne lance aucune recherche.
+* Le plateau manuel reste libre. En duel assisté, si une correction est nécessaire hors recherche, ouvre la Library et choisis **Placer sur le dessus de la Library · sans piocher**. Cette correction est annulable et ne fait perdre aucun PV.
+
+Dans **Journal IA → Pourquoi cette action ?**, sélectionne la ligne de résolution pour comprendre une recherche, ou la ligne du lancement pour identifier le payeur. La réponse extractive locale affiche les faits publics conservés, les clauses et les sources disponibles. Le motif tactique de l’IA est distinct. Les questions ne modifient jamais la partie. Si les sources manquent, utilise **Actualiser les règles et les rulings** dans le journal. Cette commande télécharge les [CR de Wizards](https://magic.wizards.com/en/rules) et les rulings publics Scryfall, et lit le cache Oracle local. Elle est annulable. Le dernier index SQLite FTS5 valide reste disponible hors ligne dans `%LOCALAPPDATA%\Replenish\Rules`. La file locale `unknown.sqlite` regroupe les clauses à examiner. Aucun de ces fichiers n’est versionné.
+
+L’édition vérifiée est celle du 6 novembre 2026. Le moteur recherche les références exactes, les faces, les renvois puis les termes en français ou en anglais avec BM25. Les liens CR ouvrent le document officiel complet. Les questions sur une autre action, les états contemporains absents du journal et les formulations libres complexes peuvent rester sans réponse. Une nouvelle édition exige de vérifier la grammaire et les références. L’index est reconstruit lors d’une actualisation.
+
+Le [bilan par carte](docs/Windows-0.20-audit.md) passe de 73 à 75 noms entièrement reconnus sur 80 pour Dina, soit 137/149 clauses. **Yawgmoth, Thran Physician** et **Priest of Forgotten Gods** utilisent les coûts validés avant les réponses, le choix des cibles, les sacrifices simultanés, le Discard et Proliferate. La protection par sous-type couvre les cibles, les bloqueurs et les blessures dans les interactions simulées. Les attachements complexes et les types de counters absents du plateau restent hors portée. Le duel complet propose les choix avancés. Le petit essai Oracle a moins de contrôles. **Plumb the Forbidden**, **Utopia Sprawl**, **Sudden Spoiling**, **Vraska, Golgari Queen** et **Stensian Sanguinist** restent en mode assisté.
+
+Pour reproduire l’essai isolé, utilise les variables `REPLENISH_FIXTURES` (dossier contenant oracle.gz et l’export MoxField) et `REPLENISH_DUEL_TEST=tutors` dans un processus de test. Les tests documentaires complets lisent aussi `REPLENISH_RULES_FIXTURES` (dossier de test réservé contenant cr.txt et rulings.gz). Le test d’import y génère rules-v1.sqlite. Le test des questions construit cet index au besoin.
+
+### Historique · Duels Windows 0.19.0
 
 Le moteur interprète maintenant les coûts hybrides, certains coûts en X, les sacrifices à l’activation ou à la résolution, le choix entre Discard et paiement de PV, Offspring et les cibles multiples de destruction jusqu’à X. Les triggers de décès conservent les dernières caractéristiques de la créature. Les tests couvrent également les counters −1/−1, Regenerate, Decayed, le calcul de la devotion et la recherche dans la Library du joueur concerné.
 
-* Le compteur **mana direct** comprend la Mana Pool et les sources simples. Le clic droit permet d’activer séparément des sources comme Cabal Coffers, Twilight Mire ou Nykthos. Le paiement automatique essaie une conversion à la fois. Pour les enchaîner, produis le mana en avance dans la même étape.
+* Le compteur **mana direct** comprend la Mana Pool et les sources simples. Le clic droit permet d’activer séparément des sources comme Cabal Coffers, Twilight Mire ou Nykthos. Depuis la 0.20, le paiement automatique essaie jusqu’à deux conversions quand la première ne sacrifie aucune ressource. Pour les autres séquences, produis le mana en avance dans la même étape.
 * Pour **Pest Infestation**, choisis X puis de zéro à X cibles distinctes. Avec zéro cible annoncée, le spell peut créer les tokens. Si toutes les cibles annoncées sont devenues illégales, aucun token n’est créé.
 * Le [replay Dina](native/Tests/DuelReplayTests.cs) contrôle la reconnaissance des cartes avec les données locales. Les [scénarios de mécanique](native/Tests/DinaMechanicsTests.cs) utilisent des textes indépendants du nom imprimé. Sur les 80 entrées distinctes du deck principal et de la Command Zone testés, 73 sont reconnues. Les sept restantes nécessitent le mode assisté. Ce résultat mesure la compilation des clauses Oracle, sans garantir toutes les combinaisons de cartes.
 
@@ -288,7 +304,7 @@ Depuis la racine du dépôt, dans PowerShell 7.
 
 ```powershell
 # Version Windows autonome déjà publiée. Garder les fichiers voisins avec l’exécutable.
-& "$env:LOCALAPPDATA\DeckLabDev\windows-ui\DeckLab.App.exe"
+& "$env:LOCALAPPDATA\DeckLabDev\windows-0.20.0\DeckLab.App.exe"
 
 # Localiser l’APK de démonstration, signé avec la clé de développement du poste.
 Get-Item "$env:LOCALAPPDATA\DeckLabDev\out\bin\DeckLab.App\debug_net11.0-android\ca.decklab.personal-Signed.apk"

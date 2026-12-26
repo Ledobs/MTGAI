@@ -135,10 +135,11 @@ public sealed partial class TrainingMatch
             }
             if(op.Plan is {} plan)
             {
+                if(plan.Steps.Any(e=>e.Search is {LifeLoss:>0} search && search.LifeLoss+(payment?.LifeLoss??0)>=Bot.Life)) continue;
                 Guid? target=null;
                 if(plan.Target!=Aim.None)
                 {
-                    var legal=ProgramTargets(false,plan);
+                    var legal=ProgramTargets(false,plan,c);
                     if(legal.Length==0) continue;
                     var pick=PreferredTarget(plan,legal);
                     if(pick.Id!=Self && (Bot.Find(pick.Id)!=null)!=Beneficial(plan.Steps.First(e=>e.Target!=Aim.None))) continue;
@@ -222,7 +223,7 @@ public sealed partial class TrainingMatch
         if(army.FirstOrDefault(p=>Can(p,Op.Grow) && !p.Tapped && !Sick(p)) is {} dina &&
             army.Where(p=>p.Id!=dina.Id && !p.Commander && (p.Token || Bot.Life<10)).MaxBy(Power) is {} food &&
             Payment(Bot,dina,ability:true)!=null)
-            return Activate(Bot,food.Id,army.Where(p=>p.Id!=food.Id && CanTarget(Bot,p)).MaxBy(Threat)?.Id,dina.Id)=="";
+            return Activate(Bot,food.Id,army.Where(p=>p.Id!=food.Id && CanTarget(Bot,p,dina)).MaxBy(Threat)?.Id,dina.Id)=="";
         return false;
     }
 }

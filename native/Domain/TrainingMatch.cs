@@ -3,7 +3,7 @@ using static DeckLab.Domain.PlayZone;
 namespace DeckLab.Domain;
 
 public enum DuelStep { Opening, Untap, Upkeep, Draw, Main, Combat, Attack, Block, FirstStrike, Damage, EndCombat, Second, End, Cleanup, Result }
-public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn, ProgramMode, ProgramTarget, ProgramOption, Search, Inspect, OptionalSacrifice, SearchOffer, CounterPayment }
+public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn, ProgramMode, ProgramTarget, ProgramOption, Search, Inspect, OptionalSacrifice, SearchOffer, CounterPayment, PlayerSacrifice }
 public record DuelEvent(string Key,params object[] Args)
 {
     public int DecisionId {get;init;}
@@ -12,6 +12,7 @@ public record DuelEvent(string Key,params object[] Args)
     public string Oracle {get;init;}="";
     public string Tactic {get;init;}="";
     public string Context {get;init;}="";
+    public DuelFacts? Facts {get;init;}
 }
 public record StackItem(bool Human,PlayCard Source,Instruction Effect,Guid? Target=null,bool Spell=false,
     double X=0,double Y=0,int Amount=0,bool Waiting=false,int? TargetInstance=null,PlayCard? EventCard=null,int LastPower=0,int LastToughness=0,bool Offspring=false)
@@ -19,6 +20,7 @@ public record StackItem(bool Human,PlayCard Source,Instruction Effect,Guid? Targ
     // A single permanent can put several distinct abilities on the stack.
     public Guid Key {get;init;}=Guid.NewGuid();
     public System.Collections.Immutable.ImmutableArray<PlayCard> Group {get;init;}=[];
+    public System.Collections.Immutable.ImmutableArray<Guid> Players {get;init;}=[];
 }
 public record LibraryPlan(Guid Card,bool Pay);
 
@@ -133,13 +135,14 @@ public sealed partial class TrainingMatch
         DuelStep.Cleanup=>"Cleanup",_=>"Bilan"};
     public string Phase=>StepName(Step);
     public string Status=>$"T{turn} · {Who(HumanTurn)} · {Phase} · {You.Life}/{Bot.Life} PV · Stack {stack.Count} · {Mode}";
-    void Note(string key,params object[] args)=>log.Add(new(key,args){DecisionId=current,Context=Status});
-    void Trace(string text,string rule="",string detail="",string oracle="",string tactic="")=>
-        log.Add(new("Trace",text){DecisionId=current,Context=Status,Rule=rule,Detail=detail,Oracle=oracle,Tactic=tactic});
+    void Note(string key,params object[] args)=>log.Add(new(key,args){DecisionId=current,Context=Status,Facts=Capture()});
+    void Trace(string text,string rule="",string detail="",string oracle="",string tactic="",StackItem? action=null,bool? payer=null)=>
+        log.Add(new("Trace",text){DecisionId=current,Context=Status,Rule=rule,Detail=detail,Oracle=oracle,Tactic=tactic,
+            Facts=Capture(action,payer)});
     string Refuse(string reason,string rule,string detail="")
     {
         LastReason=detail;
-        log.Add(new("Refused",reason){Rule=rule,Detail=detail,Context=Status});
+        log.Add(new("Refused",reason){Rule=rule,Detail=detail,Context=Status,DecisionId=current,Facts=Capture()});
         return reason;
     }
     void Start(bool first)

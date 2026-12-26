@@ -5,6 +5,11 @@ public static class DuelRulings
 {
     static readonly Dictionary<string,string> Index=new()
     {
+        ["701.23b"]="Une recherche par qualité dans une zone cachée peut ne rien trouver.",
+        ["701.23d"]="Sans critère de recherche, il faut trouver la quantité demandée si possible.",
+        ["701.23e"]="Sans instruction de révélation, le choix reste privé.",
+        ["701.24b"]="La carte retenue est mise à part pendant le mélange.",
+        ["608.2c"]="Les instructions se suivent dans l’ordre du texte, sous réserve des effets de remplacement.",
         ["113.6m"]="Si le texte fait sortir sa propre carte d’une zone précise, la capacité fonctionne depuis cette zone.",
         ["611.3a"]="Un effet continu s’applique immédiatement aux objets concernés tant que ses conditions sont remplies.",
         ["702.19b"]="Trample permet d’assigner au joueur les dégâts restants une fois les dégâts létaux assignés aux bloqueurs.",

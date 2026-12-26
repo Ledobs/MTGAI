@@ -43,16 +43,18 @@ public sealed partial class TrainingMatch
         if(recipe.Offering!="") return "WUBRG".Select(k=>k.ToString());
         return recipe.Output.Split(',');
     }
-    IEnumerable<ManaRoute> Routes(PracticeTable owner,PlayCard source,Guid? exclude=null,Guid? reserved=null,Guid[]? selected=null)
+    IEnumerable<ManaRoute> Routes(PracticeTable owner,PlayCard source,Guid? exclude=null,Guid? reserved=null,Guid[]? selected=null,ManaRoute? prior=null)
     {
         if(source.Zone!=Field || source.Id==exclude || source.Id==reserved || selected!=null && !selected.Contains(source.Id)) yield break;
+        if(prior!=null && (prior.Source==source.Id || prior.Input.Sources.Contains(source.Id))) yield break;
         foreach(var a in Abilities(source))
         {
             if(a.Recipe is not {} r || !r.SacrificeSelf && (source.Tapped || Sick(source))) continue;
             Guid? sacrifice=r.SacrificeSelf?source.Id:null;
             if(r.Offering!="")
             {
-                var food=owner.In(Field).FirstOrDefault(c=>c.Id!=reserved && c.Id!=exclude &&
+                var food=owner.In(Field).FirstOrDefault(c=>c.Id!=reserved && c.Id!=exclude && c.Id!=prior?.Source &&
+                    prior?.Input.Sources.Contains(c.Id)!=true &&
                     Matches(new(Subtype:r.Offering),c,source));
                 if(food==null) continue;
                 sacrifice=food.Id;
@@ -60,8 +62,11 @@ public sealed partial class TrainingMatch
             var omit=new HashSet<Guid>{source.Id};
             if(sacrifice is Guid id) omit.Add(id);
             if(exclude is Guid skip) omit.Add(skip);
-            var input=DirectPayment(owner,source,ability:true,activation:r.Input,reserved:reserved,omit:omit,allowed:selected);
+            if(prior!=null) omit.UnionWith(prior.Input.Sources.Append(prior.Source));
+            var input=DirectPayment(owner,source,ability:true,activation:r.Input,reserved:reserved,omit:omit,allowed:selected,
+                initial:prior==null?null:prior.Input.Remainder+prior.Output);
             if(input==null) continue;
+            if(prior!=null) input=Combine(owner,prior,input);
             foreach(var output in Outputs(owner,r).Where(s=>s.Length!=0))
             {
                 string label=(r.Input=="{0}"?"":r.Input+" · ")+(r.SacrificeSelf?"":"Tap · ")+
@@ -91,14 +96,21 @@ public sealed partial class TrainingMatch
         Trace(Who(owner==You)+" · "+source.Copy.Name+" · "+route.Label,"605.3b");
     }
 
-    // First prefer a direct payment. Simulate a conversion without mutating either player's zones.
+    static PaymentPlan Combine(PracticeTable owner,ManaRoute route,PaymentPlan end)=>end with {
+        Sources=[..route.Input.Sources,route.Source,..end.Sources],Uses=[..route.Input.Uses,..end.Uses],
+        Explanation=owner.Find(route.Source)!.Copy.Name+" · "+route.Label+" · "+route.Input.Explanation+" → "+end.Explanation,Route=route};
+
+    // Try direct, one conversion, then two. A sacrificed permanent can change devotion or land types.
     PaymentPlan? Payment(PracticeTable owner,PlayCard c,Guid[]? selected=null,bool ability=false,bool alternative=false,
         string? activation=null,Guid? exclude=null,Guid? reserved=null)
     {
         var direct=DirectPayment(owner,c,selected,ability,alternative,activation,exclude:exclude,reserved:reserved);
         if(direct!=null || !hasRecipes && !owner.In(Field).Any(p=>p.Definition?.Abilities.Any(a=>a.Recipe!=null)==true)) return direct;
-        foreach(var source in owner.In(Field))
-        foreach(var route in Routes(owner,source,exclude,reserved,selected))
+        var field=owner.In(Field);
+        var first=field.SelectMany(s=>Routes(owner,s,exclude,reserved,selected)).ToArray();
+        var pairs=first.Where(r=>r.Sacrifice==null && !r.Input.Sources.Any(id=>Can(owner.Find(id)!,Op.Petal)))
+            .SelectMany(r=>field.SelectMany(s=>Routes(owner,s,exclude,reserved,selected,r)));
+        foreach(var route in first.Concat(pairs))
         {
             var spent=route.Input.Sources.Append(route.Source).ToArray();
             var omit=spent.ToHashSet();
@@ -107,8 +119,7 @@ public sealed partial class TrainingMatch
             var end=DirectPayment(owner,c,rest,ability,alternative,activation,exclude:exclude,reserved:reserved,
                 omit:omit,initial:route.Input.Remainder+route.Output);
             if(end==null || route.Input.Uses.Sum(u=>u.PayLife)+end.Uses.Sum(u=>u.PayLife)>owner.Life) continue;
-            return end with {Sources=[..spent,..end.Sources],Uses=[..route.Input.Uses,..end.Uses],
-                Explanation=source.Copy.Name+" · "+route.Label+" · "+route.Input.Explanation+" → "+end.Explanation,Route=route};
+            return Combine(owner,route,end);
         }
         return null;
     }

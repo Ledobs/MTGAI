@@ -11,7 +11,9 @@ public enum Aim { None, CreatureOrWalker, EnemyPermanent, NonblackCreature, Crea
 public enum Recipient { Group, Source, EventCard }
 public enum Measure { Constant, Event, SacrificedPower, Creatures, CardsInHand, DeadToughness, DeadPower, Variable, GraveCreatures, NontokenEntries }
 public sealed record MatchObject(string Type="",Subject Subject=Subject.Any,bool? Token=null,string Subtype="",string Color="",int EventIndex=0);
-public sealed record Activation(string Mana,bool Tap,bool Sacrifice,int Life,bool Discard=false,MatchObject? Offering=null,bool Sorcery=false);
+public sealed record Activation(string Mana,bool Tap,bool Sacrifice,int Life,bool Discard=false,MatchObject? Offering=null,bool Sorcery=false,
+    bool DiscardCard=false,int Quantity=1);
+public sealed record PlayerSacrifice(int Life,string Mana);
 public enum Metric { Permanents, Life, AnyLife, Hand, Blessing, Opponents, Keyword }
 public sealed record Requirement(MatchObject Filter,bool Absent=false,Metric Metric=Metric.Permanents,
     int Threshold=1,bool AtMost=false,bool Opposing=false,string Text="",Requirement? Alternative=null);
@@ -56,9 +58,13 @@ public sealed record OraclePlan(Signal Event,Relation Whose,MatchObject Filter,I
     Requirement? Condition=null,Activation? Cost=null,bool Optional=false,PlayZone Zone=PlayZone.Field,bool Once=false)
 {
     public Aim Target=>Steps.FirstOrDefault(s=>s.Target!=Aim.None)?.Target??Aim.None;
+    public bool OptionalTarget {get;init;}
+    public PlayerSacrifice? Players {get;init;}
     public ImmutableArray<OraclePlan> Modes {get;init;}=[];
     public bool Modal=>!Modes.IsDefaultOrEmpty;
-    public string Summary(int? amount=null)=>Modal?string.Join(" / ",Modes.Select(m=>m.Summary(amount))):string.Join(" → ",Steps.Select(e=>e.Label(e.Scale==Measure.Variable?amount*e.Amount:e.Scale==Measure.Event || e.Scale==Measure.SacrificedPower?amount:null)));
+    public string Summary(int? amount=null)=>Modal?string.Join(" / ",Modes.Select(m=>m.Summary(amount))):
+        (OptionalTarget?"Cible facultative · ":"")+(Players is {} p?$"0–2 joueurs · −{p.Life} PV et Sacrifice · +{p.Mana} → ":"")+
+        string.Join(" → ",Steps.Select(e=>e.Label(e.Scale==Measure.Variable?amount*e.Amount:e.Scale==Measure.Event || e.Scale==Measure.SacrificedPower?amount:null)));
     string EventName=>Event switch {
         Signal.AsEnter=>"As this enters",Signal.Enter=>"Enters",Signal.Die=>"Dies",Signal.Leave=>"Leaves the Battlefield",Signal.Attack=>"Attacks",
         Signal.DrawStep=>"Draw Step",Signal.EndStep=>"End Step",Signal.Combat=>"Beginning of Combat",
@@ -69,6 +75,6 @@ public sealed record OraclePlan(Signal Event,Relation Whose,MatchObject Filter,I
         Zone!=PlayZone.Field?Zone.ToString():"",Filter.Subject switch {Subject.Source=>"cette carte",Subject.Other=>"autre",_=>""},Filter.Type,Filter.Subtype,Filter.Color,
         Filter.EventIndex==0?"":Event+" #"+Filter.EventIndex,Filter.Token switch {true=>"Token",false=>"Nontoken",_=>""},
         Condition==null?"":Condition.Text!=""?(Event==Signal.AsEnter?"Unless · ":"")+Condition.Text:(Condition.Absent?"Sans ":"Avec ")+Condition.Filter.Subtype+" "+Condition.Filter.Type,
-        Cost==null?"":string.Join(" + ",new[]{Cost.Mana,Cost.Tap?"Tap":"",Cost.Discard?"Discard":"",Cost.Sacrifice?"Sacrifice":Cost.Offering is {} f?"Sacrifice "+(f.Subject==Subject.Other?"another ":"")+(f.Subtype!=""?f.Subtype:f.Type):"",Cost.Sorcery?"Sorcery speed":"",Cost.Life>0?$"Pay {Cost.Life} life":""}.Where(s=>s!="")),
+        Cost==null?"":string.Join(" + ",new[]{Cost.Mana,Cost.Tap?"Tap":"",Cost.Discard || Cost.DiscardCard?"Discard":"",Cost.Sacrifice?"Sacrifice":Cost.Offering is {} f?"Sacrifice "+(Cost.Quantity>1?Cost.Quantity+" other ":f.Subject==Subject.Other?"another ":"")+(f.Subtype!=""?f.Subtype:f.Type):"",Cost.Sorcery?"Sorcery speed":"",Cost.Life>0?$"Pay {Cost.Life} life":""}.Where(s=>s!="")),
         Once?"Une fois par tour":"",Optional?"Optionnel":"",Summary()}.Where(s=>s.Length>0));
 }

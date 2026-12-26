@@ -114,6 +114,7 @@ public sealed partial class TrainingMatch
                 item=item with {Target=target.Id,TargetInstance=target.Instance};
             }
             stack.Add(item);
+            Trace(Who(item.Human)+" · "+item.Source.Copy.Name+" · Trigger → Stack","603.3 · 603.3b · 113.7a",oracle:item.Effect.Clause,action:item);
         }
     }
     void PendingTriggers()

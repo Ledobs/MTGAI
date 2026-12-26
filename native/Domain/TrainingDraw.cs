@@ -93,7 +93,7 @@ public sealed partial class TrainingMatch
         int paid=plans.Count(p=>p.Pay);
         for(int i=0;i<paid;i++) Lose(owner,effect.LifeCost);
         Trace($"{Who(owner==You)} · {item.Source.Copy.Name} · {paid*effect.LifeCost} PV payés · {plans.Length-paid} carte(s) remise(s)",
-            "119.4 · 121.2","Paiements séparés. Ordre privé.",item.Effect.Clause);
+            "119.4 · 121.2","Paiements séparés. Ordre privé.",item.Effect.Clause,action:item,payer:owner==You);
     }
     PlayCard[] OptionalVictims(StackItem item,Effect e)
     {

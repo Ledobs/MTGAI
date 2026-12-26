@@ -31,7 +31,12 @@ public sealed partial class TrainingMatch
     {
         if(!botPassed && BotAction()) return;
         botPassed=false;
-        if(stack.Count>0) ResolveTop();
+        if(stack.Count>0)
+        {
+            resolving=true;
+            try { ResolveTop(); }
+            finally { resolving=false; }
+        }
         else NextStep();
     }
     // At every return the human has a decision, priority or a result. The agent has passed
@@ -93,7 +98,12 @@ public sealed partial class TrainingMatch
             case DuelStep.Upkeep: Upkeep();break;
             case DuelStep.Draw:
                 DrawOne(Active);
-                if(Step!=DuelStep.Result) Emit(Signal.DrawStep,Active);
+                if(Step!=DuelStep.Result)
+                {
+                    Emit(Signal.DrawStep,Active);
+                    Trace("Draw Step · "+Who(HumanTurn)+" · "+DrawsThisTurn(HumanTurn)+" pioche(s) ce tour · "+
+                        stack.Count(i=>i.Waiting)+" trigger(s) en attente","504.1 · 504.2 · 603.2");
+                }
                 break;
             case DuelStep.Combat:Emit(Signal.Combat,Active);break;
             case DuelStep.Attack:
@@ -127,7 +137,7 @@ public sealed partial class TrainingMatch
     void Push(StackItem item)
     {
         stack.Add(item with {Waiting=true});
-        Trace(Who(item.Human)+" · trigger → Stack · "+item.Source.Copy.Name+" · "+EffectLabel(item),"603.3 · 113.7a",oracle:item.Effect.Clause);
+        Trace(Who(item.Human)+" · trigger en attente · "+item.Source.Copy.Name+" · "+EffectLabel(item),"603.3 · 113.7a",oracle:item.Effect.Clause,action:item);
     }
 
     void DrawOne(PracticeTable owner)

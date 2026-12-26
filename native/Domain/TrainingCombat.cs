@@ -12,7 +12,7 @@ public sealed partial class TrainingMatch
         !BasicTypes.Any(land=>Has(a,land+"walk") && ControlsType(Controller(d),land)) &&
         (!Has(a,"Horsemanship") || Has(d,"Horsemanship")) && AllowsBlock(d,a,false) && AllowsBlock(a,d,true) &&
         (!Has(a,"Flying") || Has(d,"Flying") || Has(d,"Reach")) &&
-        !Has(a,"can't be blocked");
+        !ProtectedFrom(a,d) && !Has(a,"can't be blocked");
     public string ToggleAttack(PlayCard c)
     {
         if(!declaring || Step!=DuelStep.Attack || You.Find(c.Id) is not {} a || !Ready(a))
@@ -28,7 +28,7 @@ public sealed partial class TrainingMatch
         else blocks[d.Id]=attacker;
         return "";
     }
-    bool Lethal(PlayCard from,PlayCard to)=>Power(from)>0 && (Has(from,"Deathtouch") || Power(from)>=Health(to));
+    bool Lethal(PlayCard from,PlayCard to)=>!ProtectedFrom(to,from) && Power(from)>0 && (Has(from,"Deathtouch") || Power(from)>=Health(to));
     void AutoAttack()
     {
         var army=Bot.In(Field).Where(c=>Ready(c) && Power(c)>0).OrderByDescending(Threat).ToArray();
@@ -154,8 +154,9 @@ public sealed partial class TrainingMatch
             foreach(var d in ds)
             {
                 int n=d==ds[^1] && !Has(a,"Trample")?remaining:Math.Min(remaining,Required(a,d));
-                Hit(a,d,n);remaining-=n;dealt+=n;
-                if(!Strikes(d)) continue;
+                remaining-=n;
+                if(!ProtectedFrom(d,a)){Hit(a,d,n);dealt+=n;}
+                if(!Strikes(d) || ProtectedFrom(a,d)) continue;
                 Hit(d,a,Power(d));
                 if(Has(d,"Lifelink")) Gain(other,Power(d));
             }

@@ -53,6 +53,11 @@ public partial class PlayDesk
                 foreach(var candidate in m.OptionalVictims())
                     Option("Sacrifice · "+candidate.Copy.Name,()=>m.OfferPermanent(candidate.Id));
                 Option("Décliner",()=>m.OfferPermanent(null));break;
+            case Decision.PlayerSacrifice:
+                panel.Add(Line(m.ChoiceSource+" · Choisis une créature à sacrifier","#FFCB91",22));
+                foreach(var candidate in m.You.In(Field).Where(m.Creature))
+                    Option("Sacrifice · "+candidate.Copy.Name,()=>m.ChooseSacrifice(candidate.Id));
+                break;
             case Decision.SearchOffer:
                 panel.Add(Line(m.StackItems[^1].Source.Copy.Name+" · Search Library","#FFCB91",22));
                 Option("Chercher dans ta Library",()=>m.AcceptSearch(true),true);
@@ -70,7 +75,7 @@ public partial class PlayDesk
                 var pending=m.AwaitingTarget!;
                 panel.Add(Line(pending.Source.Copy.Name+" · Target","#FFCB91",22));
                 panel.Add(Line(pending.Effect.Clause));
-                foreach(var option in m.ProgramTargets(true,pending.Effect.Plan!))
+                foreach(var option in m.ProgramTargets(true,pending.Effect.Plan!,pending.Source))
                     Option(option.Name,()=>m.SelectProgramTarget(option.Id));
                 break;
             case Decision.ProgramOption:
@@ -229,24 +234,43 @@ public partial class PlayDesk
         var options=m.SearchOptions;
         panel.Add(Line(m.StackItems[^1].Source.Copy.Name+" · Search Library","#FFCB91",22));
         panel.Add(Line(m.SearchExiles?"Opposition Agent · choisis dans la Library adverse. La carte va en Exile et tu pourras la jouer.":spec.Label,"#9AEDD5",17));
-        panel.Add(Line("Choix privé · ordre alphabétique. La Priority reprendra une fois le spell ou la capacité résolu.","#B7C6DB",14));
+        panel.Add(Line("Choix privé · ordre alphabétique. Sélectionne une carte pour lire son texte et confirmer.","#B7C6DB",14));
         var query=new Entry{Placeholder="Filtrer par nom ou par type",TextColor=Colors.White,BackgroundColor=Color.FromArgb("#252438")};
         var count=Line("");
         var list=new VerticalStackLayout{Spacing=5};
+        void Preview(PlayCard card,bool grave)
+        {
+            var detail=new VerticalStackLayout{Spacing=10};
+            var dest=m.SearchExiles?"Exile":grave?"Graveyard":spec.Destination switch {
+                Library=>"Top of Library",Field=>"Battlefield"+(spec.Tapped?" tapped":""),_=>"Hand"};
+            detail.Add(Line(card.Copy.Name+" → "+dest,"#FFCB91",19));
+            detail.Add(Line(m.Rules(card)?.FrontText??m.Rules(card)?.Text??""));
+            if(!m.SearchExiles && !spec.Reveal && !grave && spec.Destination is Library or Hand)
+                detail.Add(Line("Identité privée · aucune révélation.","#9AEDD5"));
+            if(spec.LifeLoss>0)
+            {
+                int life=(m.SearchingRival?m.Bot:m.You).Life;
+                detail.Add(Line($"À la résolution · {(m.SearchingRival?"IA":"Toi")} · {life} → {life-spec.LifeLoss} PV"));
+            }
+            detail.Add(DuelButton("Confirmer → "+dest,()=>select(card.Id,grave),true));
+            detail.Add(DuelButton("Changer de carte",Refresh));
+            list.Clear();list.Add(detail);
+        }
         void Refresh()
         {
             list.Clear();
             var cards=options.Where(c=>(c.Copy.Name+" "+m.Rules(c)?.Type).Contains(query.Text?.Trim()??"",StringComparison.OrdinalIgnoreCase))
                 .GroupBy(c=>c.Copy.Name).ToArray();
             count.Text=cards.Sum(g=>g.Count())+" / "+options.Length+" cartes admissibles";
+            if(cards.Length==0 && options.Length>0) list.Add(Line("Aucun résultat. Efface le filtre pour revoir toutes les cartes."));
             foreach(var group in cards)
             {
                 var c=group.First();
                 var suffix=group.Count()>1?" × "+group.Count():"";
                 var label=c.Copy.Name+suffix+" · "+m.Rules(c)?.Cost+" · "+m.Rules(c)?.Type;
                 bool alternate=spec.HandOrGrave && !m.SearchExiles;
-                list.Add(DuelButton(label+(alternate?" → Hand":""),()=>select(c.Id,false)));
-                if(alternate) list.Add(DuelButton(c.Copy.Name+" → Graveyard",()=>select(c.Id,true)));
+                list.Add(DuelButton(label+(alternate?" → Hand":""),()=>Preview(c,false)));
+                if(alternate) list.Add(DuelButton(c.Copy.Name+" → Graveyard",()=>Preview(c,true)));
             }
         }
         query.TextChanged+=(_,_)=>Refresh();panel.Add(query);panel.Add(count);
@@ -317,30 +341,50 @@ public partial class PlayDesk
     {
         var m=duel!;
         Guid? target=null;
-        if(ability.Plan!.Target!=Aim.None)
+        var plan=ability.Plan!;
+        var cost=plan.Cost!;
+        Guid[] players=[];
+        if(plan.Players!=null)
         {
-            var options=m.ProgramTargets(true,ability.Plan);
+            string[] labels=["IA","Toi","Les deux joueurs","Aucune cible"];
+            int i=Array.IndexOf(labels,await Select("Target players",labels));
+            if(i<0 || duel!=m) return;
+            players=i switch {0=>[TrainingMatch.Rival],1=>[TrainingMatch.Self],2=>[TrainingMatch.Self,TrainingMatch.Rival],_=>[]};
+        }
+        if(plan.Target!=Aim.None)
+        {
+            var options=m.ProgramTargets(true,plan,c);
             if(options.Length>0)
             {
                 var names=options.Select((t,i)=>$"{i+1} · {t.Name}").ToArray();
+                if(plan.OptionalTarget) names=[..names,"Aucune cible"];
                 int i=Array.IndexOf(names,await Select("Target",names));
                 if(i<0 || duel!=m) return;
-                target=options[i].Id;
+                if(i<options.Length) target=options[i].Id;
             }
         }
-        Guid? offering=null;
-        if(ability.Plan.Cost?.Offering!=null)
+        Guid? discard=null;
+        if(cost.DiscardCard && game.Hand.Count>0)
         {
-            var choices=m.Offerings(m.You,c,ability);
-            if(choices.Length>0)
+            var hand=game.In(Hand);
+            var names=hand.Select((p,i)=>$"{i+1} · {p.Copy.Name}").ToArray();
+            int pick=Array.IndexOf(names,await Select("Discard · coût d’activation",names));
+            if(pick<0 || duel!=m) return;
+            discard=hand[pick].Id;
+        }
+        List<Guid> victims=[];
+        if(cost.Offering!=null)
+        {
+            var choices=m.Offerings(m.You,c,ability).ToList();
+            while(choices.Count>0 && victims.Count<cost.Quantity)
             {
                 var names=choices.Select((p,i)=>$"{i+1} · {p.Copy.Name}"+(p.Id==target?" · cible choisie":"")).ToArray();
-                int i=Array.IndexOf(names,await Select("Sacrifice · coût d’activation",names));
+                int i=Array.IndexOf(names,await Select($"Sacrifice · {victims.Count+1}/{cost.Quantity}",names));
                 if(i<0 || duel!=m) return;
-                offering=choices[i].Id;
+                victims.Add(choices[i].Id);choices.RemoveAt(i);
             }
         }
-        ExecuteDuel(()=>m.ActivatePlan(c.Id,ability,target,offering));
+        ExecuteDuel(()=>m.ActivatePlan(c.Id,ability,target,discard:discard,sacrifices:[..victims],players:players));
     }
     async void TryPlay(PlayCard c,double x,double y)
     {
@@ -438,16 +482,25 @@ public partial class PlayDesk
         {ExecuteDuel(()=>m.Cast(c,x,y,mode:mode,target:target,sacrifice:sacrifice,variable:variable,extras:extras));return;}
         var body=new VerticalStackLayout{Spacing=8};
         body.Add(Line("Lancer "+c.Copy.Name+" · "+proposal.Cost,"#FFCB91",21));
+        bool tutor=(mode??m.Program(c.Copy.Name)?.Instructions.FirstOrDefault(TrainingOracle.IsSpellEffect))?.Plan?.Steps is [{Search:not null}];
+        if(tutor) body.Add(Line("La recherche s’ouvre à la résolution. Tu peux passer la Priority dès le paiement ou garder la Priority pour répondre.","#9AEDD5"));
         body.Add(Line("Choisis les sources de mana à utiliser. Pour produire du mana en avance, utilise le clic droit sur une source."));
         var chosen=proposal.Sources.ToHashSet();
         var note=Line("");
-        var submit=DuelButton("Confirmer le paiement",()=>{
-            CloseOverlay();ExecuteDuel(()=>m.Cast(c,x,y,mode:mode,target:target,sources:chosen.ToArray(),sacrifice:sacrifice,variable:variable,extras:extras));
-        },true);
+        void Submit(bool pass)
+        {
+            CloseOverlay();
+            ExecuteDuel(()=>{
+                string issue=m.Cast(c,x,y,mode:mode,target:target,sources:chosen.ToArray(),sacrifice:sacrifice,variable:variable,extras:extras);
+                return issue=="" && pass && m.Priority && m.StackItems.LastOrDefault()?.Source.Id==c.Id?m.Advance():issue;
+            });
+        }
+        var submit=DuelButton(tutor?"Payer et garder la Priority":"Confirmer le paiement",()=>Submit(false),!tutor);
+        var passNow=DuelButton("Payer et passer la Priority · Search Library",()=>Submit(true),true);
         void CheckPlan()
         {
             var p=m.Proposal(c,chosen.ToArray(),variable,sacrifice,extras);
-            submit.IsEnabled=p!=null;note.Text=p?.Explanation??"Sélection insuffisante, excessive ou de mauvaise couleur.";
+            passNow.IsEnabled=submit.IsEnabled=p!=null;note.Text=p?.Explanation??"Sélection insuffisante, excessive ou de mauvaise couleur.";
         }
         int n=0;
         foreach(var s in m.Sources)
@@ -457,7 +510,7 @@ public partial class PlayDesk
             button.Clicked+=(_,_)=>{if(!chosen.Remove(s.Id))chosen.Add(s.Id);button.Text=(chosen.Contains(s.Id)?"✓ ":"")+label;CheckPlan();};
             body.Add(button);
         }
-        body.Add(note);body.Add(submit);body.Add(DuelButton("Annuler",CloseOverlay));CheckPlan();Overlay(body);
+        body.Add(note);if(tutor) body.Add(passNow);body.Add(submit);body.Add(DuelButton("Annuler",CloseOverlay));CheckPlan();Overlay(body);
     }
     void Feeder(PlayCard c)
     {

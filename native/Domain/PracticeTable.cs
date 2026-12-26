@@ -12,7 +12,7 @@ public sealed record PlayCard(Copy Copy, PlayZone Zone, bool Commander=false, bo
 // Ordering within a zone is significant. The first library card is the top, the last permanent is in front.
 public sealed class PracticeTable
 {
-    sealed record State(List<PlayCard> Cards,int Life,int Turn=1,int Mulligans=0,int Poison=0,int Energy=0);
+    sealed record State(List<PlayCard> Cards,int Life,int Turn=1,int Mulligans=0,int Poison=0,int Energy=0,Guid? KnownTop=null);
     readonly List<State> history=[];
     int cursor;
     internal bool TrackInstances {get;init;}
@@ -84,6 +84,8 @@ public sealed class PracticeTable
     void Save(State next)
     {
         if(CanRedo) history.RemoveRange(cursor+1,history.Count-cursor-1);
+        if(next.KnownTop is Guid known && next.Cards.Find(c=>c.Zone==PlayZone.Library)?.Id!=known)
+            next=next with {KnownTop=null};
         history.Add(next);
         if(history.Count>101) history.RemoveAt(0);
         cursor=history.Count-1;
@@ -111,12 +113,21 @@ public sealed class PracticeTable
         Save(Now with {Cards=Now.Cards.Where(c=>c.Id!=id).ToList()});
         destination.Save(destination.Now with {Cards=[..destination.Now.Cards,card with {Foreign=!card.Foreign,PlayByOpponent=false}]});
     }
-    public void Shuffle()
+    public void Shuffle()=>ShuffleExcept(null,false);
+    internal PlayCard? KnownTop=>Now.KnownTop is Guid id?Find(id):null;
+    internal void PutKnownTop(PlayCard card)=>Save(Now with {
+        Cards=[card,..Now.Cards.Where(c=>c.Id!=card.Id)],KnownTop=card.Id});
+    // CR 701.24b. No zone change and no intermediate top.
+    internal void ShuffleExcept(PlayCard? top,bool remember)
     {
-        if(Remaining<2) return;
-        var pool=In(PlayZone.Library);
-        ShuffleSource().Shuffle(pool);
-        Save(Now with { Cards=[..pool,..Now.Cards.Where(c=>c.Zone!=PlayZone.Library)] });
+        var pool=In(PlayZone.Library).Where(c=>c.Id!=top?.Id).ToArray();
+        if(pool.Length>1) ShuffleSource().Shuffle(pool);
+        else if(top==null && Now.KnownTop==null) return;
+        List<PlayCard> cards=[];
+        if(top!=null) cards.Add(top);
+        cards.AddRange(pool);
+        cards.AddRange(Now.Cards.Where(c=>c.Zone!=PlayZone.Library));
+        Save(Now with {Cards=cards,KnownTop=remember?top?.Id:null});
     }
 
     public bool Draw()

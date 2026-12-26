@@ -28,7 +28,7 @@ public partial class PlayDesk
             DuelStep.Result=>M(m.CanBoard?"Reserve":"Quit"),
             DuelStep.Block when m.Declaring=>M("ResetBlocks"),_=>"Stack · "+m.StackItems.Count };
         DrawNow.IsEnabled=m.Step!=DuelStep.Opening || m.CanRedraw;
-        Advance.Text=m.Step==DuelStep.Result?M(m.Complete?"Rematch":"GoResult"):"N · "+(m.Choice!=Decision.None?"Choix en attente":
+        Advance.Text=m.Step==DuelStep.Result?M(m.Complete?"Rematch":"GoResult"):"N · "+(m.PendingSearch!=null?"Search Library":m.Choice!=Decision.None?"Choix en attente":
             m.Step==DuelStep.Opening?"Garder cette main":
             m.Declaring && m.Step==DuelStep.Attack?$"Confirmer {m.Attackers.Count} attaquant(s)":
             m.Declaring?m.Blocks.Count==0?"Ne pas bloquer":"Confirmer les blocs":
@@ -118,7 +118,10 @@ public partial class PlayDesk
             DuelStep.Block when selectedAttacker is Guid id=>M("SelectBlock",bot.Find(id)?.Copy.Name??""),
             DuelStep.Result=>match.Mode+" · "+EventText(match.Log.Last()),
             _ when match.Choice==Decision.Discard=>match.DiscardPrompt,
+            _ when match.PendingSearch!=null=>"Search Library · clique sur ta Library ou appuie sur N pour reprendre le choix.",
             _ when match.Choice!=Decision.None=>"Choix en attente · N pour revenir",
+            _ when match.StackItems.LastOrDefault() is {Human:true,Effect.Plan.Steps:[{Search:not null}]} tutor=>
+                tutor.Source.Copy.Name+" sur le Stack · N · Pass Priority pour ouvrir la recherche si l’IA passe aussi. Aucune pioche requise.",
             _ when match.StackItems.LastOrDefault() is {} head=>"Stack · "+(head.Human?"Toi":"IA")+" · "+head.Source.Copy.Name+" · "+TrainingMatch.EffectLabel(head)+
                 (match.BotPassed?"   |   L’IA a passé. Réponds ou appuie sur N pour résoudre ce seul élément.":"   |   Réponds ou appuie sur N. Si l’IA passe aussi, seul cet élément se résout."),
             _ when match.Declaring=>match.Step==DuelStep.Attack?"Clique sur les attaquants, puis confirme.":"Choisis un attaquant puis un ou plusieurs bloqueurs.",
@@ -217,7 +220,7 @@ public partial class PlayDesk
         var match=duel!;
         async Task<PlayCard?> ChooseUnit(string key,Guid except)
         {
-            var choices=game.In(Field).Where(c=>match.Creature(c) && c.Id!=except && (key!="Recipient" || match.CanTarget(game,c))).ToArray();
+            var choices=game.In(Field).Where(c=>match.Creature(c) && c.Id!=except && (key!="Recipient" || match.CanTarget(game,c,source))).ToArray();
             if(choices.Length==0) {message=M("NoVictim");Render();return null;}
             var names=choices.Select((c,i)=>$"{i+1}  ·  {c.Copy.Name}   {match.Power(c)}/{match.Health(c)}").ToArray();
             var selection=await Select(M(key),names);
@@ -298,8 +301,12 @@ public partial class PlayDesk
         {
             list.Add(new(M("EnemyLife"),()=>Choose(M("EnemyLife"),new[]{-5,-1,1,5}
                 .Select(n=>new Choice(n.ToString("+0;-0"),()=>Apply(()=>m.Bot.Adjust(n)))).ToList())));
-            list.Add(new(M("ManualDraw"),()=>Apply(()=>game.Draw())));
-            list.Add(new(M("Shuffle"),()=>Apply(game.Shuffle)));
+            if(m.CanCorrectLibrary)
+            {
+                list.Add(new(M("ManualDraw"),()=>Apply(()=>game.Draw())));
+                list.Add(new(M("Shuffle"),()=>Apply(game.Shuffle)));
+            }
+            else if(m.SearchOnStack) list.Add(new("Search Library · reprendre",()=>Browse(Library)));
         }
         if(m.Step!=DuelStep.Result)
             list.Add(new(M("Concede"),async ()=>{

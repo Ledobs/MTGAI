@@ -18,7 +18,7 @@ public partial class PlayDesk
         message="";
         Drawer.IsVisible=false;
         Render();
-        if(duel?.Choice is Decision.Order or Decision.Artist or Decision.RecoverTarget or Decision.ProgramMode or Decision.ProgramTarget or Decision.ProgramOption) Pending();
+        if(duel is {Choice:not Decision.None}) Pending();
     }
     async Task<string?> Select(string title,IEnumerable<string> items)
     {
@@ -96,6 +96,8 @@ public partial class PlayDesk
             if(c.Zone==Reserve || c.Zone!=Field && !duel.Assisted) return choices;
             if(c.Zone!=Field)
             {
+                if(c.Zone==Library && duel.CanCorrectLibrary)
+                    choices.Add(new("Placer sur le dessus de la Library · sans piocher",()=>ExecuteDuel(()=>duel.CorrectLibraryTop(c.Id))));
                 Move("ToHand",Hand,"H");
                 if(c.Commander) Move("Command",PlayZone.Command,"C");
                 return choices;
@@ -170,7 +172,21 @@ public partial class PlayDesk
     void Browse(PlayZone zone)
     {
         ClearPointer();
-        if(duel is {Assisted:false} && zone==Library) {message="Library privée · ordre masqué.";Render();return;}
+        if(zone==Library && duel is {} match)
+        {
+            if(match.Choice!=Decision.None) {Drawer.IsVisible=false;Pending();return;}
+            if(match.SearchOnStack)
+            {
+                var body=new VerticalStackLayout{Spacing=10};
+                body.Add(Line("Search Library · en attente de résolution","#FFCB91",21));
+                body.Add(Line("Sommet du Stack · "+match.StackItems[^1].Source.Copy.Name+
+                    ". Après deux passes, seul le sommet se résout. La recherche s’ouvre à la résolution du tutor."));
+                body.Add(DuelButton("N · Pass Priority",()=>{CloseOverlay();AdvanceMatch();},true));
+                body.Add(DuelButton("Retour au plateau",CloseOverlay));
+                Overlay(body);return;
+            }
+        }
+        if(duel is {Assisted:false} && zone==Library) {message=duel.KnownLibraryTop is {} top?"Top · "+top.Copy.Name+" · reste de la Library masqué.":"Library privée · ordre masqué.";Render();return;}
         browsing=zone;
         Mix.IsVisible=zone==Library && duel==null;
         Drawer.IsVisible=false;

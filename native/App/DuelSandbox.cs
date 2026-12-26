@@ -13,7 +13,7 @@ public partial class PlayDesk
             var cache=Path.Combine(Path.GetTempPath(),"ReplenishDuelImages");
             Directory.CreateDirectory(cache);
             CardPhoto.Network=new(new ScryfallStore(Path.Combine(cache,"empty.sqlite")),cache);
-            var data=new AnalysisSources(dir);
+            var data=new AnalysisSources(dir){Rules=new(Path.Combine(dir,"..","rules20"))};
             await Task.Run(()=>data.Load(false,default,true));
             var lines=ListImport.Parse(File.ReadAllText(Directory.GetFiles(dir,"*MoxField*.txt").First())).Lines;
             lines[0]=lines[0] with {Zone=DeckZone.Commander};
@@ -21,7 +21,7 @@ public partial class PlayDesk
             var other=TrainingLibrary.Included.First(d=>d.Name.Contains("Rograkh Silas Storm Combo"));
             if(mode=="precon") other=TrainingLibrary.Included.First(d=>d.Source=="SCD");
             if(mode=="local") other=player;
-            if(mode=="draw") other=new TrainingDeck("Témoin","",[new DeckLine("Forest",99,"","","nonfoil",DeckZone.Main),lines[0]]);
+            if(mode is "draw" or "tutors") other=new TrainingDeck("Témoin","",[new DeckLine("Forest",99,"","","nonfoil",DeckZone.Main),lines[0]]);
             if(mode=="60") player=other=TrainingLibrary.Included.First(d=>d.Fits(false));
             if(mode=="zones")
                 player=player with {Lines=lines.Select(l=>l.Name=="Culling the Weak"?l with {Name="Eternal Scourge",Code="",Number=""}:l).ToArray()};
@@ -37,6 +37,20 @@ public partial class PlayDesk
                     ("Eternal Scourge",Exile),("Bojuka Bog",Hand)})
                     t.Move(t.In(Library).First(c=>c.Copy.Name==name).Id,zone);
                 m.Advance();
+            }
+            if(mode=="tutors")
+            {
+                var t=m.You;
+                foreach(var c in t.In(Hand)) t.Move(c.Id,Library,bottom:true);
+                int col=0;
+                foreach(var name in new[]{"Swamp","Swamp","Forest","Forest"})
+                    t.Move(t.In(Library).First(c=>c.Copy.Name==name).Id,Field,.43+col++*.105,.6);
+                foreach(var name in new[]{"Vampiric Tutor","Worldly Tutor","Demonic Tutor"})
+                    t.Move(t.In(Library).First(c=>c.Copy.Name==name).Id,Hand);
+                m.Stops.Add(DuelStep.Draw);
+                m.Advance();
+                if(m.Step==DuelStep.Upkeep) m.Advance();
+                m.Assist();
             }
             if(mode=="tutor")
             {

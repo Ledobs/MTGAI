@@ -85,6 +85,9 @@ public partial class PlayDesk
                 body.Add(DuelButton("Passer",()=>Refresh(m.LibraryDraw(false))));
             }
             else if(m.Choice==Decision.SelectCards) LibrarySelect(body,m,()=>Refresh(""));
+            else if(m.Choice==Decision.PlayerSacrifice)
+                foreach(var candidate in m.You.In(Field).Where(m.Creature))
+                    body.Add(DuelButton("Sacrifice · "+candidate.Copy.Name,()=>Refresh(m.ChooseSacrifice(candidate.Id))));
             else if(m.Choice==Decision.Discard)
             {
                 body.Add(Line(m.DiscardPrompt));
@@ -105,7 +108,7 @@ public partial class PlayDesk
                 body.Add(DuelButton("Proliferate",()=>Refresh(m.Proliferate([..selected]))));
             }
             else if(m.Choice==Decision.ProgramTarget)
-                foreach(var o in m.ProgramTargets(true,m.AwaitingTarget!.Effect.Plan!))
+                foreach(var o in m.ProgramTargets(true,m.AwaitingTarget!.Effect.Plan!,m.AwaitingTarget.Source))
                     body.Add(DuelButton("Target · "+o.Name,()=>Refresh(m.SelectProgramTarget(o.Id))));
             else if(m.Choice==Decision.ProgramOption)
             {
@@ -120,10 +123,15 @@ public partial class PlayDesk
                 body.Add(DuelButton(m.StackItems.Count>0?"Pass Priority":"Continuer",()=>Refresh(m.Advance()),true));
                 foreach(var (source,a) in m.Activations(m.You))
                 {
-                    if(a.Plan!.Cost?.Offering==null)
-                        body.Add(DuelButton(a.Plan.Description,()=>Buttons(m.ProgramTargets(true,a.Plan),id=>m.ActivatePlan(source.Id,a,id))));
+                    if(a.Plan!.Cost is {Quantity:>1} or {DiscardCard:true} || a.Plan.Players!=null)
+                        body.Add(Line(a.Clause+" · Coût et choix à essayer dans le duel complet."));
+                    else if(a.Plan.Cost?.Offering==null)
+                        body.Add(DuelButton(a.Plan.Description,()=>Buttons(m.ProgramTargets(true,a.Plan,source),id=>m.ActivatePlan(source.Id,a,id))));
                     else foreach(var food in m.Offerings(m.You,source,a))
-                        body.Add(DuelButton(a.Plan.Description+" · "+food.Copy.Name,()=>Buttons(m.ProgramTargets(true,a.Plan),id=>m.ActivatePlan(source.Id,a,id,food.Id))));
+                    {
+                        body.Add(DuelButton(a.Plan.Description+" · "+food.Copy.Name,()=>Buttons(m.ProgramTargets(true,a.Plan,source),id=>m.ActivatePlan(source.Id,a,id,food.Id))));
+                        if(a.Plan.OptionalTarget) body.Add(DuelButton("Sans cible · Sacrifice "+food.Copy.Name,()=>Refresh(m.ActivatePlan(source.Id,a,null,food.Id))));
+                    }
                 }
             }
             body.Add(targets);

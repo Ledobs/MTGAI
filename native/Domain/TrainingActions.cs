@@ -13,7 +13,7 @@ public sealed partial class TrainingMatch
     {
         var op=mode??SpellEffect(c);
         bool human=PlayableBy(You,c.Id)!=null && !Borrowed(Bot,c);
-        if(op.Plan is {} program) return ProgramTargets(human,program);
+        if(op.Plan is {} program) return ProgramTargets(human,program,c);
         if(op.Code==Op.PullExiled) return You.In(Exile).Concat(Bot.In(Exile))
             .Select(p=>new TargetOption(p.Id,Who(Controller(p)==You)+" · "+p.Copy.Name)).ToArray();
         if(op.Code==Op.CounterAbility) return stack.AsEnumerable().Reverse().Where(i=>!i.Spell)
@@ -26,7 +26,7 @@ public sealed partial class TrainingMatch
         foreach(var t in new[]{You,Bot})
             foreach(var p in t.In(Field))
             {
-                if(!CanTarget(Side(human),p)) continue;
+                if(!CanTarget(Side(human),p,c)) continue;
                 string type=p.EnchantmentOnly?"Enchantment":p.Definition?.CardType??Rules(p)?.Type??"";
                 if(op.Clause.Contains("nonland permanent") && !IsLand(p) || op.Clause.Contains("target permanent") ||
                     op.Clause.Contains("creature") && Creature(p) || op.Clause.Contains("enchantment") && type.Contains("Enchantment")
@@ -131,12 +131,13 @@ public sealed partial class TrainingMatch
             if(extras?.PayLife==true) Lose(owner,DiscardOrLife(c));
             if(extras?.Discard is Guid discarded) DiscardOne(owner,owner.Find(discarded)!,false);
             if(c.Zone==Command) casts[c.Id]=casts.GetValueOrDefault(c.Id)+1;
-            Trace(Who(human)+" · "+c.Copy.Name+" "+plan!.Cost+(mode==null?"":" · "+mode.Plan!.Summary())+targetName,
-                rule+(alternative?" · coût alternatif":plan.Cost=="{0}"?" · 107.4d · 118.5a":""),(c.Zone==Command?"Command Zone":c.Zone.ToString())+" → Stack · "+plan.Explanation,script.Version,tactic);
             owner.Move(c.Id,PlayZone.Stack);
             stack.Add(new(human,c,mode??effect,target,true,x,y,
                 Amount:Can(c,Op.Tribute)?Power(owner.Find(sacrifice!.Value)!):variable,
                 TargetInstance:targetInstance,Offspring:extras?.Offspring==true){Group=[..group]});
+            Trace(Who(human)+" · "+c.Copy.Name+" "+plan!.Cost+(mode==null?"":" · "+mode.Plan!.Summary())+targetName,
+                rule+(alternative?" · coût alternatif":plan.Cost=="{0}"?" · 107.4d · 118.5a":""),(c.Zone==Command?"Command Zone":c.Zone.ToString())+" → Stack · "+plan.Explanation,
+                Rules(c)?.FrontText??script.Version,tactic,stack[^1],human);
             if(Can(c,Op.Tribute))
             {
                 Leave(owner,owner.Find(sacrifice!.Value)!,sacrifice:true);
@@ -197,7 +198,7 @@ public sealed partial class TrainingMatch
             return;
         }
         bool legal=item.Target==null || (item.TargetInstance==null || Find(item.Target.Value)?.Instance==item.TargetInstance) && (item.Spell?Targets(c).Any(x=>x.Id==item.Target):
-            item.Effect.Code==Op.Artist || t.Find(item.Target.Value) is {Zone:Field} unit && Creature(unit) && CanTarget(t,unit));
+            item.Effect.Code==Op.Artist || t.Find(item.Target.Value) is {Zone:Field} unit && Creature(unit) && CanTarget(t,unit,c));
         if(legal && item.Effect.Counter!=null){ResolveCounter(item);return;}
         stack.RemoveAt(stack.Count-1);
         if(item.Spell)
@@ -366,7 +367,7 @@ public sealed partial class TrainingMatch
         if(op.Code==Op.Grow)
         {
             if(source.Id==victim || source.Tapped || Sick(source)) return Refuse("NotReadyDina","302.6");
-            if(target is not Guid id || owner.Find(id) is not {Zone:Field} gain || !Creature(gain) || !CanTarget(owner,gain)) return Refuse("Cannot","601.2c");
+            if(target is not Guid id || owner.Find(id) is not {Zone:Field} gain || !Creature(gain) || !CanTarget(owner,gain,source)) return Refuse("Cannot","601.2c");
             cost=Payment(owner,source,ability:true);
             if(cost==null) return Refuse("NeedMana","601.2h");
         }

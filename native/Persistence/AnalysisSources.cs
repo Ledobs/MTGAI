@@ -7,6 +7,8 @@ namespace DeckLab.Persistence;
 // Public data only. Neither deck lists nor collection identifiers are sent to these hosts.
 public sealed class AnalysisSources(string directory)
 {
+    public string OraclePath=>Path.Combine(directory,"oracle.gz");
+    public RulesIndex Rules {get;init;}=RulesIndex.Local;
     public Dictionary<string,OracleCard> Cards { get; private set; }=new(StringComparer.OrdinalIgnoreCase);
     public Recipe[] Recipes {get; private set;}=[];
     public DateTime? OracleDate => Stamp("oracle.gz");

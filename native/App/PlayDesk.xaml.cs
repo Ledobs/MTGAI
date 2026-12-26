@@ -190,6 +190,11 @@ public partial class PlayDesk : ContentView
                         new(area.Left,area.Bottom-20,cw,20),1002);
                 }
             }
+            else if(zone==Library && duel?.KnownLibraryTop is {} known)
+            {
+                Put(known,rect);
+                Place(Panel(TextLine("Top · privé",12),"#9AEDD5","#123832"),new(rect.Left,rect.Bottom-20,cw,20),1002);
+            }
             else if(cards.Length>0 && zone!=Library) Put(cards[^1],rect);
             else
             {

@@ -26,7 +26,7 @@ public class DuelReplayTests(Xunit.Abstractions.ITestOutputHelper output)
                 .Select(l=>TrainingOracle.Compile(data.Cards[DeckStudy.Canonical(l.Name)])).ToArray();
             if(list==player)
             {
-                string[] expected=["Pest Infestation","Bitter Triumph","The Sackville-Bagginses","Starscape Cleric","South Wind Avatar","Gyome, Master Chef","The Meathook Massacre","Creakwood Liege",
+                string[] expected=["Priest of Forgotten Gods","Yawgmoth, Thran Physician","Pest Infestation","Bitter Triumph","The Sackville-Bagginses","Starscape Cleric","South Wind Avatar","Gyome, Master Chef","The Meathook Massacre","Creakwood Liege",
                     "Wight of the Reliquary","Cabal Coffers","Mirri's Guile","Nykthos, Shrine to Nyx","Asceticism","Cauldron of Essence",
                     "Attrition","Hapatra, Vizier of Poisons","Dina's Guidance","Assassin's Trophy","Gorma, the Gullet","Toxic Deluge",
                     "Twilight Mire","Mazirek, Kraul Death Priest","Awakening Zone","Jadar, Ghoulcaller of Nephalia"];
@@ -37,6 +37,8 @@ public class DuelReplayTests(Xunit.Abstractions.ITestOutputHelper output)
                 }
                 foreach(var card in scripts.Where(s=>s.Has(Op.Unknown))) output.WriteLine(card.Face+" · "+card.Missing);
             }
+            scripts=scripts.DistinctBy(s=>s.Face,StringComparer.OrdinalIgnoreCase).ToArray();
+            if(list==player) Assert.Equal(80,scripts.Length);
             var clauses=scripts.SelectMany(s=>s.Instructions).ToArray();
             output.WriteLine($"{list.Name} · {scripts.Length} lignes · {scripts.Count(s=>s.Status=="Pris en charge")} reconnues · {scripts.Count(s=>s.Status=="Partiel")} partielles · {scripts.Count(s=>s.Status=="Inconnu")} inconnues · {clauses.Count(c=>c.Code!=Op.Unknown)}/{clauses.Length} clauses");
         }

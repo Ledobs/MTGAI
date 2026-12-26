@@ -95,10 +95,15 @@ public sealed partial class TrainingMatch
     int StaticBonus(PlayCard c,bool toughness)=>StaticEffects(c).Where(e=>e.Kind==EffectKind.Raise)
         .Sum(e=>(toughness?e.Toughness:e.Amount)*(e.Scale==Measure.GraveCreatures?Controller(c).In(Graveyard).Count(Creature):1));
 
-    public bool CanTarget(PracticeTable caster,PlayCard card)=>card.Zone==Field && !Has(card,"Shroud") &&
+    bool ProtectedFrom(PlayCard card,PlayCard source)=>Abilities(card).Any(a=>a.Code==Op.Protection &&
+        !source.EnchantmentOnly && (source.Definition?.Type.Split(' ').Contains(a.Activation)==true ||
+            source.Definition==null && Rules(source)?.Type.Split(" // ")[0].Split('—').Skip(1).Any(s=>s.Split(' ').Contains(a.Activation))==true));
+    public bool CanTarget(PracticeTable caster,PlayCard card,PlayCard? source=null)=>card.Zone==Field &&
+        (source==null || !ProtectedFrom(card,source)) && !Has(card,"Shroud") &&
         (Controller(card)==caster || !Has(card,"Hexproof"));
-    public TargetOption[] ProgramTargets(bool human,OraclePlan plan)
+    public TargetOption[] ProgramTargets(bool human,OraclePlan plan,PlayCard? source=null)
     {
+        if(source!=null) return ProgramTargets(human,plan).Where(t=>Find(t.Id) is not {Zone:Field} c || !ProtectedFrom(c,source)).ToArray();
         var owner=Side(human);
         List<TargetOption> list=[];
         switch(plan.Target)
@@ -125,7 +130,7 @@ public sealed partial class TrainingMatch
         }
         return list.ToArray();
     }
-    public StackItem? AwaitingTarget=>stack.FirstOrDefault(i=>i.Human && !i.Spell && i.Target==null && i.Effect.Plan is {Target:not Aim.None});
+    public StackItem? AwaitingTarget=>stack.FirstOrDefault(i=>i.Human && !i.Spell && i.Target==null && i.Effect.Plan is {Event:not Signal.Activate,Target:not Aim.None});
     StackItem Bind(StackItem item,Guid id)
     {
         Trace(item.Source.Copy.Name+" → "+(id==Self?"Toi":id==Rival?"IA":Find(id)?.Copy.Name),"603.3d",oracle:item.Effect.Clause);
@@ -135,7 +140,7 @@ public sealed partial class TrainingMatch
     public string SelectProgramTarget(Guid id)
     {
         if(Choice!=Decision.ProgramTarget || AwaitingTarget is not {} item ||
-            !ProgramTargets(true,item.Effect.Plan!).Any(o=>o.Id==id)) return Refuse("Cannot","603.3d");
+            !ProgramTargets(true,item.Effect.Plan!,item.Source).Any(o=>o.Id==id)) return Refuse("Cannot","603.3d");
         Remember("la cible de "+item.Source.Copy.Name);
         int i=stack.IndexOf(item);
         stack[i]=Bind(item,id);Choice=Decision.None;Pump();return "";
@@ -145,7 +150,7 @@ public sealed partial class TrainingMatch
         for(int i=0;i<stack.Count;i++)
         {
             var item=stack[i];
-            if(item.Spell || item.Target!=null) continue;
+            if(item.Spell || item.Target!=null || item.Effect.Plan?.Event==Signal.Activate) continue;
             if(item.Effect.Plan is {Modal:true})
             {
                 var modes=Variants(item.Effect).Where(m=>LegalMode(item.Human,m)).ToArray();
@@ -158,7 +163,7 @@ public sealed partial class TrainingMatch
                 stack[i]=item=BindMode(item,item.Human?modes[0]:modes.MaxBy(m=>ModeValue(m.Plan!))!);
             }
             if(item.Effect.Plan is not {Target:not Aim.None} plan) continue;
-            var legal=ProgramTargets(item.Human,plan);
+            var legal=ProgramTargets(item.Human,plan,item.Source);
             if(legal.Length==0)
             {
                 Trace(item.Source.Copy.Name+" · aucune cible légale","603.3d",oracle:item.Effect.Clause);
@@ -183,7 +188,7 @@ public sealed partial class TrainingMatch
         var p=item.Effect.Plan!;
         var owner=Side(item.Human);
         var source=item.Source;
-        bool legal=p.Target==Aim.None || item.Target is Guid key && ProgramTargets(item.Human,p).Any(t=>t.Id==key)
+        bool legal=p.Target==Aim.None || p.OptionalTarget && item.Target==null || item.Target is Guid key && ProgramTargets(item.Human,p,item.Source).Any(t=>t.Id==key)
             && Find(key)?.Instance==item.TargetInstance;
         if(item.Group.Length>0)
         {
@@ -214,12 +219,13 @@ public sealed partial class TrainingMatch
             stack.Remove(item);
             if(item.Spell) ToGrave(owner,source);
             Trace(source.Copy.Name+(!legal?" · cible devenue illégale":!condition?" · condition non remplie à la résolution":" · choix refusé"),
-                !legal?"608.2b":!condition?"603.4 · 608.2a":"608.2",p.Description,item.Effect.Clause);
+                !legal?"608.2b":!condition?"603.4 · 608.2a":"608.2",p.Description,item.Effect.Clause,action:item);
         }
         else
         {
-            Trace("Résolution · "+source.Copy.Name+" · "+p.Summary(item.Amount),"608.2",p.Description,item.Effect.Clause);
-            RunSteps(item,0,[]);
+            Trace("Résolution · "+source.Copy.Name+" · "+p.Summary(item.Amount),item.Group.Length>0?"608.2b · 608.2c":"608.2c",p.Description,item.Effect.Clause,action:item);
+            if(p.Players!=null) ResolvePlayerSacrifice(item);
+            else RunSteps(item,0,[]);
         }
     }
     void ExecuteEffect(StackItem item,Effect e,PracticeTable owner,HashSet<Guid> lethal)
@@ -272,7 +278,7 @@ public sealed partial class TrainingMatch
                 foreach(var c in owner.In(Library).Take(n)) ToGrave(owner,c);
                 break;
             case EffectKind.MinusCounter:
-                AddMinusCounters(owner,selected!,n);
+                if(selected!=null) AddMinusCounters(owner,selected,n);
                 break;
             case EffectKind.TeamCounters:
                 foreach(var creature in owner.In(Field).Where(Creature)) AddCounters(creature,n);
@@ -294,6 +300,7 @@ public sealed partial class TrainingMatch
                 else if(SameObject(owner,source)) AddCounters(source,n);
                 break;
             case EffectKind.Damage:
+                if(selected!=null && ProtectedFrom(selected,source)) break;
                 if(selected==null) Lose(id==Self?You:id==Rival?Bot:other,n);
                 else
                 {

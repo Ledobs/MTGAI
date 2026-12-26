@@ -250,6 +250,39 @@ public partial class PlayDesk
         if(duel.Step==DuelStep.Result) body.Add(Line("Graine de la série · "+duel.Seed));
         DeckLinks(body,duel.Opponent,Journal);
         body.Add(DuelButton("Interpréter une carte",()=>OracleDesk(Journal)));
+        var info=Line(analysis.Rules.Ready?"Index de règles disponible hors ligne":"Index absent · actualise les sources pour vérifier les citations.");
+        body.Add(info);
+        var oracle=analysis.Cards;
+        var lists=new[]{duel.Player,duel.Opponent};
+        async Task UpdateQueue()
+        {
+            try
+            {
+                await Task.Run(()=>analysis.Rules.QueueMissing(lists.SelectMany(d=>d.Lines)
+                    .Select(l=>oracle.GetValueOrDefault(DeckStudy.Canonical(l.Name))).OfType<OracleCard>()));
+            }
+            catch(Exception ex){info.Text="File de clauses indisponible · "+ex.Message;}
+        }
+        if(analysis.Rules.Ready) _=UpdateQueue();
+        var update=DuelButton("Actualiser les règles et les rulings",()=>{});
+        CancellationTokenSource? job=null;
+        update.Clicked+=async (_,_)=>{
+            if(job!=null){job.Cancel();return;}
+            using var cts=new CancellationTokenSource();
+            job=cts;
+            update.Text="Annuler l’indexation";
+            info.Text="Import des données publiques de Wizards et Scryfall…";
+            try
+            {
+                await analysis.Rules.Update(analysis.OraclePath,cts.Token);
+                info.Text="Sources vérifiées et indexées · "+TrainingMatch.RulesEdition;
+                await UpdateQueue();
+            }
+            catch(OperationCanceledException){info.Text="Import interrompu. Dernier index conservé.";}
+            catch(Exception ex){info.Text="Import impossible · "+ex.Message+" · dernier index conservé.";}
+            finally {job=null;update.Text="Actualiser les règles et les rulings";}
+        };
+        body.Add(update);
         body.Add(DuelButton(deck+" · couverture",()=>LocalDeck(duel.Player,Journal)));
         int page=0;
         var rows=new VerticalStackLayout{Spacing=6};
@@ -276,24 +309,34 @@ public partial class PlayDesk
         b.Add(Line(EventText(e),"#FFCB91",21));b.Add(Line(e.Context));
         var q=new Entry{Placeholder="Ta question sur cette action",TextColor=Colors.White};
         var answer=Line("","#9BEFD4",17);
-        void Reply(string question)
+        int request=0;
+        var sources=new VerticalStackLayout{Spacing=6};
+        async void Reply(string question)
         {
-            var text=question.ToLowerInvariant();
-            answer.Text=text.Contains("coût") || text.Contains("pay") || text.Contains("mana")?
-                (e.Detail==""?"Aucun paiement vérifié dans cet événement.":e.Detail):
-                text.Contains("pourquoi") || text.Contains("tactique")?
-                (e.Tactic==""?"Motif tactique non consigné.":e.Tactic):
-                text.Contains("permis") || text.Contains("légal") || text.Contains("règle")?
-                (e.Key=="Refused"?"Action refusée. "+EventText(e):DuelRulings.Explain(e)):
-                "Réponse non vérifiée. L’index local distingue permission, paiement et tactique.";
+            int serial=++request;
+            sources.Clear();
+            try
+            {
+                var result=await Task.Run(()=>DuelAnswers.Explain(analysis.Rules,e,question));
+                if(serial!=request) return;
+                answer.Text=result.Text;
+                if(analysis.OracleDate is DateTime date && result.Citations.Any(h=>h.Kind=="Oracle" &&
+                    string.CompareOrdinal(h.Date,date.ToUniversalTime().ToString("yyyy-MM-dd"))<0))
+                    answer.Text+="\nIndex Oracle antérieur au cache. Actualise les sources.";
+                foreach(var hit in result.Citations)
+                {
+                    sources.Add(DuelButton(hit.Kind+" · "+hit.Section+" · "+hit.Date+" ↗",()=>OpenUrl(hit.Url)));
+                    sources.Add(Line(hit.Body,"#CAD3E3",14));
+                }
+            }
+            catch(Exception ex) { if(serial==request) answer.Text="Index inaccessible · "+ex.Message; }
         }
         b.Add(q);b.Add(DuelButton("Poser la question",()=>Reply(q.Text??"")));
         foreach(var label in new[]{"Est-ce permis ?","Comment le coût a-t-il été payé ?","Pourquoi l’IA a-t-elle fait ce choix ?"})
             b.Add(DuelButton(label,()=>Reply(label)));
-        b.Add(answer);Reply("permis");
+        b.Add(answer);b.Add(sources);Reply("permis");
         if(e.Key=="Refused") b.Add(Line(DuelRulings.Explain(e)));
-        b.Add(Line(e.Detail+"\n"+e.Oracle));
-        b.Add(DuelButton(TrainingMatch.RulesEdition+" · "+(e.Rule==""?"référence non vérifiée":e.Rule),()=>OpenUrl(TrainingMatch.RulesUrl)));
+        if(e.Oracle!="") b.Add(Line("Oracle consigné · "+e.Oracle));
         if((EventText(e)+e.Oracle).Contains("Pest Rescuer")) b.Add(DuelButton("Pest Rescuer · Wizards",()=>OpenUrl("https://magic.wizards.com/en/news/feature/secrets-of-strixhaven-release-notes")));
         if((EventText(e)+e.Oracle).Contains("Sylvan Library")) b.Add(DuelButton("Dominaria Remastered · p. 34–35",()=>OpenUrl(TrainingMatch.LibraryUrl)));
         Overlay(b);

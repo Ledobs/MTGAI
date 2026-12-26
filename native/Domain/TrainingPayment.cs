@@ -165,7 +165,7 @@ public sealed partial class TrainingMatch
         if(direct.Any(id=>owner.Find(id) is not {Zone:Field,Tapped:false}))
             throw new InvalidOperationException("Les sources de mana doivent être disponibles chez le payeur.");
         if(plan.Uses.Length!=0 || plan.Cost is not ("{0}" or ""))
-            Trace(Who(plan.Human)+" · Paiement · "+plan.Explanation,"601.2h · 605.3b");
+            Trace(Who(plan.Human)+" · Paiement · "+plan.Explanation,"601.2h · 605.3b",plan.Explanation,payer:plan.Human);
         foreach(var id in direct)
         {
             owner.Change(id,tap:true);

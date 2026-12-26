@@ -5,6 +5,18 @@ namespace DeckLab.Domain;
 public sealed partial class TrainingMatch
 {
     // The source stays on the stack until the player has finished searching. No priority in between.
+    public PlayCard? KnownLibraryTop=>You.KnownTop;
+    public bool SearchOnStack=>stack.Any(i=>!i.Waiting && i.Effect.Plan?.Steps.Any(s=>s.Search!=null)==true);
+    public bool CanCorrectLibrary=>Assisted && Priority && !SearchOnStack;
+    public string CorrectLibraryTop(Guid id)
+    {
+        if(!CanCorrectLibrary || You.Find(id) is not {Zone:Library} card) return Refuse("Cannot","117.2e");
+        Remember("le dessus de la Library");
+        exposure++;
+        You.PutKnownTop(card);
+        Trace("Correction assistée · une carte → Top of Library",detail:"Sans pioche, sans mélange et sans changement de zone.");
+        return "";
+    }
     StackItem SearchItem=>stack.Last(i=>!i.Waiting);
     static bool HumanLibrary(StackItem item)=>item.Human!=item.Effect.Plan!.Steps[^1].Search!.ForOpponent;
     void SkipSearch(StackItem item)
@@ -35,7 +47,13 @@ public sealed partial class TrainingMatch
         bool human=control==null?HumanLibrary(item):!HumanLibrary(item);
         if(control!=null) Trace(control.Copy.Name+" · "+Who(human)+" choisit dans la Library de "+Who(HumanLibrary(item)),"722",oracle:Rules(control)!.Text);
         exposure++;
-        if(human){Choice=Decision.Search;return;}
+        if(human)
+        {
+            Choice=Decision.Search;
+            Trace("Search Library · "+item.Source.Copy.Name+" · choix en attente","117.2e · 701.23a",
+                spec.Restricted?"Tu peux ne rien trouver.":"Choisis une carte si la Library en contient.",item.Effect.Clause,action:item);
+            return;
+        }
         var cards=EligibleCards(item,spec);
         // A search is the only point at which the agent may inspect these candidates.
         var pick=cards.MaxBy(c=>(Program(c.Copy.Name)?.Has(Op.Unknown)==false?6:0)+
@@ -48,18 +66,19 @@ public sealed partial class TrainingMatch
         if(graveyard && (!spec.HandOrGrave || id==null || SearchExiles)) return Refuse("Cannot","608.2");
         var options=SearchOptions;
         var card=options.FirstOrDefault(p=>p.Id==id);
-        if(id!=null?card==null:!spec.Restricted && options.Length>0) return Refuse("Cannot","701","Choisis une carte admissible.");
+        if(id!=null?card==null:!spec.Restricted && options.Length>0) return Refuse("Cannot",id!=null?"701.23a":"701.23d","Choisis une carte admissible.");
         Remember("le choix dans la Library");
         Choice=Decision.None;
-        FinishSearch(SearchItem,graveyard?spec with {Destination=Graveyard,HandOrGrave=false}:spec,card);
+        resolving=true;
+        try { FinishSearch(SearchItem,graveyard?spec with {Destination=Graveyard,HandOrGrave=false}:spec,card); }
+        finally { resolving=false; }
         Pump();return "";
     }
     void FinishSearch(StackItem item,SearchSpec spec,PlayCard? selected)
     {
         var t=Side(HumanLibrary(item));
         var replacement=Replacement(item);
-        stack.Remove(item);
-        Trace("Résolution · "+item.Source.Copy.Name+" · "+spec.Label,"608.2",oracle:item.Effect.Clause);
+        int before=t.Life;
         bool top=spec.Destination==Library && replacement==null;
         if(selected==null) Trace("Search · aucune carte trouvée","701");
         else if(replacement!=null)
@@ -81,16 +100,22 @@ public sealed partial class TrainingMatch
                 Review(selected);
             }
         }
-        t.Shuffle();
-        Trace(Who(HumanLibrary(item))+" · Shuffle Library","701");
-        if(selected!=null && top)
-        {
-            // Only the order changes. Keep the chosen card in the Library throughout.
-            t.Move(selected.Id,Library);
-            Trace((spec.Reveal?selected.Copy.Name:"Une carte")+" → Top of Library","608.2");
-        }
+        t.ShuffleExcept(top?selected:null,t==You && (spec.Reveal || !Bot.In(Field).Any(c=>HasEffect(c,EffectKind.ControlSearch))));
         if(spec.LifeLoss>0) Lose(t,spec.LifeLoss);
+        stack.Remove(item);
         if(item.Spell) ToGrave(Side(item.Human),item.Source);
+        string result=selected==null?"Aucune carte trouvée · Shuffle":
+            replacement!=null?"Exile à la place · Shuffle":
+            top?"Shuffle · "+(spec.Reveal?selected.Copy.Name:"Une carte")+" → Top of Library":
+            (spec.Reveal || spec.Destination is Field or Graveyard?selected.Copy.Name:"Une carte")+" → "+
+                (spec.Destination==Field?"Battlefield":spec.Destination.ToString())+" · Shuffle";
+        var rule=(spec.Restricted?"701.23b":"701.23d")+(spec.Reveal?"":" · 701.23e")+
+            (top && selected!=null?" · 701.24b":" · 701.24a")+(replacement!=null?" · 614.1":"");
+        Trace("Résolution · "+item.Source.Copy.Name+" · "+result+
+            (spec.LifeLoss>0?$" · {Who(t==You)} {before} → {t.Life} PV":""),rule,
+            (top && selected!=null?"La carte reste dans la Library. Elle sera piochée si le dessus ne change pas. ":"")+
+            (spec.LifeLoss>0?$"Perte de {spec.LifeLoss} PV à la résolution.":""),
+            item.Effect.Clause,action:item);
         Deaths();
     }
     bool Borrowed(PracticeTable player,PlayCard c)=>c.Zone==Exile && c.PlayByOpponent && Side(player!=You).Find(c.Id)!=null;

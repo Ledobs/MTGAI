@@ -16,36 +16,54 @@ public sealed partial class TrainingMatch
             cost.Sorcery && (owner!=Active || Step is not (DuelStep.Main or DuelStep.Second) || stack.Count!=0) ||
             source.Zone!=plan.Zone || plan.Once && usedTriggers.Contains((source.Id,source.Instance,ability)) ||
             cost.Tap && (source.Tapped || Sick(source)) || cost.Life>owner.Life ||
-            plan.Target!=Aim.None && ProgramTargets(owner==You,plan).Length==0) return false;
+            cost.DiscardCard && owner.Hand.Count==0 ||
+            !plan.OptionalTarget && plan.Target!=Aim.None && ProgramTargets(owner==You,plan,source).Length==0) return false;
         if(cost.Offering!=null)
         {
             var options=Offerings(owner,source,ability);
-            if(offering==null?options.Length==0:!options.Any(c=>c.Id==offering)) return false;
+            if(options.Length<cost.Quantity || offering!=null && !options.Any(c=>c.Id==offering)) return false;
         }
         else if(offering!=null) return false;
         payment=Payment(owner,source,ability:true,activation:cost.Mana,exclude:cost.Tap || cost.Sacrifice?source.Id:null,
             reserved:offering);
         return payment!=null && payment.Uses.Sum(u=>u.PayLife)+cost.Life<=owner.Life;
     }
-    public string ActivatePlan(Guid id,Instruction ability,Guid? target=null,Guid? offering=null)=>ActivatePlan(You,id,ability,target,offering);
-    string ActivatePlan(PracticeTable t,Guid id,Instruction ability,Guid? target,Guid? offering=null)
+    public string ActivatePlan(Guid id,Instruction ability,Guid? target=null,Guid? offering=null,Guid? discard=null,
+        Guid[]? sacrifices=null,Guid[]? players=null)=>ActivatePlan(You,id,ability,target,offering,discard,sacrifices,players);
+    string ActivatePlan(PracticeTable t,Guid id,Instruction ability,Guid? target,Guid? offering=null,Guid? discard=null,
+        Guid[]? sacrifices=null,Guid[]? players=null)
     {
+        if(offering!=null && sacrifices!=null) return Refuse("Cannot","602.2");
+        var victims=sacrifices??(offering is Guid one?[one]:Array.Empty<Guid>());
+        players??=[];
+        offering=victims.Length>0?victims[0]:null;
         if(t.Find(id) is not {Zone:Field or Hand} c || !Abilities(c).SelectMany(Variants).Contains(ability) || ability.Plan is not {Cost:{} cost} plan ||
             cost.Offering!=null && offering==null || !CanActivatePlan(t,c,ability,out var payment,offering)) return Refuse("Cannot","602.2","Vérifie la zone, le coût, les limites d’activation, la cible et la Priority.");
-        if(plan.Target==Aim.None?target!=null:!ProgramTargets(t==You,plan).Any(p=>p.Id==target))
+        if(victims.Length!=(cost.Offering==null?0:cost.Quantity) || victims.Distinct().Count()!=victims.Length ||
+            victims.Except(Offerings(t,c,ability).Select(p=>p.Id)).Any() ||
+            (cost.DiscardCard?discard==null || t.Find(discard.Value)?.Zone!=Hand:discard!=null))
+            return Refuse("Cannot","602.2 · 601.2h");
+        if(plan.Players==null && players.Length>0 || players.Distinct().Count()!=players.Length ||
+            players.Any(p=>p!=Self && p!=Rival) ||
+            (plan.Target==Aim.None?target!=null:!(plan.OptionalTarget && target==null) && !ProgramTargets(t==You,plan,c).Any(p=>p.Id==target)))
             return Refuse("Cannot","601.2c");
         if(t==You) Remember("l’activation de "+c.Copy.Name,c.Id);else exposure++;
         if(plan.Once) usedTriggers.Add((id,c.Instance,ability));
         botPassed=false;
-        stack.Add(new(t==You,c,ability,target,TargetInstance:target is Guid key?Find(key)?.Instance:null));
-        Trace(Who(t==You)+" · "+c.Copy.Name+(cost.Discard?" · Cycling":" · Activate")+" → Stack · "+plan.Summary(),
-            cost.Discard?"702.29a · 602.2":"602.2",payment!.Explanation,ability.Clause);
+        var item=new StackItem(t==You,c,ability,target,TargetInstance:target is Guid key?Find(key)?.Instance:null){Players=[..players]};
+        stack.Add(item);
+        var paid=payment!.Explanation+(cost.Tap?" · Tap":"")+(cost.Life>0?$" · {cost.Life} PV":"")+
+            (victims.Length>0?" · Sacrifice "+string.Join(", ",victims.Select(v=>t.Find(v)!.Copy.Name)):"")+
+            (discard!=null?" · Discard "+t.Find(discard.Value)!.Copy.Name:"");
         BecameTarget(t,target);
         Spend(t,payment!);
         if(cost.Tap) t.Change(id,tap:true);
         if(cost.Life>0) Lose(t,cost.Life);
         if(cost.Sacrifice) Leave(t,c,sacrifice:true);
-        if(offering is Guid victim) Leave(t,t.Find(victim)!,sacrifice:true);
+        if(victims.Length>0) SacrificeTogether(victims.Select(v=>(t,t.Find(v)!)).ToArray());
+        if(discard is Guid card) DiscardOne(t,t.Find(card)!,false);
+        Trace(Who(t==You)+" · "+c.Copy.Name+(cost.Discard?" · Cycling":" · Activate")+" → Stack · "+plan.Summary(),
+            cost.Discard?"702.29a · 602.2":"602.2 · 601.2h",paid,ability.Clause,action:item,payer:t==You);
         if(cost.Discard)
         {
             DiscardOne(t,c,false);
@@ -130,21 +148,27 @@ public sealed partial class TrainingMatch
             if(plan.Steps is [{Kind:EffectKind.GrantTurn,Recipient:Recipient.Source} boost] &&
                 (boost.Toughness+Health(source)<=0 || boost.Amount==0 && boost.Toughness==0 &&
                     boost.Keyword.Split(',').All(word=>word is "hexproof" or "shroud" || Has(source,word)))) continue;
-            if(cost.Discard && (Bot.Remaining==0 || Bot.Hand.Count<2 && Program(source.Copy.Name)?.Has(Op.Unknown)==false) ||
-                cost.Life>=Bot.Life || !cost.Tap && !cost.Sacrifice && cost.Mana=="{0}" ||
+            if(plan.Steps.Any(e=>e.Kind==EffectKind.Draw && !e.Opposing && e.Amount>Bot.Remaining) ||
+                cost.Discard && (Bot.Remaining==0 || Bot.Hand.Count<2 && Program(source.Copy.Name)?.Has(Op.Unknown)==false) ||
+                cost.Life>=Bot.Life || !cost.Tap && !cost.Sacrifice && cost.Offering==null && !cost.DiscardCard && cost.Mana=="{0}" ||
                 PlanValue(plan)<=cost.Life || !CanActivatePlan(Bot,source,ability,out var payment) || payment!.LifeLoss+cost.Life>=Bot.Life) continue;
             Guid? target=null;
             if(plan.Target!=Aim.None)
             {
-                var pick=PreferredTarget(plan,ProgramTargets(false,plan));
-                if(pick.Id!=Self && (Bot.Find(pick.Id)!=null)!=Beneficial(plan.Steps.First(e=>e.Target!=Aim.None))) continue;
-                target=pick.Id;
+                var options=ProgramTargets(false,plan,source);
+                if(options.Length>0)
+                {
+                    var pick=PreferredTarget(plan,options);
+                    if(pick.Id==Self || (Bot.Find(pick.Id)!=null)==Beneficial(plan.Steps.First(e=>e.Target!=Aim.None))) target=pick.Id;
+                    else if(!plan.OptionalTarget) continue;
+                }
             }
             var food=Offerings(Bot,source,ability).Where(c=>!c.Commander && c.Id!=target)
-                .OrderByDescending(c=>c.Token).ThenBy(Threat).FirstOrDefault();
-            if(cost.Offering!=null && (food==null || Threat(food)>PlanValue(plan) ||
-                !CanActivatePlan(Bot,source,ability,out _,food.Id))) continue;
-            return ActivatePlan(Bot,source.Id,ability,target,food?.Id)=="";
+                .OrderByDescending(c=>c.Token).ThenBy(Threat).Take(cost.Quantity).ToArray();
+            if(cost.Offering!=null && (food.Length<cost.Quantity || food.Any(f=>Threat(f)>PlanValue(plan)) ||
+                !CanActivatePlan(Bot,source,ability,out _,food[0].Id))) continue;
+            return ActivatePlan(Bot,source.Id,ability,target,discard:cost.DiscardCard?BotDiscard(Bot).Id:null,
+                sacrifices:food.Select(f=>f.Id).ToArray(),players:plan.Players==null?[]:[Self])=="";
         }
         return false;
     }
