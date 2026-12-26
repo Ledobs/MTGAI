@@ -12,6 +12,7 @@ public sealed partial class TrainingMatch
         if(f.Subject==Subject.Other && source.Id==subject.Id || f.Token is bool token && token!=subject.Token) return false;
         if(f.Type is "" or "token" or "permanent" or "card" && f.Subtype=="" && f.Color=="") return true;
         string type=subject.Definition?.Type??(subject.EnchantmentOnly?"Enchantment":Rules(subject)?.Type.Split(" // ")[0]??subject.Copy.Name);
+        if(subject.Token && subject.Definition==null && subject.Kind==TokenKind.Saproling) type="Saproling";
         if(f.Subtype!="" && !type.Split(' ').Contains(f.Subtype,StringComparer.OrdinalIgnoreCase)) return false;
         if(f.Color!="")
         {
@@ -34,9 +35,13 @@ public sealed partial class TrainingMatch
     {
         if(plan.Zone!=Field && !SameObject(t,source)) return false;
         if(plan.Condition is not {} guard) return true;
-        bool present=guard.Filter is {Type:"land",Subtype.Length:>0}
-            ?ControlsType(t,guard.Filter.Subtype):t.In(Field).Any(c=>Matches(guard.Filter,c,source));
-        return present!=guard.Absent;
+        var player=guard.Opposing?Side(t!=You):t;
+        int value=guard.Metric switch {
+            Metric.Blessing=>blessings.Contains(player==You)?1:0,
+            Metric.Life=>player.Life,Metric.Hand=>player.Hand.Count,
+            _ when guard.Filter is {Type:"land",Subtype.Length:>0}=>ControlsType(player,guard.Filter.Subtype)?1:0,
+            _=>player.In(Field).Count(c=>Matches(guard.Filter,c,source))};
+        return (guard.AtMost?value<=guard.Threshold:value>=guard.Threshold)!=guard.Absent;
     }
     IEnumerable<PlayCard> OtherZones(PracticeTable t)=>zonePrograms?t.In(Graveyard).Concat(t.In(Exile)):[];
     bool MatchesEvent(Occurrence e,PracticeTable t,PlayCard source,OraclePlan p)=>
@@ -69,10 +74,12 @@ public sealed partial class TrainingMatch
     {
         if(subject.Zone!=Field || !Creature(subject)) yield break;
         var owner=Controller(subject);
-        foreach(var p in owner.In(Field).Concat(OtherZones(owner)))
+        foreach(var side in new[]{owner,Side(owner!=You)})
+        foreach(var p in side.In(Field).Concat(OtherZones(side)))
             foreach(var ability in Abilities(p))
                 if(ability.Plan is {Event:Signal.Static} program && program.Zone==p.Zone &&
-                    Satisfies(owner,p,program) && Matches(program.Filter,subject,p))
+                    (program.Whose==Relation.Either || (program.Whose==Relation.You)==(side==owner)) &&
+                    Satisfies(side,p,program) && Matches(program.Filter,subject,p))
                     foreach(var effect in program.Steps) yield return effect;
     }
     int StaticBonus(PlayCard c,bool toughness)=>StaticEffects(c).Where(e=>e.Kind==EffectKind.Raise)
@@ -85,6 +92,9 @@ public sealed partial class TrainingMatch
         switch(plan.Target)
         {
             case Aim.None:return [];
+            case Aim.Artifact:case Aim.Enchantment:
+                return Observers().Where(c=>Matches(new(plan.Target.ToString().ToLowerInvariant()),c,c))
+                    .Select(c=>new TargetOption(c.Id,Who(Controller(c)==You)+" · "+c.Copy.Name)).ToArray();
             case Aim.Opponent:return [new(human?Rival:Self,Who(!human))];
             case Aim.YourGrave:return owner.In(Graveyard).Where(Creature).Select(p=>new TargetOption(p.Id,p.Copy.Name)).ToArray();
             case Aim.Player:case Aim.Any:
@@ -118,7 +128,19 @@ public sealed partial class TrainingMatch
         for(int i=0;i<stack.Count;i++)
         {
             var item=stack[i];
-            if(item.Spell || item.Target!=null || item.Effect.Plan is not {Target:not Aim.None} plan) continue;
+            if(item.Spell || item.Target!=null) continue;
+            if(item.Effect.Plan is {Modal:true})
+            {
+                var modes=Variants(item.Effect).Where(m=>LegalMode(item.Human,m)).ToArray();
+                if(modes.Length==0)
+                {
+                    Trace(item.Source.Copy.Name+" · aucun mode légal","603.3c",oracle:item.Effect.Clause);
+                    stack.RemoveAt(i--);continue;
+                }
+                if(item.Human && modes.Length>1){Choice=Decision.ProgramMode;return true;}
+                stack[i]=item=BindMode(item,item.Human?modes[0]:modes.MaxBy(m=>ModeValue(m.Plan!))!);
+            }
+            if(item.Effect.Plan is not {Target:not Aim.None} plan) continue;
             var legal=ProgramTargets(item.Human,plan);
             if(legal.Length==0)
             {
@@ -182,8 +204,10 @@ public sealed partial class TrainingMatch
         switch(e.Kind)
         {
             case EffectKind.GrantTurn:
-                foreach(var creature in owner.In(Field).Where(Creature))
-                    owner.Mark(creature.Id,c=>c with {Granted=string.Join(',',c.Granted.Split(',').Append(e.Keyword).Distinct())});
+                foreach(var creature in selected==null?owner.In(Field).Where(Creature):[selected])
+                    Controller(creature).Mark(creature.Id,c=>c with {
+                        BonusPower=c.BonusPower+e.Amount,BonusToughness=c.BonusToughness+e.Toughness,
+                        Granted=string.Join(',',(c.Granted+","+e.Keyword).Split(',',StringSplitOptions.RemoveEmptyEntries).Distinct())});
                 break;
             case EffectKind.Gain:Gain(owner,n);break;
             case EffectKind.Lose:
@@ -196,8 +220,8 @@ public sealed partial class TrainingMatch
                 foreach(var c in owner.In(Library).Take(n)) ToGrave(owner,c);
                 break;
             case EffectKind.Counter:
-                if(selected!=null) Controller(selected).Change(id,counters:n);
-                else if(SameObject(owner,source)) owner.Change(source.Id,counters:n);
+                if(selected!=null) AddCounters(selected,n);
+                else if(SameObject(owner,source)) AddCounters(source,n);
                 break;
             case EffectKind.Damage:
                 if(selected==null) Lose(id==Self?You:id==Rival?Bot:other,n);
@@ -217,6 +241,8 @@ public sealed partial class TrainingMatch
                 break;
             case EffectKind.Return:owner.Move(id,Hand);break;
             case EffectKind.Create:
+                n=ReplaceAmount(owner,EffectKind.MultiplyTokens,n);
+                if(n==0) break;
                 var spec=e.Token!;
                 var kind=spec.Type switch {"Pest"=>TokenKind.Pest,"Saproling"=>TokenKind.Saproling,"Soldier"=>TokenKind.Soldier,
                     "Human Soldier"=>TokenKind.HumanSoldier,"Faerie Rogue"=>TokenKind.Faerie,_=>TokenKind.None};

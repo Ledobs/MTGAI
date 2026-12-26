@@ -3,7 +3,7 @@ using static DeckLab.Domain.PlayZone;
 namespace DeckLab.Domain;
 
 public enum DuelStep { Opening, Untap, Upkeep, Draw, Main, Combat, Attack, Block, FirstStrike, Damage, EndCombat, Second, End, Cleanup, Result }
-public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn, ProgramTarget, ProgramOption, Search }
+public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn, ProgramMode, ProgramTarget, ProgramOption, Search }
 public record DuelEvent(string Key,params object[] Args)
 {
     public int DecisionId {get;init;}
@@ -55,7 +55,7 @@ public sealed partial class TrainingMatch
     public string LastReason {get;private set;}="";
     public bool FreeCast(PracticeTable owner,PlayCard card)=>Can(card,Op.FreeCommander) && owner.In(Field).Any(c=>c.Commander);
     public string Pool(bool human)=>human?humanPool:botPool;
-    public IReadOnlyList<StackItem> StackItems=>Choice is Decision.Discard or Decision.SelectCards?stack.Where(i=>!i.Waiting).ToArray():stack;
+    public IReadOnlyList<StackItem> StackItems=>Choice==Decision.Discard || resume!=null?stack.Where(i=>!i.Waiting).ToArray():stack;
     public IReadOnlyList<DuelEvent> Log=>log;
     public IReadOnlySet<Guid> Attackers=>attack;
     public IReadOnlyDictionary<Guid,Guid> Blocks=>blocks; // blocker -> attacker
@@ -107,14 +107,13 @@ public sealed partial class TrainingMatch
     public OracleCard? Rules(PlayCard c)=>c.Definition!=null?null:index.GetValueOrDefault(DeckStudy.Canonical(c.Copy.Name));
     public bool IsLand(PlayCard c)=>Rules(c)?.Land==true;
     public bool Creature(PlayCard c)=>!c.EnchantmentOnly && (Rules(c)?.Type.Split(" // ")[0].Contains("Creature")==true || c.Token && c.Copy.Name.Contains('/'));
-    public int Power(PlayCard c)=>Math.Max(0,(c.Definition?.Power??Rules(c)?.Power??(Creature(c)?1:0))+c.Counters+c.BonusPower+ContinuousBonus(c)+StaticBonus(c,false));
-    public int Health(PlayCard c)=>(c.Definition?.Toughness??Rules(c)?.Toughness??(Creature(c)?1:0))+c.Counters+ContinuousBonus(c)+StaticBonus(c,true);
+    public int Power(PlayCard c)=>Math.Max(0,(c.Definition?.Power??Rules(c)?.Power??(Creature(c)?1:0))+c.Counters+c.BonusPower+StaticBonus(c,false));
+    public int Health(PlayCard c)=>(c.Definition?.Toughness??Rules(c)?.Toughness??(Creature(c)?1:0))+c.Counters+c.BonusToughness+StaticBonus(c,true);
     public bool Has(PlayCard c,string word)=>c.Granted.Split(',').Contains(word,StringComparer.OrdinalIgnoreCase) || Rules(c)?.Keywords?.Contains(word,StringComparer.OrdinalIgnoreCase)==true ||
         Abilities(c).Any(a=>a.Code==Op.Keyword && a.Clause.Split(", ").Contains(word,StringComparer.OrdinalIgnoreCase)) ||
         c.Definition?.Keywords.Contains(word,StringComparer.OrdinalIgnoreCase)==true ||
         c.Definition==null && c.Kind==TokenKind.Faerie && word=="Flying" ||
-        c.Zone==Field && Creature(c) && StaticEffects(c).Any(e=>e.Kind==EffectKind.Grant && e.Keyword.Equals(word,StringComparison.OrdinalIgnoreCase)) ||
-        c.Zone==Field && Creature(c) && word=="Haste" && Can(c,Op.LowLifeHaste) && Side(Controller(c)!=You).Life<=10;
+        c.Zone==Field && Creature(c) && StaticEffects(c).Any(e=>e.Kind==EffectKind.Grant && e.Keyword.Equals(word,StringComparison.OrdinalIgnoreCase));
     bool Sick(PlayCard c)=>fresh.Contains(c.Id) && Creature(c) && !Has(c,"Haste");
     bool Can(PlayCard c,Op op)=>c.Definition==null && Program(c.Copy.Name)?.Has(op)==true;
     PracticeTable Side(bool human)=>human?You:Bot;

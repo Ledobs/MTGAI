@@ -162,8 +162,10 @@ public class TriggerTests
         var m=Match();ToMain(m);var t=m.You;
         var source=Place(t,"Bloom");var land=Place(t,"Swamp");var bear=Place(t,"Bear");
         t.Change(bear.Id,counters:1);m.Bot.Adjust(poison:2,energy:1);
-        Assert.NotEmpty(m.Bloom(source.Id,Op.CankerArtifact,bear.Id));Assert.False(t.Find(land.Id)!.Tapped);
-        Assert.Empty(m.Bloom(source.Id,Op.Proliferate));Assert.Equal(Graveyard,t.Find(source.Id)!.Zone);
+        var options=m.Activations(t).Where(a=>a.Source.Id==source.Id).Select(a=>a.Instruction).ToArray();
+        Assert.Equal(3,options.Length);
+        Assert.NotEmpty(m.ActivatePlan(source.Id,options.Single(a=>a.Plan!.Target==Aim.Artifact),bear.Id));Assert.False(t.Find(land.Id)!.Tapped);
+        Assert.Empty(m.ActivatePlan(source.Id,options.Single(a=>a.Plan!.Steps[0].Kind==EffectKind.Proliferate)));Assert.Equal(Graveyard,t.Find(source.Id)!.Zone);
         Assert.Equal(1,t.Find(bear.Id)!.Counters);m.Advance();Assert.Equal(Decision.Proliferate,m.Choice);
         Assert.NotEmpty(m.Proliferate(land.Id));Assert.Empty(m.Proliferate(bear.Id,TrainingMatch.Rival));
         Assert.Equal(2,t.Find(bear.Id)!.Counters);Assert.Equal(3,m.Bot.Poison);Assert.Equal(2,m.Bot.Energy);

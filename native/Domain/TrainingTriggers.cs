@@ -28,12 +28,6 @@ public sealed partial class TrainingMatch
             Trace(Who(owner==You)+" · City's Blessing","702.131");
         }
     }
-    int ContinuousBonus(PlayCard c)
-    {
-        if(c.Zone!=Field || c.Kind!=TokenKind.Saproling && Rules(c)?.Type.Split(' ').Contains("Saproling")!=true) return 0;
-        var t=Controller(c);
-        return blessings.Contains(t==You)?2*t.In(Field).Count(p=>Can(p,Op.SaprolingBoost)):0;
-    }
     public bool Black(PlayCard c)=>c.Definition is {} token?token.Colors.Contains("black"):c.Kind is TokenKind.Faerie or TokenKind.Pest || Rules(c)?.Cost.Contains('B')==true;
     void Lose(PracticeTable t,int amount)
     {
@@ -65,8 +59,7 @@ public sealed partial class TrainingMatch
         Op.ExileGrave or Op.Crypt=>"Exile target player’s Graveyard",
         Op.BackTapped=>"Graveyard → Battlefield tapped",Op.LandReturn=>"Landfall · retour optionnel",
         Op.UpkeepReturn=>"Graveyard → Hand · optionnel",Op.EvadeTarget=>"Exile",Op.PullExiled=>"Exile → Graveyard",
-        Op.CankerArtifact=>"Destroy target artifact",Op.CankerEnchant=>"Destroy target enchantment",
-        Op.Proliferate=>"Proliferate",Op.BlackDraw=>"Draw 1",
+        Op.BlackDraw=>"Draw 1",
         Op.Market=>"Gain 1 life",Op.Devotion=>"Devotion to black",
         Op.CounterAbility=>"Counter ability",Op.Counter=>"Counter spell",Op.Unknown=>"Oracle à vérifier",
         Op.Recover=>"Return creature · {B} optionnel",
@@ -106,6 +99,8 @@ public sealed partial class TrainingMatch
     }
     void PendingTriggers()
     {
+        // Stabilize after costs, battlefield changes and continuous effects before stacking triggers.
+        Deaths();
         if(returning.Count!=0){Choice=Decision.Commander;return;}
         foreach(var i in stack.Where(i=>i.Waiting && i.Effect.Code==Op.Recover && !Side(i.Human).In(Graveyard).Any(Creature)).ToArray())
         {

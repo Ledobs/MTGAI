@@ -4,31 +4,23 @@ namespace DeckLab.Domain;
 
 public sealed partial class TrainingMatch
 {
-    public TargetOption[] BloomTargets(Op mode)
+    static IEnumerable<Instruction> Variants(Instruction effect)=>effect.Plan is {Modal:true} p?
+        p.Modes.Select(mode=>effect with {Plan=mode}):[effect];
+    public Instruction[] SpellModes(PlayCard c)=>SpellEffect(c).Plan is {Modal:true}?Variants(SpellEffect(c)).ToArray():[];
+    bool LegalMode(bool human,Instruction mode)=>mode.Plan!.Target==Aim.None || ProgramTargets(human,mode.Plan).Length!=0;
+    public StackItem? AwaitingMode=>stack.FirstOrDefault(i=>!i.Spell && i.Human && i.Effect.Plan is {Modal:true});
+    public Instruction[] TriggerModes=>AwaitingMode is {} pending?Variants(pending.Effect).Where(m=>LegalMode(true,m)).ToArray():[];
+    public string SelectProgramMode(Instruction mode)
     {
-        if(mode is not (Op.CankerArtifact or Op.CankerEnchant)) return [];
-        var type=mode==Op.CankerArtifact?"Artifact":"Enchantment";
-        return Observers().Where(p=>p.EnchantmentOnly?type=="Enchantment":Rules(p)?.Type.Split(" // ")[0].Contains(type)==true)
-            .Select(p=>new TargetOption(p.Id,Who(Controller(p)==You)+" · "+p.Copy.Name)).ToArray();
+        if(Choice!=Decision.ProgramMode || AwaitingMode is not {} item || !TriggerModes.Contains(mode)) return Refuse("Cannot","603.3c");
+        Remember("le mode de "+item.Source.Copy.Name);
+        stack[stack.IndexOf(item)]=BindMode(item,mode);
+        Choice=Decision.None;Pump();return "";
     }
-    public string Bloom(Guid id,Op mode,Guid? target=null)=>Bloom(You,id,mode,target);
-    string Bloom(PracticeTable owner,Guid id,Op mode,Guid? target)
+    StackItem BindMode(StackItem item,Instruction mode)
     {
-        if(!Priority || owner.Find(id) is not {Zone:Field} source || !Can(source,Op.Proliferate) ||
-            mode is not (Op.Proliferate or Op.CankerArtifact or Op.CankerEnchant) ||
-            (mode==Op.Proliferate?target!=null:!BloomTargets(mode).Any(p=>p.Id==target)))
-            return Refuse("Cannot","602.2 · 601.2c");
-        if(Payment(owner,source,ability:true,activation:"{1}") is not {} cost) return Refuse("NeedMana","601.2h");
-        if(owner==You) Remember("l’activation de "+source.Copy.Name,id);else exposure++;
-        var item=new StackItem(owner==You,source,Abilities(source).First(a=>a.Code==mode),target,
-            TargetInstance:target is Guid key?Find(key)?.Instance:null);
-        Spend(owner,cost);
-        stack.Add(item);botPassed=false;
-        Trace(source.Copy.Name+" · "+EffectLabel(item)+" → Stack","602.2",cost.Explanation,item.Effect.Clause);
-        Leave(owner,source,sacrifice:true);
-        BecameTarget(owner,target);
-        if(owner==You) PendingTriggers();
-        return "";
+        Trace(item.Source.Copy.Name+" · "+mode.Plan!.Summary(item.Amount),"603.3c",oracle:mode.Clause);
+        return item with {Effect=mode};
     }
     public IEnumerable<TargetOption> ProliferateOptions()
     {
@@ -45,6 +37,11 @@ public sealed partial class TrainingMatch
         if(Choice!=Decision.Proliferate || selection.Distinct().Count()!=selection.Length ||
             selection.Except(ProliferateOptions().Select(o=>o.Id)).Any()) return Refuse("Cannot","701.34");
         Remember("Proliferate");
+        ApplyProliferate(selection);
+        ContinueProgram();Pump();return "";
+    }
+    void ApplyProliferate(Guid[] selection)
+    {
         foreach(var id in selection)
         {
             if(id==Self || id==Rival)
@@ -52,10 +49,8 @@ public sealed partial class TrainingMatch
                 var t=Side(id==Self);
                 t.Adjust(poison:t.Poison>0?1:0,energy:t.Energy>0?1:0);
             }
-            else Controller(Find(id)!).Change(id,counters:1);
+            else AddCounters(Find(id)!,1);
         }
-        stack.RemoveAt(stack.Count-1);
         Trace("Proliferate · "+selection.Length+" choix","701.34");
-        Choice=Decision.None;Pump();return "";
     }
 }

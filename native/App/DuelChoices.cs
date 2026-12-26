@@ -49,6 +49,12 @@ public partial class PlayDesk
             case Decision.Search:
                 SearchPanel(panel,m,id=>{m.ChooseSearch(id);SyncDesk();});
                 break;
+            case Decision.ProgramMode:
+                panel.Add(Line(m.AwaitingMode!.Source.Copy.Name+" · Mode","#FFCB91",22));
+                panel.Add(Line("Choisis avant de céder la Priority. Seuls les modes légaux sont proposés."));
+                foreach(var mode in m.TriggerModes)
+                    Option(mode.Plan!.Summary(m.AwaitingMode.Amount),()=>m.SelectProgramMode(mode));
+                break;
             case Decision.ProgramTarget:
                 var pending=m.AwaitingTarget!;
                 panel.Add(Line(pending.Source.Copy.Name+" · Target","#FFCB91",22));
@@ -261,9 +267,19 @@ public partial class PlayDesk
         var m=duel!;
         if(!m.Priority){ExecuteDuel(()=>m.Cast(c,x,y));return;}
         Guid? target=null;
-        if(m.NeedsTarget(c))
+        Instruction? mode=null;
+        if(m.SpellModes(c) is {Length:>0} modes)
         {
-            var options=m.Targets(c);
+            var legal=modes.Where(a=>!m.NeedsTarget(c,a) || m.Targets(c,a).Length>0).ToArray();
+            if(legal.Length==0){ExecuteDuel(()=>m.Cast(c,x,y));return;}
+            var labels=legal.Select((a,i)=>$"{i+1} · {a.Plan!.Summary()}").ToArray();
+            int pick=Array.IndexOf(labels,await Select("Choisir le mode",labels));
+            if(pick<0 || duel!=m) return;
+            mode=legal[pick];
+        }
+        if(m.NeedsTarget(c,mode))
+        {
+            var options=m.Targets(c,mode);
             if(options.Length>0)
             {
                 var names=options.Select((t,i)=>$"{i+1} · {t.Name}").ToArray();
@@ -288,7 +304,7 @@ public partial class PlayDesk
         {
             const string free="Sans payer le coût de mana";
             var selected=await Select("Commander sur le Battlefield",new[]{free,"Coût imprimé"});
-            if(selected==free){ExecuteDuel(()=>m.Cast(c,x,y,target:target,alternative:true));return;}
+            if(selected==free){ExecuteDuel(()=>m.Cast(c,x,y,mode:mode,target:target,sacrifice:sacrifice,alternative:true));return;}
             if(selected!="Coût imprimé") return;
         }
         if(m.Program(c.Copy.Name)?.Has(Op.Shock)==true)
@@ -298,14 +314,14 @@ public partial class PlayDesk
             return;
         }
         if(m.IsLand(c) || m.Proposal(c) is not {} proposal || proposal.Sources.Length==0)
-        {ExecuteDuel(()=>m.Cast(c,x,y,target:target,sacrifice:sacrifice));return;}
+        {ExecuteDuel(()=>m.Cast(c,x,y,mode:mode,target:target,sacrifice:sacrifice));return;}
         var body=new VerticalStackLayout{Spacing=8};
         body.Add(Line("Lancer "+c.Copy.Name+" · "+proposal.Cost,"#FFCB91",21));
         body.Add(Line("Choisis les sources de mana à utiliser. Pour produire du mana en avance, utilise le clic droit sur une source."));
         var chosen=proposal.Sources.ToHashSet();
         var note=Line("");
         var submit=DuelButton("Confirmer le paiement",()=>{
-            CloseOverlay();ExecuteDuel(()=>m.Cast(c,x,y,target:target,sources:chosen.ToArray(),sacrifice:sacrifice));
+            CloseOverlay();ExecuteDuel(()=>m.Cast(c,x,y,mode:mode,target:target,sources:chosen.ToArray(),sacrifice:sacrifice));
         },true);
         void CheckPlan()
         {

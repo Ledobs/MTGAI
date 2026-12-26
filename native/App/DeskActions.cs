@@ -18,7 +18,7 @@ public partial class PlayDesk
         message="";
         Drawer.IsVisible=false;
         Render();
-        if(duel?.Choice is Decision.Order or Decision.Artist or Decision.RecoverTarget or Decision.ProgramTarget or Decision.ProgramOption) Pending();
+        if(duel?.Choice is Decision.Order or Decision.Artist or Decision.RecoverTarget or Decision.ProgramMode or Decision.ProgramTarget or Decision.ProgramOption) Pending();
     }
     async Task<string?> Select(string title,IEnumerable<string> items)
     {
@@ -104,19 +104,10 @@ public partial class PlayDesk
                     new("IA",()=>ExecuteDuel(()=>duel.ExileGraveyard(c.Id,false))),
                     new("Moi",()=>ExecuteDuel(()=>duel.ExileGraveyard(c.Id,true)))])));
             if(script?.Has(Op.BlackDraw)==true) choices.Add(new("Tap · Sacrifice another black creature → Draw 1",()=>Feeder(c)));
-            if(script?.Has(Op.Proliferate)==true)
-            {
-                foreach(var mode in new[]{Op.CankerArtifact,Op.CankerEnchant})
-                {
-                    var options=duel.BloomTargets(mode).Select((p,i)=>new Choice($"{i+1} · {p.Name}",()=>ExecuteDuel(()=>duel.Bloom(c.Id,mode,p.Id)))).ToList();
-                    if(options.Count>0) choices.Add(new("{1} · Sacrifice → Destroy target "+(mode==Op.CankerArtifact?"artifact":"enchantment"),()=>Choose("Target",options)));
-                }
-                choices.Add(new("{1} · Sacrifice → Proliferate",()=>ExecuteDuel(()=>duel.Bloom(c.Id,Op.Proliferate))));
-            }
             if(script?.Has(Op.Steep)==true) choices.Add(new("{1} · Sacrifice another creature → +X/+0",()=>Feeder(c)));
             if(script?.Has(Op.Market)==true) choices.Add(new("Tap · Sacrifice a creature → Gain 1 life",()=>Feeder(c)));
             foreach(var (_,ability) in duel.Activations(game).Where(x=>x.Source.Id==c.Id))
-                choices.Add(new(ability.Clause,()=>ChooseActivation(c,ability)));
+                choices.Add(new(ability.Plan!.Description,()=>ChooseActivation(c,ability)));
             if(script?.Has(Op.UntapLands)==true) choices.Add(new("Pay 10 life · Untap all lands",()=>ExecuteDuel(()=>duel.UntapLands(c.Id))));
             if(script?.Has(Op.Grow)==true) Add("Activate",()=>ActivateDina(c));
             if(duel.Program(c.Copy.Name)?.Has(Op.Feeder)==true)

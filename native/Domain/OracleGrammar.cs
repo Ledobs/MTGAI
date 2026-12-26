@@ -119,16 +119,7 @@ internal static partial class OracleGrammar
             if(!clause.StartsWith("creatures you control ")) return null;
             return Static(clause) is {} p?p with {Zone=ReadZone(z),Condition=ReadLand(z)}:null;
         }
-        if(Regex.Match(body,@"^If you would gain life, you gain that much life plus ([1-9]\d?) instead\.$") is {Success:true} life)
-            return new(Signal.Static,Relation.You,new(),[new(EffectKind.ExtraLife,Count(life.Groups[1].Value))]);
-        if(body.StartsWith("Creatures you control ")) body="creatures"+body[9..];
-        var m=Regex.Match(body,"^(Other |)(?:("+Colors+") )?([A-Z][a-zA-Z'-]+ |)creatures you control (?:get \\+([0-9])/\\+([0-9])|have ("+Keywords+"))\\.$",RegexOptions.CultureInvariant);
-        if(!m.Success) return null;
-        var filter=new MatchObject("creature",m.Groups[1].Success && m.Groups[1].Length>0?Subject.Other:Subject.Any,
-            Subtype:m.Groups[3].Value.Trim(),Color:m.Groups[2].Value);
-        Effect effect=m.Groups[6].Success?new(EffectKind.Grant,Keyword:m.Groups[6].Value):
-            new(EffectKind.Raise,Count(m.Groups[4].Value),Toughness:Count(m.Groups[5].Value));
-        return new(Signal.Static,Relation.You,filter,[effect]);
+        return Continuous(body);
     }
     public static OraclePlan? Read(string text,bool spell,string name,int depth=0)
     {
@@ -156,9 +147,9 @@ internal static partial class OracleGrammar
                 }
                 else if(body.StartsWith("if "))
                 {
-                    var g=Regex.Match(body,@"^if you (don't )?control (an? .+?), (.+)$");
-                    if(!g.Success || Selector(g.Groups[2].Value) is not {} req) return null;
-                    condition=new(req,g.Groups[1].Success);body=g.Groups[3].Value;
+                    int end=body.IndexOf(", ",StringComparison.Ordinal);
+                    if(end<4 || Guard(body[3..end]) is not {} req) return null;
+                    condition=req;body=body[(end+2)..];
                 }
                 if(body.StartsWith("you may ")){optional=true;body=body[8..];}
             }
@@ -175,8 +166,6 @@ internal static partial class OracleGrammar
         if(!body.EndsWith('.') && !body.EndsWith('"')) return null;
         if(SearchInstruction(body) is {} search)
             return new(ev,who,filter,[new(EffectKind.Search,Search:search)],condition,cost,optional,zone,once);
-        if(Regex.Match(body,@"^[Cc]reatures you control gain ("+Keywords+@") until end of turn\.$") is {Success:true} grant)
-            return new(ev,who,filter,[new(EffectKind.GrantTurn,Keyword:grant.Groups[1].Value)],condition,cost,optional,zone,once);
         var steps=ReadSteps(body,name,depth);
         if(steps.IsDefaultOrEmpty || steps.Length>12 || steps.Count(s=>s.Target!=Aim.None)>1) return null;
         if(steps.Any(s=>s.ActivePlayer) && ev is not (Signal.DrawStep or Signal.Upkeep or Signal.EndStep)) return null;

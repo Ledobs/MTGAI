@@ -196,6 +196,8 @@ public class TrainingTests
                 else if(m.Choice==Decision.MayReturn) m.MayReturn(true);
                 else if(m.Choice==Decision.Library) m.LibraryDraw(false);
                 else if(m.Choice==Decision.Search) m.ChooseSearch(m.SearchOptions.FirstOrDefault()?.Id);
+                else if(m.Choice==Decision.ProgramMode) m.SelectProgramMode(m.TriggerModes.First());
+                else if(m.Choice==Decision.Proliferate) m.Proliferate();
                 else if(m.Choice==Decision.ProgramTarget) m.SelectProgramTarget(m.ProgramTargets(true,m.AwaitingTarget!.Effect.Plan!).First().Id);
                 else if(m.Choice==Decision.ProgramOption) m.AcceptProgram(true);
                 else if(m.Choice==Decision.Review) m.Acknowledge();

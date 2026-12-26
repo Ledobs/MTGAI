@@ -22,8 +22,8 @@ public sealed partial class TrainingMatch
     int Excess(PracticeTable t)=>Math.Max(0,t.Hand.Count-HandLimit(t));
     void EndOfTurnEffects()
     {
-        foreach(var c in Observers().Where(c=>c.Granted!="" || c.BonusPower!=0))
-            Controller(c).Mark(c.Id,p=>p with {Granted="",BonusPower=0});
+        foreach(var c in Observers().Where(c=>c.Granted!="" || c.BonusPower!=0 || c.BonusToughness!=0))
+            Controller(c).Mark(c.Id,p=>p with {Granted="",BonusPower=0,BonusToughness=0});
         wounds.Clear();
         Deaths();
     }
@@ -105,10 +105,16 @@ public sealed partial class TrainingMatch
     {
         var owner=Side(item.Human);
         var steps=item.Effect.Plan!.Steps;
-        for(int i=cursor;i<steps.Length && Step!=DuelStep.Result;i++)
+        for(int i=cursor;i<steps.Length && Step!=DuelStep.Result && Choice==Decision.None;i++)
         {
             var e=steps[i];
-            if(e.Kind==EffectKind.Discard)
+            if(e.Kind==EffectKind.Proliferate)
+            {
+                if(item.Human) {resume=new(item.Key,i+1,0,[..lethal]);Choice=Decision.Proliferate;return;}
+                ApplyProliferate(ProliferateOptions().Select(p=>p.Id).Where(id=>id==Self?You.Poison>0:
+                    id==Rival?Bot.Poison==0:Bot.Find(id)!=null).ToArray());
+            }
+            else if(e.Kind==EffectKind.Discard)
             {
                 var player=e.Opposing?Side(!item.Human):owner;
                 int count=Math.Min(player.Hand.Count,e.Amount);

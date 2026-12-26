@@ -93,7 +93,10 @@ public sealed partial class TrainingMatch
             var dying=witnesses.Where(Creature).Where(c=>Health(c)<=0 || !Has(c,"Indestructible") &&
                 (lethal?.Contains(c.Id)==true || wounds.GetValueOrDefault(c.Id)>=Health(c))).ToArray();
             if(dying.Length==0) return;
-            foreach(var c in dying) Leave(Controller(c),c,witnesses:witnesses);
+            // CR 603.10a. All look-back triggers must see the same battlefield,
+            // including counts in intervening conditions, even when several tokens die.
+            foreach(var c in dying) Leaving(Controller(c),c,witnesses,false,false);
+            foreach(var c in dying) Depart(Controller(c),c,false,false);
             lethal=null;
         }
     }

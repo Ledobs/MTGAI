@@ -1,4 +1,4 @@
-# Replenish · Windows 0.15.0 et Android 0.5.1
+# Replenish · Windows 0.16.0 et Android 0.5.1
 
 Replenish permet de gérer une collection de Magic: The Gathering, de classer les cartes dans des cartables, de suivre leur valeur en dollars canadiens et d’analyser des decks. La version Windows propose aussi un plateau manuel et des duels d’entraînement contre une IA.
 
@@ -35,6 +35,25 @@ Le [compilateur local](native/Domain/TrainingOracle.cs) décompose les clauses e
 La grammaire couvre une partie du vocabulaire Oracle. Un programme générique peut combiner jusqu’à douze effets avec une seule cible explicite. Certains mécanismes complexes gardent un traitement spécialisé. Les lignes inconnues sont signalées et empêchent l’essai automatique. Un spell dont une partie est inconnue ne joue pas automatiquement le début de son texte. La couverture indique ce que le moteur reconnaît, sans certifier toutes les interactions possibles.
 
 Les [tests de l’interpréteur](native/Tests/InterpreterTests.cs) utilisent des textes indépendants du catalogue. Les tests de catalogue et de replay exploitent aussi les données locales quand la variable `REPLENISH_FIXTURES` pointe vers le dossier contenant `oracle.gz` et la liste Moxfield de test.
+
+### Modes et effets combinés sur Windows
+
+Pour tester un choix, sélectionne **Creature** dans **Interpréter une carte** et colle ce texte de test. Conserve les puces sur des lignes séparées.
+
+```text
+When this creature enters, choose one —
+• Create a 1/1 green Wolf creature token.
+• Target creature gets +2/+1 and gains flying until end of turn.
+If one or more tokens would be created under your control, twice that many of those tokens are created instead.
+```
+
+Résous la créature avec **Pass Priority**. Choisis ensuite le mode du trigger et sa cible éventuelle. Le trigger attend sur la Stack. Si les deux joueurs passent, le premier mode crée deux Wolves en un seul événement. Le multiplicateur ne crée aucun objet sur la Stack. Le second mode permet par exemple de faire passer le Bear de 2/2 à 4/3 avec Flying jusqu’au Cleanup.
+
+* **Choose one / Choose two** fonctionne pour les spells, les activated abilities et les triggers dont les modes sont compris. Les deux modes choisis se résolvent dans l’ordre imprimé, sans Priority entre eux. Le moteur refuse l’ensemble si une combinaison requiert deux cibles indépendantes ou si une option est inconnue. Il accepte jusqu’à huit modes.
+* Les conditions **intervening if** se vérifient au déclenchement puis à la résolution. Les [effets continus](native/Domain/OracleContinuous.cs) peuvent dépendre de la vie, de la Hand, des permanents contrôlés ou de City’s Blessing. Les bonus temporaires ne s’étendent pas aux créatures qui arrivent après leur résolution.
+* Les [effets de remplacement](native/Domain/TrainingReplacements.cs) gèrent les additions de vie et certaines multiplications de tokens et de counters. Les opérations prises en charge pour un même événement donnent le même résultat dans tout ordre. Les autres combinaisons, les changements de type et les couches complexes restent hors de cette prise en charge. Au-delà de 512 tokens en un événement, la partie demande une intervention manuelle.
+
+Les [tests de composition](native/Tests/CompositionTests.cs) couvrent les deux joueurs, les réponses, les morts simultanées et les choix en cours de résolution. Voir les [règles de Magic](https://magic.wizards.com/en/rules) 601 à 603, 608, 611 à 616 et 704.
 
 ### Pass Priority et triggers
 

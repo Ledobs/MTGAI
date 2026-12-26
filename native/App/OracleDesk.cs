@@ -5,13 +5,13 @@ namespace DeckLab.Client;
 
 public partial class PlayDesk
 {
-    void OracleDesk(Action back)
+    void OracleDesk(Action back,string? example=null)
     {
         var body=new VerticalStackLayout{Spacing=10};
         var type=PickOne(["Creature","Artifact","Enchantment","Instant","Sorcery"]);
         var editor=new Editor{
-            Text="When this creature enters, create two 2/2 green Wolf creature tokens with vigilance.\nWhenever another creature you control enters, you gain 2 life.",
-            HeightRequest=112,MaxLength=4096,FontSize=16,TextColor=Colors.White,BackgroundColor=Color.FromArgb("#252438")};
+            Text=example??"When this creature enters, create two 2/2 green Wolf creature tokens with vigilance.\nWhenever another creature you control enters, you gain 2 life.",
+            HeightRequest=example==null?112:154,MaxLength=4096,FontSize=16,TextColor=Colors.White,BackgroundColor=Color.FromArgb("#252438")};
         var result=new VerticalStackLayout{Spacing=7};
         body.Add(DuelButton("Retour",back));
         body.Add(Line("Interpréter une carte","#FFCB91",24));
@@ -61,7 +61,7 @@ public partial class PlayDesk
             body.Add(Line("Duel d’essai · "+m.Phase,"#FFCB91",22));
             body.Add(Line($"Toi · {m.You.Life} PV · Hand {m.You.Hand.Count}     /     IA · {m.Bot.Life} PV"));
             body.Add(Line("Battlefield · "+string.Join(" · ",m.You.In(Field).Where(c=>c.Copy.Name!="Forest")
-                .Select(c=>c.Copy.Name+(c.Counters>0?" +"+c.Counters:""))),"#AEBDD3"));
+                .Select(c=>c.Copy.Name+(m.Creature(c)?$" ({m.Power(c)}/{m.Health(c)})":""))),"#AEBDD3"));
             body.Add(Line($"Stack · {m.StackItems.Count}","#9AEDD5",18));
             foreach(var i in m.StackItems.Reverse())
                 body.Add(Line(i.Source.Copy.Name+"  →  "+TrainingMatch.EffectLabel(i)));
@@ -79,6 +79,20 @@ public partial class PlayDesk
                 body.Add(Line(m.DiscardPrompt));
                 foreach(var c in m.You.In(Hand)) body.Add(DuelButton(c.Copy.Name,()=>Refresh(m.Discard(c.Id))));
             }
+            else if(m.Choice==Decision.ProgramMode)
+                foreach(var mode in m.TriggerModes)
+                    body.Add(DuelButton("Mode · "+mode.Plan!.Summary(),()=>Refresh(m.SelectProgramMode(mode))));
+            else if(m.Choice==Decision.Proliferate)
+            {
+                HashSet<Guid> selected=[];
+                foreach(var option in m.ProliferateOptions())
+                {
+                    var check=new CheckBox();
+                    check.CheckedChanged+=(_,e)=>{if(e.Value) selected.Add(option.Id);else selected.Remove(option.Id);};
+                    body.Add(new HorizontalStackLayout{Children={check,Line(option.Name)}});
+                }
+                body.Add(DuelButton("Proliferate",()=>Refresh(m.Proliferate([..selected]))));
+            }
             else if(m.Choice==Decision.ProgramTarget)
                 foreach(var o in m.ProgramTargets(true,m.AwaitingTarget!.Effect.Plan!))
                     body.Add(DuelButton("Target · "+o.Name,()=>Refresh(m.SelectProgramTarget(o.Id))));
@@ -94,15 +108,25 @@ public partial class PlayDesk
             {
                 body.Add(DuelButton(m.StackItems.Count>0?"Pass Priority":"Continuer",()=>Refresh(m.Advance()),true));
                 foreach(var (source,a) in m.Activations(m.You))
-                    body.Add(DuelButton(a.Clause,()=>Buttons(m.ProgramTargets(true,a.Plan!),id=>m.ActivatePlan(source.Id,a,id))));
+                    body.Add(DuelButton(a.Plan!.Description,()=>Buttons(m.ProgramTargets(true,a.Plan!),id=>m.ActivatePlan(source.Id,a,id))));
             }
             body.Add(targets);
             body.Add(Line("Journal · du plus récent au plus ancien","#AEBDD3",14));
             foreach(var e in m.Log.Skip(start).Reverse().Take(10)) body.Add(Line(EventText(e),"#D0CBDD",14));
         }
         body.Add(DuelButton("Retour au texte Oracle",back));
-        body.Add(Line("Choisir la cible du spell","#FFCB91",22));body.Add(targets);
-        Buttons(m.Targets(card),id=>m.Cast(card,.5,.5,target:id));
+        if(m.SpellModes(card) is {Length:>0} modes)
+        {
+            body.Add(Line("Choisir le mode du spell","#FFCB91",22));
+            foreach(var mode in modes.Where(a=>!m.NeedsTarget(card,a) || m.Targets(card,a).Length>0))
+                body.Add(DuelButton(mode.Plan!.Summary(),()=>Buttons(m.Targets(card,mode),id=>m.Cast(card,.5,.5,target:id,mode:mode))));
+            body.Add(targets);
+        }
+        else
+        {
+            body.Add(Line("Choisir la cible du spell","#FFCB91",22));body.Add(targets);
+            Buttons(m.Targets(card),id=>m.Cast(card,.5,.5,target:id));
+        }
         Overlay(body);
     }
 }

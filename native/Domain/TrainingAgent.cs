@@ -22,7 +22,7 @@ public static class TrainingAgent
         return new(plan,string.Concat(cards.SelectMany(c=>c.Identity).Distinct()),cards.Count(c=>c.Land),
             spells.Select(c=>c.Value??0).DefaultIfEmpty().Average(),sacrifice,life);
     }
-    public record Line(Guid Card,double Score,string Reason,Guid? Target=null,Guid? Sacrifice=null);
+    public record Line(Guid Card,double Score,string Reason,Guid? Target=null,Guid? Sacrifice=null,Instruction? Mode=null);
     public static Line? Choose(IEnumerable<Line> legal)=>legal.Take(256).MaxBy(l=>l.Score);
     public static LibraryPlan[] Library((Guid Id,double Value,bool Land)[] choices,int life,int count,int price)
     {
@@ -64,6 +64,13 @@ public sealed partial class TrainingMatch
             }
             if(script.Has(Op.Unknown) && (!Assisted || r.Spell)) continue;
             var op=SpellEffect(c);
+            Instruction? mode=null;
+            if(op.Plan is {Modal:true})
+            {
+                mode=Variants(op).Where(m=>LegalMode(false,m)).MaxBy(m=>ModeValue(m.Plan!));
+                if(mode==null || script.Has(Op.Tribute)) continue;
+                op=mode;
+            }
             if(script.Has(Op.Tribute))
             {
                 var food=Sacrifices(Bot,c).Where(p=>!p.Commander && (op.Plan?.Steps[0].Search!=null || !p.Token && Power(p)>=2))
@@ -100,7 +107,7 @@ public sealed partial class TrainingMatch
                 }
                 else if(HumanTurn || stack.Count>0) continue;
                 double value=PlanValue(plan);
-                if(value>0) yield return new(c.Id,16+value,"Effets et triggers attendus · "+plan.Summary(),target);
+                if(value>0) yield return new(c.Id,16+value,"Effets et triggers attendus · "+plan.Summary(),target,Mode:mode);
                 continue;
             }
             if(NeedsTarget(c))
@@ -135,17 +142,10 @@ public sealed partial class TrainingMatch
             return ExileGraveyard(Bot,crypt.Id,true)=="";
         if(TrainingAgent.Choose(BotLines()) is {} best && PlayableBy(Bot,best.Card) is {} c)
         {
-            var result=Play(Bot,c,0,0,best.Target,null,Can(c,Op.Shock) && Bot.Life>8,best.Reason,FreeCast(Bot,c),best.Sacrifice);
+            var result=Play(Bot,c,0,0,best.Target,null,Can(c,Op.Shock) && Bot.Life>8,best.Reason,FreeCast(Bot,c),best.Sacrifice,best.Mode);
             return result=="" || Choice==Decision.Assistance;
         }
         var army=Bot.In(Field).Where(Creature).ToArray();
-        if(army.FirstOrDefault(p=>Can(p,Op.Proliferate)) is {} bloom && Resources(false)>0)
-        {
-            foreach(var mode in new[]{Op.CankerEnchant,Op.CankerArtifact})
-                if(BloomTargets(mode).Select(p=>You.Find(p.Id)).OfType<PlayCard>()
-                    .Where(p=>!Has(p,"Indestructible")).MaxBy(Threat) is {} permanent)
-                    return Bloom(Bot,bloom.Id,mode,permanent.Id)=="";
-        }
         if(army.FirstOrDefault(p=>Can(p,Op.Steep)) is {} steep && Payment(Bot,steep,ability:true,activation:"{1}")!=null &&
             army.FirstOrDefault(p=>p.Id!=steep.Id && !p.Commander &&
                 (stack.Any(i=>i.Human && i.Target==p.Id && (i.Effect.Code is Op.Destroy or Op.Exile || i.Effect.Plan?.Steps.Any(e=>e.Kind is EffectKind.Destroy or EffectKind.Exile)==true)) ||

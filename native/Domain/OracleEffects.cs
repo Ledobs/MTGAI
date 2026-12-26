@@ -5,18 +5,18 @@ namespace DeckLab.Domain;
 
 internal static partial class OracleGrammar
 {
-    static readonly Regex Boundary=new(@"(?:\.\s+|,? (?:and |then |and then )|, )(?=(?:you |each opponent |target opponent |gain |lose |draw |discard |create |put |destroy |exile |tap |untap |mill |return ))",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    static readonly Regex Boundary=new(@"(?:\.\s+|,? (?:and |then |and then )|, )(?=(?:you |each opponent |target opponent |gain (?!"+Keywords+@")|lose |draw |discard |create |put |destroy |exile |tap |untap |mill |return |target creature |creatures you control |proliferate))",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     static readonly Regex TokenText=new(@"^create ("+Words+@"|X) ([0-9]{1,2})/([0-9]{1,2}) ((?:"+Colors+@")(?: and (?:"+Colors+@"))?) ([A-Z][a-zA-Z'-]*(?: [A-Z][a-zA-Z'-]*){0,2}) creature tokens?(?: with (.+))?$");
     static readonly Regex LifeText=new(@"^(you gain|gain|you lose|lose|each opponent loses|target opponent loses) ("+Words+@"|that much) life$");
     static readonly Regex DrawText=new(@"^(?:you )?(draw|mill|discard) ("+Words+@") (?:additional )?cards?$");
     static readonly Regex CounterText=new(@"^put ("+Words+@") \+1/\+1 counters? on (this creature|this permanent|this token|target creature|target creature you control)$");
     static readonly Regex DamageText=new(@"^(?:this creature|this spell|this artifact|this enchantment|this permanent|this token) deals ([1-9]\d?) damage to (any target|target creature|target opponent|each opponent)$");
-    static readonly Regex MoveText=new(@"^(destroy|exile|tap|untap) (target creature|target creature you control|target creature an opponent controls)$");
+    static readonly Regex MoveText=new(@"^(destroy|exile|tap|untap) (target creature|target creature you control|target creature an opponent controls|target artifact|target enchantment)$");
     static readonly Regex KeywordText=new("^(?:"+Keywords+")$");
     static Aim Target(string s)=>s switch {
         "target creature"=>Aim.Creature,"target creature you control"=>Aim.Friendly,
         "target creature an opponent controls"=>Aim.Enemy,"any target"=>Aim.Any,
-        "target opponent"=>Aim.Opponent,_=>Aim.None};
+        "target artifact"=>Aim.Artifact,"target enchantment"=>Aim.Enchantment,"target opponent"=>Aim.Opponent,_=>Aim.None};
 
     static ImmutableArray<Effect> ReadSteps(string body,string name,int depth)
     {
@@ -42,6 +42,8 @@ internal static partial class OracleGrammar
         if(raw.Length==0) return null;
         if(name.Length>0 && raw.StartsWith(name+" deals ",StringComparison.Ordinal)) raw="this spell"+raw[name.Length..];
         string text=char.ToLowerInvariant(raw[0])+raw[1..];
+        if(text=="proliferate") return new(EffectKind.Proliferate);
+        if(text.EndsWith(" until end of turn")) return Temporary(text[..^18]);
         if(text.StartsWith("create ")) return ReadToken(text,depth);
         if(text=="return target creature card from your graveyard to your hand") return new(EffectKind.Return,Target:Aim.YourGrave);
         if(MoveText.Match(text) is {Success:true} move)

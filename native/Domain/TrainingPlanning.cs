@@ -5,7 +5,7 @@ namespace DeckLab.Domain;
 public sealed partial class TrainingMatch
 {
     public IEnumerable<(PlayCard Source,Instruction Instruction)> Activations(PracticeTable owner)=>
-        owner.In(Field).SelectMany(c=>Abilities(c).Where(a=>a.Plan?.Event==Signal.Activate).Select(a=>(c,a)));
+        owner.In(Field).SelectMany(c=>Abilities(c).Where(a=>a.Plan?.Event==Signal.Activate).SelectMany(Variants).Select(a=>(c,a)));
 
     bool CanActivatePlan(PracticeTable owner,PlayCard source,Instruction ability,out PaymentPlan? payment)
     {
@@ -19,7 +19,7 @@ public sealed partial class TrainingMatch
     public string ActivatePlan(Guid id,Instruction ability,Guid? target=null)=>ActivatePlan(You,id,ability,target);
     string ActivatePlan(PracticeTable t,Guid id,Instruction ability,Guid? target)
     {
-        if(t.Find(id) is not {Zone:Field} c || !Abilities(c).Contains(ability) || ability.Plan is not {Cost:{} cost} plan ||
+        if(t.Find(id) is not {Zone:Field} c || !Abilities(c).SelectMany(Variants).Contains(ability) || ability.Plan is not {Cost:{} cost} plan ||
             !CanActivatePlan(t,c,ability,out var payment)) return Refuse("Cannot","602.2","Vérifie le coût, le Tap, la cible et la Priority.");
         if(plan.Target==Aim.None?target!=null:!ProgramTargets(t==You,plan).Any(p=>p.Id==target))
             return Refuse("Cannot","601.2c");
@@ -37,7 +37,17 @@ public sealed partial class TrainingMatch
         return "";
     }
 
-    static bool Beneficial(Effect e)=>e.Kind is EffectKind.Counter or EffectKind.Untap or EffectKind.Return;
+    static bool Beneficial(Effect e)=>e.Kind is EffectKind.Counter or EffectKind.Untap or EffectKind.Return ||
+        e.Kind==EffectKind.GrantTurn && e.Amount>=0 && e.Toughness>=0;
+    double ModeValue(OraclePlan plan)
+    {
+        if(plan.Target==Aim.None) return PlanValue(plan);
+        var targets=ProgramTargets(false,plan);
+        if(targets.Length==0) return double.NegativeInfinity;
+        var pick=PreferredTarget(plan,targets);
+        var action=plan.Steps.First(e=>e.Target!=Aim.None);
+        return PlanValue(plan)-(pick.Id!=Self && (Bot.Find(pick.Id)!=null)!=Beneficial(action)?100:0);
+    }
     TargetOption PreferredTarget(OraclePlan p,TargetOption[] options)
     {
         var action=p.Steps.First(e=>e.Target!=Aim.None);
@@ -58,13 +68,15 @@ public sealed partial class TrainingMatch
     // Estimate follow-up triggers on the public battlefield. No library order or human hand enters this search.
     double PlanValue(OraclePlan plan,int depth=0)
     {
+        if(plan.Modal) return plan.Modes.Max(p=>PlanValue(p,depth));
         double score=0;
         foreach(var e in plan.Steps)
         {
             score+=e.Kind switch {
                 EffectKind.Discard=>e.Opposing?Math.Min(You.Hand.Count,e.Amount)*3:-Math.Min(Bot.Hand.Count,e.Amount)*2,
                 EffectKind.Search=>You.In(Field).Any(c=>HasEffect(c,EffectKind.ExileFound))?-15:7,
-                EffectKind.GrantTurn=>Bot.In(Field).Count(Creature)*2,
+                EffectKind.Proliferate=>Bot.In(Field).Count(c=>c.Counters>0)*3,
+                EffectKind.GrantTurn=>e.Target==Aim.None?Bot.In(Field).Count(Creature)*2:3,
                 EffectKind.Gain=>e.Amount*(Bot.Life<10?2:1),
                 EffectKind.Lose=>e.Opposing?e.Amount*2:-e.Amount,
                 EffectKind.Draw=>e.Amount*(e.Opposing?-4:4),EffectKind.Create=>e.Amount*(e.Token!.Power*2+e.Token.Toughness),

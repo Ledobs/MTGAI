@@ -3,7 +3,7 @@ namespace DeckLab.Domain;
 public enum PlayZone { Hand, Field, Library, Graveyard, Exile, Command, Reserve, Stack }
 
 public sealed record PlayCard(Copy Copy, PlayZone Zone, bool Commander=false, bool Token=false,
-    bool Tapped=false, bool Reverse=false, int Counters=0, double X=0, double Y=0, bool Frozen=false,TokenKind Kind=TokenKind.None,bool EnchantmentOnly=false,int Instance=0,int BonusPower=0,TokenSpec? Definition=null,bool PlayByOpponent=false,bool Foreign=false,string Granted="")
+    bool Tapped=false, bool Reverse=false, int Counters=0, double X=0, double Y=0, bool Frozen=false,TokenKind Kind=TokenKind.None,bool EnchantmentOnly=false,int Instance=0,int BonusPower=0,TokenSpec? Definition=null,bool PlayByOpponent=false,bool Foreign=false,string Granted="",int BonusToughness=0)
 {
     public Guid Id=>Copy.Id;
 }

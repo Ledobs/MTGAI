@@ -7,8 +7,8 @@ public enum Op
     Plan, Unknown, Keyword, Mana, Tapped, Grow,
     Artist, UpkeepDamage, Destroy, Exile, Counter, NoBlock, Feeder, Shock, Ritual, Tribute, Discount, FreeCommander, Petal,
     Recover, ReturnEnchantment,
-    Steep, AllForest, AllSwamp, UntapLands, Ascend, SaprolingBoost, BlackDiscount, Market, Devotion, CounterAbility, CankerArtifact, CankerEnchant, Proliferate, BlackDraw,
-    CastExiled, CastBoth, CastWithZombie, BackTapped, LandReturn, UpkeepReturn, LowLifeHaste, EvadeTarget,
+    Steep, AllForest, AllSwamp, UntapLands, Ascend, BlackDiscount, Market, Devotion, CounterAbility, BlackDraw,
+    CastExiled, CastBoth, CastWithZombie, BackTapped, LandReturn, UpkeepReturn, EvadeTarget,
     ExileGrave, Crypt, PullExiled
 }
 public enum TokenKind { None, Pest, Saproling, Faerie, Soldier, HumanSoldier }
@@ -23,17 +23,21 @@ public record Script(string Identity,string Face,string Version,System.Collectio
 // Compile whole clauses, never an arbitrary prefix of a spell. A changed Oracle text gets a new program.
 public static class TrainingOracle
 {
-    public const string Version="0.15";
+    public const string Version="0.16";
     // Immutable card snapshots are replaced on an Oracle update. Keep compiled programs only while their snapshot lives.
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<OracleCard,Script> Cache=new();
     public static Script Compile(OracleCard card)=>Cache.GetValue(card,Build);
     static Script Build(OracleCard card)
     {
         var text=(card.FrontText??card.Text).Replace("\r\n","\n");
-        const string canker="{1}, Sacrifice this creature: Choose one —\n• Destroy target artifact.\n• Destroy target enchantment.\n• Proliferate.";
-        var ops=text.Split('\n',StringSplitOptions.RemoveEmptyEntries).Select(line=>Parse(line.Trim(),card)).ToList();
-        if(Regex.Replace(text,@" \([^()]*\)$","")==canker)
-            ops=[new(Op.CankerArtifact,text),new(Op.CankerEnchant,text),new(Op.Proliferate,text)];
+        var lines=text.Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
+        List<Instruction> ops=[];
+        for(int i=0;i<lines.Length;i++)
+        {
+            int start=i;
+            while(i+1<lines.Length && lines[i+1].StartsWith('•')) i++;
+            ops.Add(i==start?Parse(lines[i],card):ReadModes(lines[start..(i+1)],card));
+        }
         if(card.FrontText!=null) ops.Add(new(Op.Unknown,"Plusieurs faces · "+card.Text));
         if(!card.Land && !Regex.IsMatch(card.Cost,@"^(?:\{(?:\d+|[WUBRGC])\})+$"))
             ops.Add(new(Op.Unknown,"Coût "+(card.Cost==""?"absent":card.Cost)));
@@ -43,7 +47,7 @@ public static class TrainingOracle
             if(actions.Length>1)
             {
                 // Multiple instructions of one spell resolve without an intermediate priority window.
-                if(actions.All(i=>i.Plan!=null && !i.Plan.Steps.Any(e=>e.Search!=null || e.Kind==EffectKind.ChooseDrawn)) && actions.Count(i=>i.Plan!.Target!=Aim.None)<=1 &&
+                if(actions.All(i=>i.Plan is {Modal:false} && !i.Plan.Steps.Any(e=>e.Search!=null || e.Kind==EffectKind.ChooseDrawn)) && actions.Count(i=>i.Plan!.Target!=Aim.None)<=1 &&
                     actions.Sum(i=>i.Plan!.Steps.Length)<=12)
                 {
                     var joined=actions[0].Plan! with {Steps=[..actions.SelectMany(i=>i.Plan!.Steps)]};
@@ -61,6 +65,42 @@ public static class TrainingOracle
 
     public static bool IsSpellEffect(Instruction i)=>i.Plan?.Event==Signal.Spell ||
         i.Code is Op.Ritual or Op.Destroy or Op.Exile or Op.Counter or Op.CounterAbility or Op.PullExiled;
+
+    static Instruction ReadModes(string[] lines,OracleCard card)
+    {
+        string clause=string.Join('\n',lines);
+        var unknown=new Instruction(Op.Unknown,clause);
+        var header=Regex.Match(lines[0],@"^(.*?)(?:Choose|choose) (one|two) —$");
+        if(!header.Success || lines.Length is <3 or >9 || clause.Length>4096) return unknown;
+        bool pair=header.Groups[2].Value=="two";
+        string prefix=header.Groups[1].Value;
+        List<OraclePlan> modes=[];
+        foreach(string line in lines.Skip(1))
+        {
+            string body=line[1..].Trim();
+            if(body.Length==0 || body.Contains("This ability triggers only once") ||
+                Parse(prefix+body,card).Plan is not {} p || p.Event==Signal.Static || p.Modal ||
+                p.Steps.Any(e=>e.Scale==Measure.SacrificedPower || e.Kind==EffectKind.ChooseDrawn || pair && e.Search!=null))
+                return unknown;
+            if(modes.Count>0 && (modes[0] with {Steps=p.Steps})!=p) return unknown;
+            modes.Add(p);
+        }
+        // Compile all legal combinations in printed order. Reject the whole clause if one
+        // combination would require independent targets the current runtime cannot bind.
+        List<OraclePlan> variants=[];
+        if(pair)
+        {
+            for(int first=0;first<modes.Count;first++)
+                foreach(var second in modes.Skip(first+1))
+                {
+                    var joined=modes[first].Steps.AddRange(second.Steps);
+                    if(joined.Length>12 || joined.Count(e=>e.Target!=Aim.None)>1) return unknown;
+                    variants.Add(modes[first] with {Steps=joined});
+                }
+        }
+        else variants=modes;
+        return new(Op.Plan,clause,Plan:modes[0] with {Steps=[],Modes=[..variants]});
+    }
 
     static Instruction Parse(string line,OracleCard c)
     {
@@ -97,7 +137,6 @@ public static class TrainingOracle
             "You may cast this card from your graveyard or from exile."=>Op.CastBoth,
             "You may cast this card from your graveyard as long as you control a Zombie."=>Op.CastWithZombie,
             "Landfall — Whenever a land you control enters, you may return this card from your graveyard to the battlefield."=>Op.LandReturn,
-            "This creature has haste as long as an opponent has 10 or less life."=>Op.LowLifeHaste,
             "At the beginning of your upkeep, you may return this card from your graveyard to your hand."=>Op.UpkeepReturn,
             "When this creature becomes the target of a spell or ability an opponent controls, exile this creature."=>Op.EvadeTarget,
             "When this land enters, exile target player's graveyard."=>Op.ExileGrave,
@@ -105,7 +144,6 @@ public static class TrainingOracle
             "Put target face-up exiled card into its owner's graveyard."=>Op.PullExiled,
             "Pay 10 life: Untap all lands you control. Activate only once each turn."=>Op.UntapLands,
             "Ascend" when !c.Spell=>Op.Ascend,
-            "Saprolings you control get +2/+2 as long as you have the city's blessing."=>Op.SaprolingBoost,
             "Whenever this creature or another creature dies, target player loses 1 life and you gain 1 life."=>Op.Artist,
             "At the beginning of your upkeep, this creature deals 1 damage to each opponent. You gain life equal to the damage dealt this way."=>Op.UpkeepDamage,
             "As this land enters, you may pay 2 life. If you don't, it enters tapped."=>Op.Shock,
