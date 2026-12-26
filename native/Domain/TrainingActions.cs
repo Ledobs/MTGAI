@@ -18,14 +18,16 @@ public sealed partial class TrainingMatch
             .Select(p=>new TargetOption(p.Id,Who(Controller(p)==You)+" · "+p.Copy.Name)).ToArray();
         if(op.Code==Op.CounterAbility) return stack.AsEnumerable().Reverse().Where(i=>!i.Spell)
             .Select(i=>new TargetOption(i.Key,i.Source.Copy.Name+" · "+EffectLabel(i))).ToArray();
-        if(op.Code==Op.Counter) return stack.Where(i=>i.Spell && (!op.Clause.Contains("noncreature") || !Creature(i.Source))).Select(i=>new TargetOption(i.Source.Id,i.Source.Copy.Name)).ToArray();
+        if(op.Counter is {} counter) return stack.AsEnumerable().Reverse()
+            .Where(i=>i.Spell && i.Source.Id!=c.Id && counter.Accepts(Rules(i.Source)!.Type.Split(" // ")[0]))
+            .Select(i=>new TargetOption(i.Source.Id,Who(i.Human)+" · "+i.Source.Copy.Name)).ToArray();
         if(op.Code is not (Op.Destroy or Op.Exile)) return [];
         List<TargetOption> result=[];
         foreach(var t in new[]{You,Bot})
             foreach(var p in t.In(Field))
             {
                 if(!CanTarget(Side(human),p)) continue;
-                string type=p.EnchantmentOnly?"Enchantment":Rules(p)?.Type??"";
+                string type=p.EnchantmentOnly?"Enchantment":p.Definition?.CardType??Rules(p)?.Type??"";
                 if(op.Clause.Contains("nonland permanent") && !IsLand(p) || op.Clause.Contains("target permanent") ||
                     op.Clause.Contains("creature") && Creature(p) || op.Clause.Contains("enchantment") && type.Contains("Enchantment")
                     || op.Clause.Contains("artifact") && type.Contains("Artifact"))
@@ -108,21 +110,23 @@ public sealed partial class TrainingMatch
         }
         else
         {
+            // Lock the target before mana abilities can sacrifice it (CR 601.2c, 601.2g).
+            var targetName=target==null?"":" → "+Targets(c,mode).First(t=>t.Id==target).Name;
+            var targetInstance=target is Guid chosen?Find(chosen)?.Instance:null;
             Spend(owner,plan!);
             if(c.Zone==Command) casts[c.Id]=casts.GetValueOrDefault(c.Id)+1;
-            var targetName=target==null?"":" → "+Targets(c,mode).First(t=>t.Id==target).Name;
             Trace(Who(human)+" · "+c.Copy.Name+" "+plan!.Cost+(mode==null?"":" · "+mode.Plan!.Summary())+targetName,
                 rule+(alternative?" · coût alternatif":plan.Cost=="{0}"?" · 107.4d · 118.5a":""),(c.Zone==Command?"Command Zone":c.Zone.ToString())+" → Stack · "+plan.Explanation,script.Version,tactic);
             owner.Move(c.Id,PlayZone.Stack);
             stack.Add(new(human,c,mode??effect,target,true,x,y,
                 Amount:Can(c,Op.Tribute)?Power(owner.Find(sacrifice!.Value)!):0,
-                TargetInstance:target is Guid chosen?Find(chosen)?.Instance:null));
+                TargetInstance:targetInstance));
             if(Can(c,Op.Tribute))
             {
                 Leave(owner,owner.Find(sacrifice!.Value)!,sacrifice:true);
             }
             BecameTarget(owner,target);
-            Emit(Signal.Cast,owner,c);
+            Emit(Signal.Cast,owner,c,human?++humanSpells:++botSpells);
             Check();if(human && Step!=DuelStep.Result) PendingTriggers();
         }
         return "";
@@ -177,6 +181,7 @@ public sealed partial class TrainingMatch
         }
         bool legal=item.Target==null || (item.TargetInstance==null || Find(item.Target.Value)?.Instance==item.TargetInstance) && (item.Spell?Targets(c).Any(x=>x.Id==item.Target):
             item.Effect.Code==Op.Artist || t.Find(item.Target.Value) is {Zone:Field} unit && Creature(unit) && CanTarget(t,unit));
+        if(legal && item.Effect.Counter!=null){ResolveCounter(item);return;}
         stack.RemoveAt(stack.Count-1);
         if(item.Spell)
         {
@@ -229,10 +234,6 @@ public sealed partial class TrainingMatch
                 var ability=stack.Single(i=>!i.Spell && i.Key==id);
                 stack.Remove(ability);
                 Trace("Counter ability · "+ability.Source.Copy.Name,"701.6",oracle:ability.Effect.Clause);break;
-            case Op.Counter:
-                var spell=stack.Single(i=>i.Spell && i.Source.Id==id);
-                stack.Remove(spell);ToGrave(Side(spell.Human),spell.Source);
-                Trace("Counter spell · "+spell.Source.Copy.Name,"701.6");break;
         }
     }
     void Gain(PracticeTable t,int n)

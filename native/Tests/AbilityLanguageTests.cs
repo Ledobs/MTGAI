@@ -180,9 +180,10 @@ public class AbilityLanguageTests
     public void RejectsUnsupportedQualifiers(string text)=>
         Assert.True(TrainingOracle.Compile(OracleTrial.Card("Creature",text)).Has(Op.Unknown));
 
-    static TrainingMatch Duel(params (string Name,string Text,string Type)[] cards)
+    static TrainingMatch Duel(params (string Name,string Text,string Type)[] cards)=>TableWithCosts([],cards);
+    static TrainingMatch TableWithCosts(Dictionary<string,string> costs,params (string Name,string Text,string Type)[] cards)
     {
-        var pool=cards.Select(c=>OracleTrial.Card(c.Type,c.Text) with {Name=c.Name})
+        var pool=cards.Select(c=>OracleTrial.Card(c.Type,c.Text) with {Name=c.Name,Cost=costs.GetValueOrDefault(c.Name,"{0}")})
             .Append(new OracleCard("Forest","Basic Land — Forest","",0,"","","G",false,[])).ToArray();
         var deck=new TrainingDeck("Duel","",pool.Select(c=>new DeckLine(c.Name,c.Land?60-cards.Length:1,"","","nonfoil",DeckZone.Main)).ToArray());
         var m=new TrainingMatch(deck,deck,pool.ToDictionary(c=>c.Name),20,false,true,42){StopAll=true};
@@ -295,5 +296,135 @@ public class AbilityLanguageTests
         Assert.Empty(m.Advance());Assert.True(m.Has(Bear(m.Bot),"can't block"));
         Until(m,DuelStep.Block);Assert.Empty(m.Blocks);
         Until(m,DuelStep.Upkeep);Assert.False(m.Has(Bear(m.Bot),"can't block"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OnlyTheTargetedControllerCanPayDuringResolution(bool accept)
+    {
+        var m=TableWithCosts(new(){{"Tax","{G}"}},("Unit","","Creature"),("Tax","Counter target creature spell unless its controller pays {G}.","Instant"));
+        var unit=Place(m.You,"Unit",Hand);
+        var counter=Place(m.Bot,"Tax",Hand);
+        var mine=m.You.In(Field).Single();
+        var theirs=m.Bot.In(Field).Single();
+        Assert.Empty(m.Cast(unit,0,0));
+        Assert.Single(m.StackItems);Assert.Equal(Hand,m.Bot.Find(counter.Id)!.Zone);
+        Assert.False(m.Bot.Find(theirs.Id)!.Tapped);
+        Assert.Empty(m.Advance());Assert.Equal(2,m.StackItems.Count);
+        Assert.False(m.StackItems[^1].Human);
+        Assert.Empty(m.Advance());Assert.Equal(Decision.CounterPayment,m.Choice);
+        Assert.False(m.Priority);Assert.NotEmpty(m.Advance());Assert.True(m.Bot.Find(theirs.Id)!.Tapped);
+        Assert.Null(m.CounterProposal([theirs.Id]));
+        Assert.NotEmpty(m.CounterPay(true,[theirs.Id]));
+        Assert.Equal(mine.Id,Assert.Single(m.CounterProposal()!.Sources));
+        Assert.Empty(m.CounterPay(accept));
+        Assert.Equal(accept,m.You.Find(mine.Id)!.Tapped);
+        Assert.True(m.Bot.Find(theirs.Id)!.Tapped);
+        Assert.Equal(Graveyard,m.Bot.Find(counter.Id)!.Zone);
+        Assert.Equal(accept?Stack:Graveyard,m.You.Find(unit.Id)!.Zone);
+        Assert.True(m.Undo(confirmed:true));Assert.Equal(Decision.CounterPayment,m.Choice);
+        Assert.False(m.You.Find(mine.Id)!.Tapped);Assert.True(m.Redo());
+        if(accept){Assert.Empty(m.Advance());Assert.Equal(Field,m.You.Find(unit.Id)!.Zone);}
+    }
+
+    [Fact]
+    public void CounterIsRecheckedBeforeOfferingPayment()
+    {
+        var m=Duel(("Unit","","Artifact Creature"),("Tax","Counter target artifact or enchantment spell unless its controller pays {1}.","Instant"),
+            ("Stop","Counter target spell.","Instant"),("Wrong","Counter target noncreature spell.","Instant"));
+        var unit=Place(m.You,"Unit",Hand);
+        var tax=Place(m.Bot,"Tax",Hand);
+        var stop=Place(m.You,"Stop",Hand);
+        Assert.Empty(m.Cast(unit,0,0));
+        Assert.Empty(m.Targets(Place(m.You,"Wrong",Hand)));
+        Assert.Empty(m.Advance());Assert.Equal(tax.Id,m.StackItems[^1].Source.Id);
+        Assert.Empty(m.Cast(stop,0,0,target:unit.Id));Assert.Empty(m.Advance());
+        Assert.Equal(tax.Id,Assert.Single(m.StackItems).Source.Id);
+        Assert.Empty(m.Advance());Assert.Empty(m.StackItems);Assert.Equal(Decision.None,m.Choice);
+        Assert.Equal(1,m.Resources(true));Assert.Equal(1,m.Resources(false));
+        Assert.Contains(m.Log,e=>e.Rule=="608.2b");
+    }
+
+    [Fact]
+    public void EachPlayerCountsTheirOwnCastsEvenWhenASpellIsCountered()
+    {
+        var m=Duel(("Observer","Whenever an opponent casts their second spell each turn, draw a card.","Creature"),
+            ("First","","Creature"),("Next","","Artifact"),("Stop","Counter target spell.","Instant"));
+        Place(m.Bot,"Observer",Field);Place(m.You,"Observer",Field);
+        var first=Place(m.You,"First",Hand);
+        var next=Place(m.You,"Next",Hand);
+        Place(m.Bot,"Stop",Hand);
+        Assert.Empty(m.Cast(first,0,0));
+        m.Advance();Assert.Equal(2,m.StackItems.Count);m.Advance();Assert.Empty(m.StackItems);
+        Assert.Empty(m.Cast(next,0,0));
+        Assert.True(m.Undo(confirmed:true));
+        Assert.Empty(m.Cast(next,0,0));
+        Assert.Equal(2,m.StackItems.Count);
+        Assert.False(m.StackItems[^1].Human);Assert.False(m.StackItems[^1].Spell);
+        Assert.Empty(m.Bot.Hand);Assert.Empty(m.Advance());
+        Assert.Single(m.Bot.Hand);Assert.Empty(m.You.Hand);Assert.Equal(next.Id,Assert.Single(m.StackItems).Source.Id);
+    }
+
+    [Theory]
+    [InlineData("Investigate.","Clue")]
+    [InlineData("Create a Food token.","Food")]
+    public void ArtifactTokensHaveTheirOwnActivatedAbilities(string text,string type)
+    {
+        var m=Trial(text,"Sorcery");
+        Assert.Empty(m.Advance());
+        var token=m.You.In(Field).Single(c=>c.Definition?.Type==type);
+        Assert.False(m.Creature(token));Assert.Empty(m.You.Hand);
+        Assert.Empty(Activate(m));Assert.Null(m.You.Find(token.Id));
+        Assert.Equal(1,m.Resources(true));Assert.Equal(3,m.Resources(false));
+        Assert.False(Assert.Single(m.StackItems).Spell);
+        Assert.Empty(m.You.Hand);Assert.Equal(20,m.You.Life);
+        Assert.Empty(m.Advance());
+        Assert.Equal(type=="Clue"?1:0,m.You.Hand.Count);Assert.Equal(type=="Food"?23:20,m.You.Life);
+    }
+
+    [Fact]
+    public void TreasureManaIsImmediateButItsSacrificeTriggerUsesTheStack()
+    {
+        var m=Trial("When this creature enters, create two Treasure tokens.\nWhenever a player sacrifices an artifact, you gain 1 life.");
+        Assert.Empty(m.Advance());
+        var tokens=m.You.In(Field).Where(c=>c.Definition?.Type=="Treasure").ToArray();
+        Assert.Equal(2,tokens.Length);
+        Assert.Equal(5,m.Resources(true));
+        Assert.Empty(m.TapMana(tokens[0],'B'));Assert.Equal("B",m.Pool(true));
+        Assert.False(Assert.Single(m.StackItems).Spell);Assert.Equal(20,m.You.Life);
+        Assert.Null(m.You.Find(tokens[0].Id));Assert.NotEmpty(m.TapMana(tokens[0],'G'));
+        Assert.Empty(m.Advance());Assert.Equal(21,m.You.Life);Assert.Equal("",m.Pool(false));
+    }
+
+    [Fact]
+    public void BotPaysForItsOwnSpellOnlyAfterTheCounterResolves()
+    {
+        var m=Duel(("Unit","","Creature"),("Tax","Counter target creature spell unless its controller pays {G}.","Instant"));
+        Until(m,DuelStep.Draw);
+        foreach(var c in m.Bot.In(Hand)) m.Bot.Move(c.Id,Library,bottom:true);
+        var unit=Place(m.Bot,"Unit",Hand);
+        var tax=Place(m.You,"Tax",Hand);
+        Assert.Empty(m.Advance());
+        Assert.Equal(unit.Id,Assert.Single(m.StackItems).Source.Id);
+        Assert.Empty(m.Cast(tax,0,0,target:unit.Id));Assert.Equal(1,m.Resources(false));
+        Assert.Empty(m.Advance());
+        Assert.Equal(Decision.None,m.Choice);Assert.Equal(0,m.Resources(false));Assert.Equal(1,m.Resources(true));
+        Assert.Equal(unit.Id,Assert.Single(m.StackItems).Source.Id);
+        Assert.Empty(m.Advance());Assert.Equal(Field,m.Bot.Find(unit.Id)!.Zone);
+    }
+
+    [Fact]
+    public void TargetCanBeSacrificedToPayForTheSpellAndThenBecomesIllegal()
+    {
+        var m=TableWithCosts(new Dictionary<string,string>{{"Break","{R}"}},("Mint","Create a Treasure token.","Sorcery"),("Break","Destroy target artifact. Draw a card.","Instant"));
+        Assert.Empty(m.Cast(Place(m.You,"Mint",Hand),0,0));m.Advance();
+        var token=m.You.In(Field).Single(c=>c.Token);
+        var spell=Place(m.You,"Break",Hand);
+        Assert.Equal(token.Id,Assert.Single(m.Targets(spell)).Id);
+        Assert.Empty(m.Cast(spell,0,0,target:token.Id,sources:[token.Id]));
+        Assert.Null(m.You.Find(token.Id));Assert.Single(m.StackItems);
+        Assert.Empty(m.Advance());Assert.Empty(m.You.Hand);
+        Assert.Contains(m.Log,e=>e.Rule=="608.2b");
     }
 }

@@ -11,7 +11,7 @@ public sealed partial class TrainingMatch
         if(f.Subject==Subject.Source) return source.Id==subject.Id && source.Instance==subject.Instance;
         if(f.Subject==Subject.Other && source.Id==subject.Id || f.Token is bool token && token!=subject.Token) return false;
         if(f.Type is "" or "token" or "permanent" or "card" && f.Subtype=="" && f.Color=="") return true;
-        string type=subject.Definition?.Type??(subject.EnchantmentOnly?"Enchantment":Rules(subject)?.Type.Split(" // ")[0]??subject.Copy.Name);
+        string type=subject.Definition is {} definition?definition.CardType+" "+definition.Type:(subject.EnchantmentOnly?"Enchantment":Rules(subject)?.Type.Split(" // ")[0]??subject.Copy.Name);
         if(subject.Token && subject.Definition==null && subject.Kind==TokenKind.Saproling) type="Saproling";
         if(f.Subtype!="" && !type.Split(' ').Contains(f.Subtype,StringComparer.OrdinalIgnoreCase)) return false;
         if(f.Color!="")
@@ -50,7 +50,7 @@ public sealed partial class TrainingMatch
     }
     IEnumerable<PlayCard> OtherZones(PracticeTable t)=>zonePrograms?t.In(Graveyard).Concat(t.In(Exile)):[];
     bool MatchesEvent(Occurrence e,PracticeTable t,PlayCard source,OraclePlan p)=>
-        p.Event==e.Signal && (p.Filter.DrawIndex==0 || p.Filter.DrawIndex==e.Amount) &&
+        p.Event==e.Signal && (p.Filter.EventIndex==0 || p.Filter.EventIndex==e.Amount) &&
         (p.Whose==Relation.Either || (p.Whose==Relation.You)==(e.Actor==t)) &&
         (e.Card==null || Matches(p.Filter,e.Card,source));
     void Emit(Signal signal,PracticeTable actor,PlayCard? card=null,int amount=0,PlayCard[]? witnesses=null)

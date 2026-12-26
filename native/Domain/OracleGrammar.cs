@@ -59,17 +59,19 @@ internal static partial class OracleGrammar
         if(s=="you cycle this card"){ev=Signal.Cycle;filter=new(Subject:Subject.Source);return true;}
         if(PlayerEvents.TryGetValue(s,out ev))
         { who=s.StartsWith("you ")?Relation.You:Relation.Opponent;return true; }
-        var draw=Regex.Match(s,@"^(you draw your|an opponent draws their) (first|second|third|fourth) card each turn$");
-        if(draw.Success)
+        var indexed=Regex.Match(s,@"^(you draw your|an opponent draws their|a player draws their|you cast your|an opponent casts their|a player casts their) (first|second|third|fourth) (card|spell) each turn$");
+        if(indexed.Success)
         {
-            ev=Signal.Draw;who=s.StartsWith("you ")?Relation.You:Relation.Opponent;
-            filter=new(DrawIndex:draw.Groups[2].Value switch {"first"=>1,"second"=>2,"third"=>3,_=>4});
+            ev=indexed.Groups[1].Value.Contains("cast")?Signal.Cast:Signal.Draw;
+            if((ev==Signal.Cast)!=(indexed.Groups[3].Value=="spell")) return false;
+            who=s.StartsWith("you ")?Relation.You:s.StartsWith("a player ")?Relation.Either:Relation.Opponent;
+            filter=new(EventIndex:indexed.Groups[2].Value switch {"first"=>1,"second"=>2,"third"=>3,_=>4});
             return true;
         }
-        var action=Regex.Match(s,@"^(you|an opponent) (cast|casts|sacrifice|sacrifices) (.+)$");
+        var action=Regex.Match(s,@"^(you|an opponent|a player) (cast|casts|sacrifice|sacrifices) (.+)$");
         if(action.Success)
         {
-            who=action.Groups[1].Value=="you"?Relation.You:Relation.Opponent;
+            who=action.Groups[1].Value switch {"you"=>Relation.You,"a player"=>Relation.Either,_=>Relation.Opponent};
             ev=action.Groups[2].Value.StartsWith("cast")?Signal.Cast:Signal.Sacrifice;
             s=action.Groups[3].Value;
             if(ev==Signal.Cast)
@@ -106,7 +108,7 @@ internal static partial class OracleGrammar
         foreach(var part in text.Split(", "))
         {
             if(part=="{T}" && !tap) tap=true;
-            else if(part is "Sacrifice this artifact" or "Sacrifice this creature" or "Sacrifice this enchantment" or "Sacrifice this land" or "Sacrifice this permanent" && !sac) sac=true;
+            else if(part is "Sacrifice this artifact" or "Sacrifice this creature" or "Sacrifice this enchantment" or "Sacrifice this land" or "Sacrifice this permanent" or "Sacrifice this token" && !sac) sac=true;
             else if(Regex.Match(part,@"^Pay ([1-9][0-9]?) life$") is {Success:true} l && life==0) life=Count(l.Groups[1].Value);
             else if(Regex.IsMatch(part,@"^(?:\{(?:\d{1,2}|[WUBRGC])\})+$") && mana=="") mana=part;
             else return null;

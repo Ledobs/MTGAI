@@ -10,15 +10,15 @@ public enum EffectKind { BlockRestriction, EnterTapped, Gain, Lose, Draw, Mill, 
 public enum Aim { None, Creature, Friendly, Enemy, Any, Player, Opponent, YourGrave, Artifact, Enchantment }
 public enum Recipient { Group, Source, EventCard }
 public enum Measure { Constant, Event, SacrificedPower, Creatures, CardsInHand }
-public sealed record MatchObject(string Type="",Subject Subject=Subject.Any,bool? Token=null,string Subtype="",string Color="",int DrawIndex=0);
+public sealed record MatchObject(string Type="",Subject Subject=Subject.Any,bool? Token=null,string Subtype="",string Color="",int EventIndex=0);
 public sealed record Activation(string Mana,bool Tap,bool Sacrifice,int Life,bool Discard=false);
 public enum Metric { Permanents, Life, AnyLife, Hand, Blessing, Opponents }
 public sealed record Requirement(MatchObject Filter,bool Absent=false,Metric Metric=Metric.Permanents,
     int Threshold=1,bool AtMost=false,bool Opposing=false,string Text="",Requirement? Alternative=null);
 public sealed record TokenSpec(string Type,string Colors,int Power,int Toughness,ImmutableArray<string> Keywords,
-    ImmutableArray<Instruction> Abilities)
+    ImmutableArray<Instruction> Abilities,string CardType="Creature")
 {
-    public string Name=>$"{Type} {Power}/{Toughness}";
+    public string Name=>CardType=="Creature"?$"{Type} {Power}/{Toughness}":Type;
 }
 public sealed record Effect(EffectKind Kind,int Amount=1,Measure Scale=Measure.Constant,Aim Target=Aim.None,
     TokenSpec? Token=null,int Toughness=0,string Keyword="",bool Opposing=false,SearchSpec? Search=null,int LifeCost=0,bool ActivePlayer=false,Recipient Recipient=Recipient.Group)
@@ -63,7 +63,7 @@ public sealed record OraclePlan(Signal Event,Relation Whose,MatchObject Filter,I
     public string Description=>string.Join(" · ",new[]{EventName,Event is Signal.Spell or Signal.Activate || Filter.Subject==Subject.Source?"":Whose switch {
             Relation.You=>"toi",Relation.Opponent=>"adversaire",_=>"chaque joueur"},
         Zone!=PlayZone.Field?Zone.ToString():"",Filter.Subject switch {Subject.Source=>"cette carte",Subject.Other=>"autre",_=>""},Filter.Type,Filter.Subtype,Filter.Color,
-        Filter.DrawIndex==0?"":"Draw #"+Filter.DrawIndex,Filter.Token switch {true=>"Token",false=>"Nontoken",_=>""},
+        Filter.EventIndex==0?"":Event+" #"+Filter.EventIndex,Filter.Token switch {true=>"Token",false=>"Nontoken",_=>""},
         Condition==null?"":Condition.Text!=""?(Event==Signal.AsEnter?"Unless · ":"")+Condition.Text:(Condition.Absent?"Sans ":"Avec ")+Condition.Filter.Subtype+" "+Condition.Filter.Type,
         Cost==null?"":string.Join(" + ",new[]{Cost.Mana,Cost.Tap?"Tap":"",Cost.Discard?"Discard":"",Cost.Sacrifice?"Sacrifice":"",Cost.Life>0?$"Pay {Cost.Life} life":""}.Where(s=>s!="")),
         Once?"Une fois par tour":"",Optional?"Optionnel":"",Summary()}.Where(s=>s.Length>0));

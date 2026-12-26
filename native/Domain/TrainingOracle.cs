@@ -12,7 +12,7 @@ public enum Op
     ExileGrave, Crypt, PullExiled
 }
 public enum TokenKind { None, Pest, Saproling, Faerie, Soldier, HumanSoldier }
-public record Instruction(Op Code,string Clause,string Activation="",OraclePlan? Plan=null,ManaMode? Mana=null,MatchObject? Sacrifice=null);
+public record Instruction(Op Code,string Clause,string Activation="",OraclePlan? Plan=null,ManaMode? Mana=null,MatchObject? Sacrifice=null,CounterRule? Counter=null);
 public record Script(string Identity,string Face,string Version,System.Collections.Immutable.ImmutableArray<Instruction> Instructions)
 {
     public bool Has(Op code)=>Instructions.Any(i=>i.Code==code);
@@ -23,7 +23,7 @@ public record Script(string Identity,string Face,string Version,System.Collectio
 // Compile whole clauses, never an arbitrary prefix of a spell. A changed Oracle text gets a new program.
 public static class TrainingOracle
 {
-    public const string Version="0.17";
+    public const string Version="0.18";
     // Immutable card snapshots are replaced on an Oracle update. Keep compiled programs only while their snapshot lives.
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<OracleCard,Script> Cache=new();
     public static Script Compile(OracleCard card)=>Cache.GetValue(card,Build);
@@ -112,6 +112,7 @@ public static class TrainingOracle
         var body=Regex.Replace(line,@" \([^()]*\)$","");
         if(c.Land) body=body.Trim('(',')');
 
+        if(c.Spell && CounterRule.Read(body) is {} counter) return new(Op.Counter,line,Counter:counter);
         if(c.Spell && OracleGrammar.Tribute(body) is {} required) return new(Op.Tribute,line,Sacrifice:required);
         if(ManaMode.Read(body,c.Name) is {} mana) return new(Op.Mana,line,Mana:mana);
         var shortName=c.Name.Split(',')[0];
@@ -157,7 +158,6 @@ public static class TrainingOracle
             "{T}, Sacrifice this artifact: Add one mana of any color."=>Op.Petal,
             "Destroy target nonland permanent." or "Destroy target creature." or "Destroy target enchantment." or "Destroy target artifact or enchantment." or "Destroy target permanent."=>Op.Destroy,
             "Exile target creature." or "Exile target enchantment."=>Op.Exile,
-            "Counter target spell." or "Counter target noncreature spell."=>Op.Counter,
             _=>Op.Unknown
         },line);
     }

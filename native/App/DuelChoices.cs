@@ -140,11 +140,23 @@ public partial class PlayDesk
                 else panel.Add(Line("Aucune source de mana noir disponible."));
                 Option("Ne pas payer",()=>m.Recover(false));break;
             case Decision.Assistance:OfferAssist();return;
+            case Decision.CounterPayment:
+                var response=m.StackItems[^1];
+                var spell=m.StackItems.Single(s=>s.Spell && s.Source.Id==response.Target);
+                panel.Add(Line(response.Source.Copy.Name+" · Résolution","#FFCB91",22));
+                panel.Add(Line("Ton spell "+spell.Source.Copy.Name+" sera contré sauf si tu paies. Seules tes sources seront utilisées."));
+                if(m.CounterProposal() is {} payment)
+                {
+                    panel.Add(Line(payment.Explanation));
+                    Option("Payer "+payment.Cost+" et laisser le spell sur le Stack",()=>m.CounterPay(true),true);
+                }
+                Option("Ne pas payer",()=>m.CounterPay(false));break;
             case Decision.Library:
                 panel.Add(Line(m.ChoiceSource+" · "+m.Phase,"#FFCB91",24));
+                panel.Add(Line($"Toi · Draw ce tour-ci avant cet effet · {m.DrawsThisTurn(true)} carte(s)"));
                 panel.Add(Line($"Si tu acceptes, choisis ensuite jusqu’à {m.DrawChoice.Amount} carte(s) piochée(s) ce tour-ci, autant que possible. Pour chacune, remets-la sur la Library ou paie {m.DrawChoice.LifeCost} PV."));
-                Option($"Piocher {m.ExtraDraws} carte"+(m.ExtraDraws>1?"s":""),()=>m.LibraryDraw(true),true);
-                Option("Passer",()=>m.LibraryDraw(false));break;
+                Option($"Draw {m.ExtraDraws} de plus",()=>m.LibraryDraw(true),true);
+                Option("Décliner la pioche supplémentaire",()=>m.LibraryDraw(false));break;
             case Decision.SelectCards:LibrarySelect(panel,m,SyncDesk);break;
             case Decision.Commander:
                 panel.Add(Line(m.PendingCommander!.Copy.Name+" · retour en Command Zone ?","#FFCB91",22));
@@ -376,7 +388,7 @@ public partial class PlayDesk
         int n=0;
         foreach(var s in m.Sources)
         {
-            var label=$"{++n} · {s.Copy.Name} · "+string.Join(" / ",m.Colors(s).Distinct().Select(k=>m.ManaLabel(s,k)))+(m.Program(s.Copy.Name)?.Has(Op.Petal)==true?" · sacrifier":"");
+            var label=$"{++n} · {s.Copy.Name} · "+string.Join(" / ",m.Colors(s).Distinct().Select(k=>m.ManaLabel(s,k)));
             var button=DuelButton((chosen.Contains(s.Id)?"✓ ":"")+label,()=>{});
             button.Clicked+=(_,_)=>{if(!chosen.Remove(s.Id))chosen.Add(s.Id);button.Text=(chosen.Contains(s.Id)?"✓ ":"")+label;CheckPlan();};
             body.Add(button);

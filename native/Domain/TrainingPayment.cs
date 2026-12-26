@@ -3,7 +3,7 @@ using static DeckLab.Domain.PlayZone;
 
 namespace DeckLab.Domain;
 
-public record PaymentPlan(string Cost,Guid[] Sources,string Remainder,string Explanation,ManaUse[] Uses)
+public record PaymentPlan(string Cost,Guid[] Sources,string Remainder,string Explanation,ManaUse[] Uses,bool Human)
 {
     public int LifeLoss=>Uses.Sum(u=>u.Damage+u.PayLife);
 }
@@ -13,9 +13,10 @@ public sealed partial class TrainingMatch
         .Where(l=>l.Zone==DeckZone.Commander).Select(l=>index.GetValueOrDefault(DeckStudy.Canonical(l.Name))?.Identity));
     IEnumerable<ManaMode> Modes(PracticeTable owner,PlayCard c)
     {
-        if(c.Tapped || Sick(c) || Rules(c) is not {} r) yield break;
-        if(r.Basic && r.Produces.Length>0) yield return new(r.Produces);
+        if(c.Tapped || Sick(c) || owner.Find(c.Id) is not {Zone:Field}) yield break;
         if(Can(c,Op.Petal)) yield return new("WUBRG");
+        if(Rules(c) is not {} r) yield break;
+        if(r.Basic && r.Produces.Length>0) yield return new(r.Produces);
         foreach(var a in Abilities(c))
             if(a.Mana is {} mode && mode.PayLife<=owner.Life)
                 yield return mode.Commander?mode with {Colors=Identity(owner)}:mode;
@@ -36,7 +37,8 @@ public sealed partial class TrainingMatch
                 if(colors.Contains(k)) return new(source.Id,k,m.Damage,m.PayLife);
         return null;
     }
-    public string ManaLabel(PlayCard source,char color)=>"{"+color+"}"+ChooseMana(You,source,color.ToString())?.Consequence;
+    public string ManaLabel(PlayCard source,char color)=>"{"+color+"}"+ChooseMana(You,source,color.ToString())?.Consequence+
+        (Can(source,Op.Petal)?" · Sacrifice":"");
     public int Resources(bool human)=>Pool(human).Length+Side(human).In(Field).Sum(c=>Mana(Side(human),c) switch {""=>0,var m when m.StartsWith("CC")=>2,_=>1});
     string Price(PlayCard c)=>Rules(c)?.Cost.Split(" // ")[0]+(c.Zone==Command && Tax(c)>0?" + {"+Tax(c)+"}":"");
     public PaymentPlan? Proposal(PlayCard card,Guid[]? sources=null)=>PlayableBy(You,card.Id) is {} c?Payment(You,c,sources):null;
@@ -113,12 +115,12 @@ public sealed partial class TrainingMatch
             var (colors,source)=units[col];
             var choice=choices[row,col];
             if(choice!=null) uses.Add(choice);
-            details.Add((source?.Copy.Name??"Mana Pool")+" → {"+(choice?.Color??colors[0])+"}"+choice?.Consequence);
+            details.Add((source?.Copy.Name??"Mana Pool")+(source!=null && Can(source,Op.Petal)?" · Sacrifice":"")+" → {"+(choice?.Color??colors[0])+"}"+choice?.Consequence.Replace("sur toi","sur "+Who(owner==You)));
         }
         var ids=uses.Select(u=>u.Source).Distinct().ToArray();
         if(selected!=null && ids.Length!=selected.Length || uses.Sum(u=>u.PayLife)>owner.Life) return null;
         string left=string.Concat(units.Where((u,i)=>!paid.Contains(i) && (u.Source==null || ids.Contains(u.Source.Id))).Select(u=>u.Colors));
-        return new(cost,ids,left,cost+" · "+(details.Count==0?"aucune source à Tap":string.Join(", ",details)),[..uses]);
+        return new(cost,ids,left,cost+" · "+(details.Count==0?"aucune source à Tap":string.Join(", ",details)),[..uses],owner==You);
     }
     void PayConsequences(PracticeTable owner,ManaUse use)
     {
@@ -130,6 +132,10 @@ public sealed partial class TrainingMatch
     }
     void Spend(PracticeTable owner,PaymentPlan plan)
     {
+        if(plan.Human!=(owner==You) || plan.Sources.Any(id=>owner.Find(id) is not {Zone:Field,Tapped:false}))
+            throw new InvalidOperationException("Les sources de mana doivent être disponibles chez le payeur.");
+        if(plan.Uses.Length!=0 || plan.Cost is not ("{0}" or ""))
+            Trace(Who(plan.Human)+" · Paiement · "+plan.Explanation,"601.2h · 605.3b");
         foreach(var id in plan.Sources)
         {
             owner.Change(id,tap:true);
@@ -148,7 +154,7 @@ public sealed partial class TrainingMatch
         You.Change(c.Id,tap:true);PayConsequences(You,use);
         if(Can(c,Op.Petal)) Leave(You,c,sacrifice:true);
         humanPool+=produced;botPassed=false;
-        Trace(c.Copy.Name+" · +"+produced,"605.3b · 106.4",oracle:Rules(c)!.Text);
+        Trace(c.Copy.Name+" · +"+produced,"605.3b · 106.4",oracle:Rules(c)?.Text??Abilities(c).First().Clause);
         Check();if(Step!=DuelStep.Result) PendingTriggers();
         return "";
     }

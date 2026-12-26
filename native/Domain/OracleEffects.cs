@@ -5,7 +5,7 @@ namespace DeckLab.Domain;
 
 internal static partial class OracleGrammar
 {
-    static readonly Regex Boundary=new(@"(?:\.\s+|,? (?:and |then |and then )|, )(?=(?:you |each opponent |target opponent |gain (?!"+Keywords+@")|lose |draw |discard |create |put |destroy |exile |tap |untap |mill |return |target creature |creatures you control |proliferate|scry |surveil |this creature |it gets |it gains ))",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    static readonly Regex Boundary=new(@"(?:\.\s+|,? (?:and |then |and then )|, )(?=(?:you |each opponent |target opponent |gain (?!"+Keywords+@")|lose |draw |discard |create |put |destroy |exile |tap |untap |mill |return |target creature |creatures you control |proliferate|investigate|scry |surveil |this creature |it gets |it gains ))",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     static readonly Regex TokenText=new(@"^create ("+Words+@"|X) ([0-9]{1,2})/([0-9]{1,2}) ((?:"+Colors+@")(?: and (?:"+Colors+@"))?) ([A-Z][a-zA-Z'-]*(?: [A-Z][a-zA-Z'-]*){0,2}) creature tokens?(?: with (.+))?$");
     static readonly Regex LifeText=new(@"^(you gain|gain|you lose|lose|each opponent loses|target opponent loses) ("+Words+@"|that much) life$");
     static readonly Regex DrawText=new(@"^(?:you )?(draw|mill|discard) ("+Words+@") (?:additional )?cards?$");
@@ -50,6 +50,10 @@ internal static partial class OracleGrammar
                 Recipient:ban.Groups[1].Value=="this creature"?Recipient.Source:Recipient.Group);
         if(text=="proliferate") return new(EffectKind.Proliferate);
         if(text.EndsWith(" until end of turn")) return Temporary(text[..^18]);
+        if(text is "investigate" or "investigate twice" or "investigate three times")
+            return ArtifactToken("Clue",text=="investigate"?1:text.EndsWith("twice")?2:3);
+        if(Regex.Match(text,"^create ("+Words+") (Treasure|Food|Clue) tokens?$") is {Success:true} artifact)
+            return ArtifactToken(artifact.Groups[2].Value,Count(artifact.Groups[1].Value));
         if(text.StartsWith("create ")) return ReadToken(text,depth);
         if(text=="return target creature card from your graveyard to your hand") return new(EffectKind.Return,Target:Aim.YourGrave);
         if(MoveText.Match(text) is {Success:true} move)
@@ -75,6 +79,19 @@ internal static partial class OracleGrammar
         return new(verb.EndsWith("gain")?EffectKind.Gain:EffectKind.Lose,relative?1:Count(amount),
             relative?Measure.Event:scale,verb.StartsWith("target opponent")?Aim.Opponent:Aim.None,
             Opposing:verb.StartsWith("each opponent") || verb.StartsWith("target opponent"));
+    }
+
+    // CR 111.10. The token carries its own ability, independent of the card that created it.
+    static Effect ArtifactToken(string type,int amount)
+    {
+        string clause=type switch {
+            "Treasure"=>"{T}, Sacrifice this token: Add one mana of any color.",
+            "Clue"=>"{2}, Sacrifice this token: Draw a card.",
+            "Food"=>"{2}, {T}, Sacrifice this token: You gain 3 life.",
+            _=>throw new ArgumentOutOfRangeException(nameof(type))};
+        var ability=type=="Treasure"?new Instruction(Op.Petal,clause):
+            new Instruction(Op.Plan,clause,Plan:Read(clause,false,"")??throw new InvalidOperationException(clause));
+        return new(EffectKind.Create,amount,Token:new(type,"colorless",0,0,[],[ability],"Artifact"));
     }
 
     static Effect? ReadToken(string text,int depth)

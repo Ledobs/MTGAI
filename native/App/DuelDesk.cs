@@ -119,7 +119,7 @@ public partial class PlayDesk
             DuelStep.Result=>match.Mode+" · "+EventText(match.Log.Last()),
             _ when match.Choice==Decision.Discard=>match.DiscardPrompt,
             _ when match.Choice!=Decision.None=>"Choix en attente · N pour revenir",
-            _ when match.StackItems.LastOrDefault() is {} head=>"Stack · "+head.Source.Copy.Name+" · "+TrainingMatch.EffectLabel(head)+
+            _ when match.StackItems.LastOrDefault() is {} head=>"Stack · "+(head.Human?"Toi":"IA")+" · "+head.Source.Copy.Name+" · "+TrainingMatch.EffectLabel(head)+
                 (match.BotPassed?"   |   L’IA a passé. Réponds ou appuie sur N pour résoudre ce seul élément.":"   |   Réponds ou appuie sur N. Si l’IA passe aussi, seul cet élément se résout."),
             _ when match.Declaring=>match.Step==DuelStep.Attack?"Clique sur les attaquants, puis confirme.":"Choisis un attaquant puis un ou plusieurs bloqueurs.",
             DuelStep.Main or DuelStep.Second when match.HumanTurn=>M("Hint"+match.Step),

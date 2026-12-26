@@ -60,7 +60,7 @@ public sealed partial class TrainingMatch
     {
         untapUsed.Clear();turn++;Step=DuelStep.Untap;
         Active.BeginTurn(turn>2);
-        humanDraws=botDraws=0;humanGain=botGain=false;
+        humanDraws=botDraws=humanSpells=botSpells=0;humanGain=botGain=false;
         drawn.Clear();usedTriggers.Clear();
         fresh.RemoveWhere(id=>Active.Find(id)!=null);
         playedLand=false;

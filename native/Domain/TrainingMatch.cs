@@ -3,7 +3,7 @@ using static DeckLab.Domain.PlayZone;
 namespace DeckLab.Domain;
 
 public enum DuelStep { Opening, Untap, Upkeep, Draw, Main, Combat, Attack, Block, FirstStrike, Damage, EndCombat, Second, End, Cleanup, Result }
-public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn, ProgramMode, ProgramTarget, ProgramOption, Search, Inspect }
+public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn, ProgramMode, ProgramTarget, ProgramOption, Search, Inspect, CounterPayment }
 public record DuelEvent(string Key,params object[] Args)
 {
     public int DecisionId {get;init;}
@@ -79,7 +79,8 @@ public sealed partial class TrainingMatch
     List<StackItem> stack=[];
     List<Guid> returning=[];
     bool humanGain,botGain,humanFirst,playedLand,declaring,botPassed;
-    int turn,exposure,humanDraws,botDraws;
+    int turn,exposure,humanDraws,botDraws,humanSpells,botSpells;
+    public int DrawsThisTurn(bool human)=>human?humanDraws:botDraws;
     string humanPool="",botPool="";
     public int Turn=>turn;
     public PlayCard? PendingCommander=>returning.Count>0?You.Find(returning[0]):null;
@@ -106,7 +107,7 @@ public sealed partial class TrainingMatch
         programs.GetValueOrDefault(r.Name)??TrainingOracle.Compile(r):null;
     public OracleCard? Rules(PlayCard c)=>c.Definition!=null?null:index.GetValueOrDefault(DeckStudy.Canonical(c.Copy.Name));
     public bool IsLand(PlayCard c)=>Rules(c)?.Land==true;
-    public bool Creature(PlayCard c)=>!c.EnchantmentOnly && (Rules(c)?.Type.Split(" // ")[0].Contains("Creature")==true || c.Token && c.Copy.Name.Contains('/'));
+    public bool Creature(PlayCard c)=>!c.EnchantmentOnly && (c.Definition is {} token?token.CardType=="Creature":Rules(c)?.Type.Split(" // ")[0].Contains("Creature")==true || c.Token && c.Copy.Name.Contains('/'));
     public int Power(PlayCard c)=>Math.Max(0,(c.Definition?.Power??Rules(c)?.Power??(Creature(c)?1:0))+c.Counters+c.BonusPower+StaticBonus(c,false));
     public int Health(PlayCard c)=>(c.Definition?.Toughness??Rules(c)?.Toughness??(Creature(c)?1:0))+c.Counters+c.BonusToughness+StaticBonus(c,true);
     public bool Has(PlayCard c,string word)=>c.Granted.Split(',').Contains(word,StringComparer.OrdinalIgnoreCase) ||
@@ -116,7 +117,7 @@ public sealed partial class TrainingMatch
         c.Definition==null && c.Kind==TokenKind.Faerie && word=="Flying" ||
         c.Zone==Field && Creature(c) && StaticEffects(c).Any(e=>e.Kind==EffectKind.Grant && e.Keyword.Equals(word,StringComparison.OrdinalIgnoreCase));
     bool Sick(PlayCard c)=>fresh.Contains(c.Id) && Creature(c) && !Has(c,"Haste");
-    bool Can(PlayCard c,Op op)=>c.Definition==null && Program(c.Copy.Name)?.Has(op)==true;
+    bool Can(PlayCard c,Op op)=>c.Definition is {} token?token.Abilities.Any(a=>a.Code==op):Program(c.Copy.Name)?.Has(op)==true;
     PracticeTable Side(bool human)=>human?You:Bot;
     PracticeTable Active=>Side(HumanTurn);
     PlayCard? Find(Guid id)=>You.Find(id)??Bot.Find(id);
@@ -148,7 +149,7 @@ public sealed partial class TrainingMatch
         fresh.Clear(); casts.Clear(); damage.Clear(); attack.Clear(); blocks.Clear(); usedTriggers.Clear();
         drawn.Clear(); wounds.Clear(); blocked.Clear(); firstStrikers.Clear(); stack.Clear(); returning.Clear();
         undo.Clear();redo.Clear();current=0;
-        turn=0; humanPool=botPool=Problem=LastReason="";
+        turn=humanDraws=botDraws=humanSpells=botSpells=0; humanPool=botPool=Problem=LastReason="";
         playedLand=declaring=botPassed=cleanupPriority=false;resume=null;
         Choice=Decision.None;
         Step=DuelStep.Opening;

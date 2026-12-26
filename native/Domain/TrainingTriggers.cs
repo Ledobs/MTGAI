@@ -61,7 +61,7 @@ public sealed partial class TrainingMatch
         Op.UpkeepReturn=>"Graveyard → Hand · optionnel",Op.EvadeTarget=>"Exile",Op.PullExiled=>"Exile → Graveyard",
         Op.BlackDraw=>"Draw 1",
         Op.Market=>"Gain 1 life",Op.Devotion=>"Devotion to black",
-        Op.CounterAbility=>"Counter ability",Op.Counter=>"Counter spell",Op.Unknown=>"Oracle à vérifier",
+        Op.CounterAbility=>"Counter ability",Op.Counter=>item.Effect.Counter?.Payment is {} cost?"Counter unless controller pays "+cost:"Counter spell",Op.Unknown=>"Oracle à vérifier",
         Op.Recover=>"Return creature · {B} optionnel",
         Op.ReturnEnchantment=>"Return as enchantment",Op.Steep=>$"+{item.Amount}/+0",
         Op.Grow=>"Gain life et +1/+1 counters",

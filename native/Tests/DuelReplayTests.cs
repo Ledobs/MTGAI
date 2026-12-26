@@ -53,6 +53,7 @@ public class DuelReplayTests(Xunit.Abstractions.ITestOutputHelper output)
                 else if(m.Choice==Decision.GraveTarget) m.ChooseGraveyard(false);
                 else if(m.Choice==Decision.MayReturn) m.MayReturn(true);
                 else if(m.Choice==Decision.Search) m.ChooseSearch(m.SearchOptions.FirstOrDefault()?.Id);
+                else if(m.Choice==Decision.CounterPayment) m.CounterPay(true);
                 else if(m.Choice==Decision.Inspect) m.Arrange(m.Inspected.Select(c=>c.Id).ToArray(),[]);
                 else if(m.Choice==Decision.ProgramMode) m.SelectProgramMode(m.TriggerModes.First());
                 else if(m.Choice==Decision.Proliferate) m.Proliferate();

@@ -28,7 +28,7 @@ public sealed partial class TrainingMatch
         if(plan.Once) usedTriggers.Add((id,c.Instance,ability));
         botPassed=false;
         stack.Add(new(t==You,c,ability,target,TargetInstance:target is Guid key?Find(key)?.Instance:null));
-        Trace(c.Copy.Name+(cost.Discard?" · Cycling":" · Activate")+" → Stack · "+plan.Summary(),
+        Trace(Who(t==You)+" · "+c.Copy.Name+(cost.Discard?" · Cycling":" · Activate")+" → Stack · "+plan.Summary(),
             cost.Discard?"702.29a · 602.2":"602.2",payment!.Explanation,ability.Clause);
         BecameTarget(t,target);
         Spend(t,payment!);
@@ -88,7 +88,7 @@ public sealed partial class TrainingMatch
                 EffectKind.GrantTurn=>e.Target==Aim.None?Bot.In(Field).Count(Creature)*2:3,
                 EffectKind.Gain=>e.Amount*(Bot.Life<10?2:1),
                 EffectKind.Lose=>e.Opposing?e.Amount*2:-e.Amount,
-                EffectKind.Draw=>e.Amount*(e.Opposing?-4:4),EffectKind.Create=>e.Amount*(e.Token!.Power*2+e.Token.Toughness),
+                EffectKind.Draw=>e.Amount*(e.Opposing?-4:4),EffectKind.Create=>e.Amount*(e.Token!.CardType=="Artifact"?3:e.Token.Power*2+e.Token.Toughness),
                 EffectKind.Damage=>e.Amount*2,EffectKind.Destroy or EffectKind.Exile=>9,
                 EffectKind.Counter=>e.Amount*3,EffectKind.Return=>5,EffectKind.Mill=>0,
                 EffectKind.Raise or EffectKind.Grant=>Bot.In(Field).Count(Creature)*2,_=>1};

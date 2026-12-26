@@ -318,4 +318,45 @@ public class ResolutionTests
         Assert.Empty(m.Cast(spell,0,0,target:id,alternative:true));m.Advance();
         Assert.Null(m.Bot.Find(id));
     }
+
+    [Fact]
+    public void CastingSpendsOnlyTheCastersManaBeforeAnyPass()
+    {
+        var m=Table();m.Advance();
+        var enemy=Place(m.Bot,"Forest",Field);
+        var bear=Place(m.You,"Bear",Hand);
+        var own=Place(m.You,"Forest",Field);
+        Assert.Null(m.Proposal(bear));
+        Assert.NotEmpty(m.Cast(bear,0,0,sources:[own.Id,enemy.Id]));
+        Assert.Empty(m.StackItems);
+        var second=Place(m.You,"Forest",Field);
+        Assert.NotEmpty(m.TapMana(enemy,'G'));
+        Assert.Empty(m.Cast(bear,0,0,sources:[own.Id,second.Id]));
+        Assert.True(m.Priority);Assert.True(Assert.Single(m.StackItems).Human);
+        Assert.All(m.You.In(Field),c=>Assert.True(c.Tapped));
+        Assert.False(m.Bot.Find(enemy.Id)!.Tapped);
+        Assert.Empty(m.Advance());Assert.False(m.Bot.Find(enemy.Id)!.Tapped);
+    }
+    [Theory]
+    [InlineData(Field)]
+    [InlineData(Graveyard)]
+    [InlineData(Exile)]
+    public void DrawStepIsPersonalAndLibraryRequiresTheRightZone(PlayZone zone)
+    {
+        var m=Table();m.Stops.Add(DuelStep.Draw);
+        Place(m.You,"Sylvan Library",zone);
+        Until(m,()=>m.Step==DuelStep.Draw);
+        Assert.False(m.HumanTurn);Assert.Empty(m.StackItems);
+        Assert.Equal(1,m.DrawsThisTurn(false));Assert.Equal(0,m.DrawsThisTurn(true));
+        Until(m,()=>m.HumanTurn && m.Step==DuelStep.Draw);
+        Assert.Equal(1,m.DrawsThisTurn(true));Assert.Equal(0,m.DrawsThisTurn(false));
+        if(zone!=Field){Assert.Empty(m.StackItems);return;}
+        Assert.True(Assert.Single(m.StackItems).Human);Assert.True(m.Priority);
+        var hand=m.Bot.In(Hand);
+        Assert.Empty(m.Advance());Assert.Equal(Decision.Library,m.Choice);
+        Assert.Empty(m.LibraryDraw(true));Assert.Equal(3,m.DrawsThisTurn(true));
+        Assert.Equal(3,m.Eligible.Length);Assert.Equal(hand,m.Bot.In(Hand));
+        Assert.Empty(m.LibraryKeep(new(m.Eligible[0].Id,false),new(m.Eligible[1].Id,false)));
+        Assert.Equal(40,m.You.Life);Assert.Equal(40,m.Bot.Life);
+    }
 }

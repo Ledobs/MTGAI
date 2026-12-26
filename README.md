@@ -1,4 +1,4 @@
-# Replenish · Windows 0.17.0 et Android 0.5.1
+# Replenish · Windows 0.18.0 et Android 0.5.1
 
 Replenish permet de gérer une collection de Magic: The Gathering, de classer les cartes dans des cartables, de suivre leur valeur en dollars canadiens et d’analyser des decks. La version Windows propose aussi un plateau manuel et des duels d’entraînement contre une IA.
 
@@ -35,6 +35,14 @@ Le [compilateur local](native/Domain/TrainingOracle.cs) décompose les clauses e
 La grammaire couvre une partie du vocabulaire Oracle. Un programme générique peut combiner jusqu’à douze effets avec une seule cible explicite. Certains mécanismes complexes gardent un traitement spécialisé. Les lignes inconnues sont signalées et empêchent l’essai automatique. Un spell dont une partie est inconnue ne joue pas automatiquement le début de son texte. La couverture indique ce que le moteur reconnaît, sans certifier toutes les interactions possibles.
 
 Les [tests de l’interpréteur](native/Tests/InterpreterTests.cs) utilisent des textes indépendants du catalogue. Les tests de catalogue et de replay exploitent aussi les données locales quand la variable `REPLENISH_FIXTURES` pointe vers le dossier contenant `oracle.gz` et la liste Moxfield de test.
+
+### Paiements et Stack sur Windows
+
+Chaque joueur utilise ses propres sources et sa Mana Pool. Le journal identifie le payeur et le bandeau du Stack indique qui contrôle le sommet. Un spell adverse en réponse a son propre paiement.
+
+* Pour un effet comme `Counter target creature spell unless its controller pays {2}.`, le moteur vérifie à nouveau la cible à la résolution. Le contrôleur du spell ciblé peut alors payer. Si le paiement est effectué, ce spell reste sur le Stack et les joueurs retrouvent la Priority avant sa résolution.
+* Le moteur compte les spells séparément pour chaque joueur à chaque tour. Un spell contré compte comme lancé. Un trigger qui surveille le deuxième spell d’un adversaire arrive au-dessus du spell qui le déclenche.
+* **Investigate** crée un Clue. Les tokens Clue et Food utilisent le Stack pour leur activated ability. Un Treasure produit son mana immédiatement. Un trigger de sacrifice éventuel attend la prochaine fenêtre de Priority.
 
 ### Cycling, Scry et Surveil sur Windows
 
@@ -102,7 +110,7 @@ Pendant une résolution, chaque choix suspend le programme en cours. La partie r
 
 ### Tester Sylvan Library
 
-Lance l’enchantement pendant ta Main Phase et confirme le paiement. Utilise **Pass Priority** pour permettre sa résolution. Au début de ta prochaine Draw Step, la pioche normale précède la mise sur la Stack de sa capacité. Après les réponses, choisis **Passer** ou **Piocher 2 cartes**. Le panneau privé permet de choisir les cartes piochées ce tour-ci encore en main, de payer 4 PV par carte choisie à garder et de régler l’ordre des cartes remises. Le journal public masque les cartes et leur ordre.
+Lance l’enchantement pendant ta Main Phase et confirme le paiement. Utilise **Pass Priority** pour permettre sa résolution. Au début de ta prochaine Draw Step, la pioche normale précède la mise sur la Stack de sa capacité. Après les réponses, choisis **Draw 2 de plus** ou **Décliner la pioche supplémentaire**. Si l’enchantement est déjà au Graveyard au début de la Draw Step, il ne déclenche rien. S’il quitte le Battlefield après le déclenchement, la capacité reste sur le Stack. Le panneau privé permet de choisir les cartes piochées ce tour-ci encore en main, de payer 4 PV par carte choisie à garder et de régler l’ordre des cartes remises. Le journal public masque les cartes et leur ordre.
 
 Si trois cartes ont été piochées et sont encore en Hand, en garder une au total coûte 0 PV, en garder deux coûte 4 PV, en garder trois coûte 8 PV. Une carte arrivée en Hand sans pioche est exclue. Si une seule carte est admissible après une pioche remplacée, il faut la remettre ou payer 4 PV pour la garder. Voir les [notes de Dominaria Remastered](https://magic.wizards.com/en/news/feature/dominaria-remastered-release-notes).
 
