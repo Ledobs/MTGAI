@@ -108,7 +108,17 @@ public sealed partial class TrainingMatch
         for(int i=cursor;i<steps.Length && Step!=DuelStep.Result && Choice==Decision.None;i++)
         {
             var e=steps[i];
-            if(e.Kind==EffectKind.Proliferate)
+            if(e.Kind is EffectKind.Scry or EffectKind.Surveil)
+            {
+                var cards=owner.In(Library).Take(e.Amount).ToArray();
+                if(cards.Length!=0) exposure++;
+                if(item.Human && cards.Length!=0)
+                {
+                    resume=new(item.Key,i+1,cards.Length,[..lethal]);Choice=Decision.Inspect;return;
+                }
+                BotInspect(owner,e.Kind,cards);
+            }
+            else if(e.Kind==EffectKind.Proliferate)
             {
                 if(item.Human) {resume=new(item.Key,i+1,0,[..lethal]);Choice=Decision.Proliferate;return;}
                 ApplyProliferate(ProliferateOptions().Select(p=>p.Id).Where(id=>id==Self?You.Poison>0:

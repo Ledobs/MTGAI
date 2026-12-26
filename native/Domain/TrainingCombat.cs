@@ -5,10 +5,14 @@ namespace DeckLab.Domain;
 public sealed partial class TrainingMatch
 {
     public bool Ready(PlayCard c)=>c.Zone==Field && Creature(c) && !c.Tapped && !Sick(c) && !Has(c,"Defender");
-    bool CanBlock(PlayCard d,PlayCard a)=>d.Zone==Field && Creature(d) && !d.Tapped && !Can(d,Op.NoBlock) &&
-        (!Has(a,"Swampwalk") || !ControlsType(Controller(d),"Swamp")) &&
+    static readonly string[] BasicTypes=["Plains","Island","Swamp","Mountain","Forest"];
+    bool AllowsBlock(PlayCard card,PlayCard other,bool attacker)=>StaticEffects(card)
+        .Where(e=>e.Kind==EffectKind.BlockRestriction && e.Opposing==attacker).All(e=>Has(other,e.Keyword));
+    bool CanBlock(PlayCard d,PlayCard a)=>d.Zone==Field && Creature(d) && !d.Tapped && !Has(d,"can't block") &&
+        !BasicTypes.Any(land=>Has(a,land+"walk") && ControlsType(Controller(d),land)) &&
+        (!Has(a,"Horsemanship") || Has(d,"Horsemanship")) && AllowsBlock(d,a,false) && AllowsBlock(a,d,true) &&
         (!Has(a,"Flying") || Has(d,"Flying") || Has(d,"Reach")) &&
-        Rules(a)?.Text.Contains("can't be blocked.")!=true;
+        !Has(a,"can't be blocked");
     public string ToggleAttack(PlayCard c)
     {
         if(!declaring || Step!=DuelStep.Attack || You.Find(c.Id) is not {} a || !Ready(a))
@@ -60,6 +64,7 @@ public sealed partial class TrainingMatch
         {
             var a=Active.Find(id)!;
             Emit(Signal.Attack,Active,a);
+            if(attack.Count==1) Emit(Signal.AttackAlone,Active,a);
             if(!Has(a,"Vigilance")) Active.Change(id,tap:true);
         }
         Trace(Who(HumanTurn)+" · "+attack.Count+" attaquant(s) → "+Who(!HumanTurn),"508.1f",
@@ -69,9 +74,17 @@ public sealed partial class TrainingMatch
     {
         foreach(var (defender,attacker) in blocks)
         {
-            blocked.Add(attacker);
             if(Find(attacker) is {} a && Find(defender) is {} d)
+            {
+                if(blocked.Add(attacker))
+                {
+                    Emit(Signal.Blocked,Active,a);
+                    Emit(Signal.Engaged,Active,a);
+                }
+                Emit(Signal.Block,Side(!HumanTurn),d);
+                Emit(Signal.Engaged,Side(!HumanTurn),d);
                 Trace(d.Copy.Name+" bloque "+a.Copy.Name,"509.1a");
+            }
         }
     }
     bool HasInitiative()=>attack.Concat(blocks.Keys).Any(id=>Find(id) is {Zone:Field} c && (Has(c,"First strike") || Has(c,"Double strike")));

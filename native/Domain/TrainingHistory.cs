@@ -39,7 +39,7 @@ public sealed partial class TrainingMatch
     {
         var p=id==0?undo.LastOrDefault():undo.Find(p=>p.Id==id);
         if(p==null) return null;
-        bool seen=p.Before.Seen!=exposure || p.Before.Choice==Decision.SelectCards;
+        bool seen=p.Before.Seen!=exposure || p.Before.Choice is Decision.SelectCards or Decision.Inspect;
         if(!seen && !Strict && id==0) return null;
         return $"Reprendre avant {p.Name} et annuler {undo.Count-undo.IndexOf(p)} décision(s) ? "+
             $"Retour au tour {p.Before.Turn}, {StepName(p.Before.Step)}, {p.Before.You.Life}/{p.Before.Bot.Life} PV. "+

@@ -7,20 +7,32 @@ internal static partial class OracleGrammar
     static Requirement? Guard(string text)
     {
         if(text=="you have the city's blessing") return new(new(),Metric:Metric.Blessing,Text:text);
-        var status=Regex.Match(text,"^(you have|an opponent has) ("+Words+") or (more|less|fewer) (life|cards in hand)$");
-        if(status.Success) return new(new(),Metric:status.Groups[4].Value=="life"?Metric.Life:Metric.Hand,
+        var opponents=Regex.Match(text,"^you have ("+Words+") or more opponents$");
+        if(opponents.Success) return new(new(),Metric:Metric.Opponents,Threshold:Count(opponents.Groups[1].Value),Text:text);
+        const string land="(Plains|Island|Swamp|Mountain|Forest)";
+        var types=Regex.Match(text,"^you control an? "+land+"(?: or an? "+land+")?$");
+        if(types.Success) return new(new("land",Subtype:types.Groups[1].Value),Text:text,
+            Alternative:types.Groups[2].Success?new(new("land",Subtype:types.Groups[2].Value)):null);
+        var status=Regex.Match(text,"^(you have|an opponent has|a player has) ("+Words+") or (more|less|fewer) (life|cards in hand)$");
+        if(status.Success && (status.Groups[1].Value!="a player has" || status.Groups[4].Value=="life"))
+            return new(new(),Metric:status.Groups[1].Value=="a player has"?Metric.AnyLife:status.Groups[4].Value=="life"?Metric.Life:Metric.Hand,
             Threshold:Count(status.Groups[2].Value),AtMost:status.Groups[3].Value!="more",Opposing:status.Groups[1].Value=="an opponent has",Text:text);
-        var m=Regex.Match(text,"^(you control|you don't control|an opponent controls) (an?|no|("+Words+") or more) (.+)$");
+        var m=Regex.Match(text,"^(you control|you don't control|an opponent controls|your opponents control) (an?|no|("+Words+") or (?:more|fewer)) (.+)$");
         if(!m.Success) return null;
         string noun=m.Groups[4].Value;
         if(m.Groups[3].Success || m.Groups[2].Value=="no")
         {
-            if(!Regex.IsMatch(noun,@"(?:^| )(creatures|artifacts|enchantments|lands|permanents|tokens)$")) return null;
+            if(!Regex.IsMatch(noun,@"(?:^| )(creatures|artifacts|enchantments|lands|planeswalkers|permanents|tokens)$")) return null;
             noun=noun[..^1];
         }
-        if(Selector(noun) is not {} filter || filter.Subject!=Subject.Any) return null;
+        bool other=noun.StartsWith("other ");
+        if(other) noun=noun[6..];
+        var filter=noun switch {"basic land"=>new MatchObject("basic land"),"planeswalker"=>new("planeswalker"),_=>Selector(noun)};
+        if(filter==null || filter.Subject!=Subject.Any) return null;
+        if(other) filter=filter with {Subject=Subject.Other};
         return new(filter,m.Groups[1].Value=="you don't control" || m.Groups[2].Value=="no",
-            Threshold:m.Groups[3].Success?Count(m.Groups[3].Value):1,Opposing:m.Groups[1].Value=="an opponent controls",Text:text);
+            Threshold:m.Groups[3].Success?Count(m.Groups[3].Value):1,AtMost:m.Groups[2].Value.EndsWith("fewer"),
+            Opposing:m.Groups[1].Value.Contains("opponent"),Text:text);
     }
 
     // Only additive power/toughness changes and keyword grants commute in this subset.
@@ -41,6 +53,8 @@ internal static partial class OracleGrammar
     }
     static Effect? Temporary(string text)
     {
+        if(text.StartsWith("this creature ")) return Modification(text[14..],true) is {} self?self with {Recipient=Recipient.Source}:null;
+        if(text.StartsWith("it ")) return Modification(text[3..],true) is {} related?related with {Recipient=Recipient.EventCard}:null;
         foreach(string prefix in new[]{"creatures you control","target creature you control","target creature an opponent controls","target creature"})
             if(text.StartsWith(prefix+" ",StringComparison.Ordinal))
                 return Modification(text[(prefix.Length+1)..],true,Target(prefix));
@@ -62,6 +76,12 @@ internal static partial class OracleGrammar
             if((condition=Guard(body[(at+12)..]))==null) return null;
             body=body[..at];
         }
+        if(Regex.Match(body,@"^[Tt]his creature (can't block|can't be blocked)$") is {Success:true} ban)
+            return new(Signal.Static,Relation.You,new(Subject:Subject.Source),[new(EffectKind.Grant,Keyword:ban.Groups[1].Value)],condition);
+        var restriction=Regex.Match(body,"^[Tt]his creature (can block only creatures with|can't be blocked except by creatures with) ("+Keywords+")$");
+        if(restriction.Success)
+            return new(Signal.Static,Relation.You,new(Subject:Subject.Source),[new(EffectKind.BlockRestriction,
+                Keyword:restriction.Groups[2].Value,Opposing:restriction.Groups[1].Value.Contains("except"))],condition);
         if(Replacement(body,out var affected) is {} replace) return new(Signal.Static,affected,new(),[replace],condition);
         var m=Regex.Match(body,@"^(.+?) (gets? |have |has )(.+)$");
         if(!m.Success || Modification(m.Groups[2].Value+m.Groups[3].Value,false) is not {} change) return null;

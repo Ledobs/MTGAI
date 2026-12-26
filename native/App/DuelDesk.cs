@@ -217,7 +217,7 @@ public partial class PlayDesk
         var match=duel!;
         async Task<PlayCard?> ChooseUnit(string key,Guid except)
         {
-            var choices=game.In(Field).Where(c=>match.Creature(c) && c.Id!=except).ToArray();
+            var choices=game.In(Field).Where(c=>match.Creature(c) && c.Id!=except && (key!="Recipient" || match.CanTarget(game,c))).ToArray();
             if(choices.Length==0) {message=M("NoVictim");Render();return null;}
             var names=choices.Select((c,i)=>$"{i+1}  ·  {c.Copy.Name}   {match.Power(c)}/{match.Health(c)}").ToArray();
             var selection=await Select(M(key),names);

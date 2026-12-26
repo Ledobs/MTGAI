@@ -29,16 +29,21 @@ public sealed partial class TrainingMatch
         }
         return f.Type switch {
             "" or "card" or "token" or "permanent" or "spell"=>true,"creature"=>Creature(subject),
-            "noncreature"=>!Creature(subject),_=>type.Split(' ').Contains(f.Type,StringComparer.OrdinalIgnoreCase)};
+            "basic land"=>Rules(subject)?.Basic==true,"noncreature"=>!Creature(subject),_=>type.Split(' ').Contains(f.Type,StringComparer.OrdinalIgnoreCase)};
     }
     bool Satisfies(PracticeTable t,PlayCard source,OraclePlan plan)
     {
-        if(plan.Zone!=Field && !SameObject(t,source)) return false;
-        if(plan.Condition is not {} guard) return true;
+        if(plan.Zone is Graveyard or Exile && !SameObject(t,source)) return false;
+        return plan.Condition is not {} guard || Satisfies(t,source,guard);
+    }
+    bool Satisfies(PracticeTable t,PlayCard source,Requirement guard)
+    {
+        if(guard.Alternative is {} alternative && Satisfies(t,source,alternative)) return true;
         var player=guard.Opposing?Side(t!=You):t;
         int value=guard.Metric switch {
             Metric.Blessing=>blessings.Contains(player==You)?1:0,
-            Metric.Life=>player.Life,Metric.Hand=>player.Hand.Count,
+            Metric.AnyLife=>guard.AtMost?Math.Min(You.Life,Bot.Life):Math.Max(You.Life,Bot.Life),
+            Metric.Opponents=>1,Metric.Life=>player.Life,Metric.Hand=>player.Hand.Count,
             _ when guard.Filter is {Type:"land",Subtype.Length:>0}=>ControlsType(player,guard.Filter.Subtype)?1:0,
             _=>player.In(Field).Count(c=>Matches(guard.Filter,c,source))};
         return (guard.AtMost?value<=guard.Threshold:value>=guard.Threshold)!=guard.Absent;
@@ -52,6 +57,7 @@ public sealed partial class TrainingMatch
     {
         var occurrence=new Occurrence(signal,actor,card,amount);
         var sources=(witnesses??Observers().ToArray()).Concat(OtherZones(Active)).Concat(OtherZones(Side(!HumanTurn)));
+        if(signal==Signal.Cycle && card!=null) sources=sources.Append(card);
         foreach(var source in sources)
         {
             foreach(var instruction in Abilities(source))
@@ -65,7 +71,7 @@ public sealed partial class TrainingMatch
                     continue;
                 }
                 if(plan.Once && !usedTriggers.Add((source.Id,source.Instance,instruction))) continue;
-                Push(new(owner==You,source,instruction,Amount:amount));
+                Push(new(owner==You,source,instruction,Amount:amount,EventCard:plan.Event is Signal.Enter or Signal.Attack or Signal.AttackAlone or Signal.Block or Signal.Blocked or Signal.Engaged?card:null));
             }
         }
     }
@@ -85,6 +91,8 @@ public sealed partial class TrainingMatch
     int StaticBonus(PlayCard c,bool toughness)=>StaticEffects(c).Where(e=>e.Kind==EffectKind.Raise)
         .Sum(e=>toughness?e.Toughness:e.Amount);
 
+    public bool CanTarget(PracticeTable caster,PlayCard card)=>card.Zone==Field && !Has(card,"Shroud") &&
+        (Controller(card)==caster || !Has(card,"Hexproof"));
     public TargetOption[] ProgramTargets(bool human,OraclePlan plan)
     {
         var owner=Side(human);
@@ -93,7 +101,7 @@ public sealed partial class TrainingMatch
         {
             case Aim.None:return [];
             case Aim.Artifact:case Aim.Enchantment:
-                return Observers().Where(c=>Matches(new(plan.Target.ToString().ToLowerInvariant()),c,c))
+                return Observers().Where(c=>CanTarget(owner,c) && Matches(new(plan.Target.ToString().ToLowerInvariant()),c,c))
                     .Select(c=>new TargetOption(c.Id,Who(Controller(c)==You)+" · "+c.Copy.Name)).ToArray();
             case Aim.Opponent:return [new(human?Rival:Self,Who(!human))];
             case Aim.YourGrave:return owner.In(Graveyard).Where(Creature).Select(p=>new TargetOption(p.Id,p.Copy.Name)).ToArray();
@@ -104,7 +112,7 @@ public sealed partial class TrainingMatch
         foreach(var side in new[]{You,Bot})
         {
             if(plan.Target==Aim.Friendly && side!=owner || plan.Target==Aim.Enemy && side==owner) continue;
-            list.AddRange(side.In(Field).Where(Creature).Select(p=>new TargetOption(p.Id,Who(side==You)+" · "+p.Copy.Name)));
+            list.AddRange(side.In(Field).Where(c=>Creature(c) && CanTarget(owner,c)).Select(p=>new TargetOption(p.Id,Who(side==You)+" · "+p.Copy.Name)));
         }
         return list.ToArray();
     }
@@ -204,6 +212,14 @@ public sealed partial class TrainingMatch
         switch(e.Kind)
         {
             case EffectKind.GrantTurn:
+                // A non-target reference follows the original object only (CR 400.7).
+                if(e.Recipient!=Recipient.Group)
+                {
+                    var snapshot=e.Recipient==Recipient.Source?source:item.EventCard;
+                    if(snapshot is not {Zone:Field} || Find(snapshot.Id) is not {Zone:Field} current ||
+                        current.Instance!=snapshot.Instance) break;
+                    selected=current;
+                }
                 foreach(var creature in selected==null?owner.In(Field).Where(Creature):[selected])
                     Controller(creature).Mark(creature.Id,c=>c with {
                         BonusPower=c.BonusPower+e.Amount,BonusToughness=c.BonusToughness+e.Toughness,

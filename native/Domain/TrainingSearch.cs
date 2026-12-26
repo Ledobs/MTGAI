@@ -57,7 +57,7 @@ public sealed partial class TrainingMatch
             if(spec.Destination==Field)
             {
                 var spot=OpenSpot(t);
-                t.Move(selected.Id,Field,spot.X,spot.Y,tapped:spec.Tapped || Can(selected,Op.Tapped) || Can(selected,Op.Shock));
+                t.Move(selected.Id,Field,spot.X,spot.Y,tapped:spec.Tapped || EntersTapped(t,selected));
                 Trace(selected.Copy.Name+" → Battlefield","608.2");
                 Entered(t,t.Find(selected.Id)!);
                 Review(selected);

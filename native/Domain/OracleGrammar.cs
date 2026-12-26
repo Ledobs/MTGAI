@@ -8,7 +8,7 @@ internal static partial class OracleGrammar
 {
     const string Words="a|an|one|two|three|four|five|six|seven|eight|nine|ten|[1-9][0-9]?";
     const string Colors="white|blue|black|red|green|colorless";
-    const string Keywords="swampwalk|flying|haste|vigilance|trample|lifelink|menace|deathtouch|reach|first strike|double strike|defender|indestructible";
+    const string Keywords="hexproof|shroud|horsemanship|plainswalk|islandwalk|forestwalk|mountainwalk|swampwalk|flying|haste|vigilance|trample|lifelink|menace|deathtouch|reach|first strike|double strike|defender|indestructible";
     static int Count(string word)=>word switch {
         "a" or "an" or "one"=>1,"two"=>2,"three"=>3,"four"=>4,"five"=>5,"six"=>6,
         "seven"=>7,"eight"=>8,"nine"=>9,"ten"=>10,_=>int.Parse(word,System.Globalization.CultureInfo.InvariantCulture)};
@@ -25,9 +25,14 @@ internal static partial class OracleGrammar
     };
     static readonly Dictionary<string,Signal> Predicates=new(){
         [" enters"]=Signal.Enter,[" enters the battlefield"]=Signal.Enter,[" dies"]=Signal.Die,
-        [" attacks"]=Signal.Attack,[" leaves the battlefield"]=Signal.Leave};
+        [" attacks"]=Signal.Attack,[" attacks alone"]=Signal.AttackAlone,[" blocks"]=Signal.Block,
+        [" becomes blocked"]=Signal.Blocked,[" blocks or becomes blocked"]=Signal.Engaged,[" leaves the battlefield"]=Signal.Leave};
     static readonly Dictionary<string,Signal> PlayerEvents=new(){
         ["you gain life"]=Signal.Gain,["you lose life"]=Signal.Loss,["you draw a card"]=Signal.Draw,
+        ["you scry"]=Signal.Scry,["an opponent scries"]=Signal.Scry,
+        ["you surveil"]=Signal.Surveil,["an opponent surveils"]=Signal.Surveil,
+        ["you cycle a card"]=Signal.Cycle,["an opponent cycles a card"]=Signal.Cycle,
+        ["you cycle or discard a card"]=Signal.Discard,["an opponent cycles or discards a card"]=Signal.Discard,
         ["you discard a card"]=Signal.Discard,["an opponent gains life"]=Signal.Gain,
         ["an opponent loses life"]=Signal.Loss,["an opponent draws a card"]=Signal.Draw,
         ["an opponent discards a card"]=Signal.Discard};
@@ -51,6 +56,7 @@ internal static partial class OracleGrammar
         { (ev,who)=time;return true; }
         if(!s.StartsWith("when ") && !s.StartsWith("whenever ")) return false;
         s=s[(s.IndexOf(' ')+1)..];
+        if(s=="you cycle this card"){ev=Signal.Cycle;filter=new(Subject:Subject.Source);return true;}
         if(PlayerEvents.TryGetValue(s,out ev))
         { who=s.StartsWith("you ")?Relation.You:Relation.Opponent;return true; }
         var draw=Regex.Match(s,@"^(you draw your|an opponent draws their) (first|second|third|fourth) card each turn$");
@@ -75,7 +81,7 @@ internal static partial class OracleGrammar
             if(Selector(s) is not {} a) return false;
             filter=a;return true;
         }
-        foreach(var (suffix,signal) in Predicates)
+        foreach(var (suffix,signal) in Predicates.OrderByDescending(p=>p.Key.Length))
         {
             if(!s.EndsWith(suffix,StringComparison.Ordinal)) continue;
             ev=signal;s=s[..^suffix.Length];
@@ -112,6 +118,13 @@ internal static partial class OracleGrammar
     static Requirement? ReadLand(Match m)=>m.Groups[2].Success?new(new("land",Subtype:m.Groups[2].Value),false):null;
     static OraclePlan? Static(string body)
     {
+        var enters=Regex.Match(body,@"^This (?:land|creature|artifact|permanent|enchantment) enters tapped(?: unless (.+))?\.$");
+        if(enters.Success)
+        {
+            var unless=enters.Groups[1].Success?Guard(enters.Groups[1].Value):null;
+            if(enters.Groups[1].Success && unless==null) return null;
+            return new(Signal.AsEnter,Relation.You,new(Subject:Subject.Source),[new(EffectKind.EnterTapped)],unless);
+        }
         if(PlayerRule(body) is {} player) return player;
         if(body.StartsWith("As long as ") && ZoneCondition.Match(body) is {Success:true} z)
         {
@@ -125,11 +138,14 @@ internal static partial class OracleGrammar
     {
         if(text.Length is 0 or >4096 || depth>2) return null;
         string body=text.Replace('’','\'').Replace('“','"').Replace('”','"');
+        if(Regex.Match(body,@"^Cycling ((?:\{(?:\d{1,2}|[WUBRGC])\})+)$") is {Success:true} cycle)
+            return new(Signal.Activate,Relation.You,new(),[new(EffectKind.Draw)],
+                Cost:new(cycle.Groups[1].Value,false,false,0,true),Zone:PlayZone.Hand);
         if(!spell && Static(body) is {} ongoing) return ongoing;
         var ev=Signal.Spell;var who=Relation.You;MatchObject filter=new();
         Activation? cost=null;Requirement? condition=null;
         bool optional=false;PlayZone zone=PlayZone.Field;
-        if(!spell)
+        if(!spell || body.StartsWith("When you cycle this card, "))
         {
             if(body.StartsWith("Landfall — ")) body=body[11..];
             if(body.StartsWith("When") || body.StartsWith("At the beginning of "))
@@ -140,6 +156,7 @@ internal static partial class OracleGrammar
                 if(name.Length>0 && head.StartsWith("when "+name+" ",StringComparison.Ordinal))
                     head="when this permanent"+head[(5+name.Length)..];
                 if(!Header(head,out ev,out who,out filter)) return null;
+                if(ev==Signal.Cycle && filter.Subject==Subject.Source) zone=PlayZone.Hand;
                 body=body[(comma+2)..];
                 if(ZoneCondition.Match(body) is {Success:true} z && body.StartsWith("if "))
                 {
@@ -160,14 +177,18 @@ internal static partial class OracleGrammar
                 ev=Signal.Activate;body=body[(colon+2)..];
             }
         }
-        const string limit=" This ability triggers only once each turn.";
-        bool once=ev is not (Signal.Spell or Signal.Activate) && body.EndsWith(limit,StringComparison.Ordinal);
+        string limit=ev==Signal.Activate?" Activate only once each turn.":" This ability triggers only once each turn.";
+        bool once=ev!=Signal.Spell && body.EndsWith(limit,StringComparison.Ordinal);
         if(once) body=body[..^limit.Length];
         if(!body.EndsWith('.') && !body.EndsWith('"')) return null;
         if(SearchInstruction(body) is {} search)
             return new(ev,who,filter,[new(EffectKind.Search,Search:search)],condition,cost,optional,zone,once);
+        if(filter.Subject==Subject.Source && body.StartsWith("it deals ")) body="this permanent"+body[2..];
         var steps=ReadSteps(body,name,depth);
         if(steps.IsDefaultOrEmpty || steps.Length>12 || steps.Count(s=>s.Target!=Aim.None)>1) return null;
+        if(steps.Any(s=>s.Recipient==Recipient.Source) && ev==Signal.Spell) return null;
+        if(steps.Any(s=>s.Recipient==Recipient.EventCard) && ev is not
+            (Signal.Enter or Signal.Attack or Signal.AttackAlone or Signal.Block or Signal.Blocked or Signal.Engaged)) return null;
         if(steps.Any(s=>s.ActivePlayer) && ev is not (Signal.DrawStep or Signal.Upkeep or Signal.EndStep)) return null;
         if(steps.Any(s=>s.Scale==Measure.Event && ev is not (Signal.Loss or Signal.Gain))) return null;
         if(steps.Any(s=>s.Scale==Measure.SacrificedPower) && !spell) return null;

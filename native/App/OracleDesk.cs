@@ -67,7 +67,8 @@ public partial class PlayDesk
                 body.Add(Line(i.Source.Copy.Name+"  →  "+TrainingMatch.EffectLabel(i)));
             if(error!="") body.Add(Line(Issue(error)+" "+m.LastReason,"#FFCB91"));
             if(error!="" && m.You.Find(card.Id)?.Zone==Hand) return;
-            if(m.Choice==Decision.Search) SearchPanel(body,m,id=>Refresh(m.ChooseSearch(id)));
+            if(m.Choice==Decision.Inspect) InspectionPanel(body,m,()=>Refresh(""));
+            else if(m.Choice==Decision.Search) SearchPanel(body,m,id=>Refresh(m.ChooseSearch(id)));
             else if(m.Choice==Decision.Library)
             {
                 body.Add(DuelButton("Draw "+m.ExtraDraws,()=>Refresh(m.LibraryDraw(true)),true));
@@ -115,6 +116,9 @@ public partial class PlayDesk
             foreach(var e in m.Log.Skip(start).Reverse().Take(10)) body.Add(Line(EventText(e),"#D0CBDD",14));
         }
         body.Add(DuelButton("Retour au texte Oracle",back));
+        var handActions=m.Activations(m.You).Where(a=>a.Source.Id==card.Id).ToArray();
+        foreach(var (source,ability) in handActions)
+            body.Add(DuelButton(ability.Plan!.Description,()=>Refresh(m.ActivatePlan(source.Id,ability))));
         if(m.SpellModes(card) is {Length:>0} modes)
         {
             body.Add(Line("Choisir le mode du spell","#FFCB91",22));
@@ -124,8 +128,11 @@ public partial class PlayDesk
         }
         else
         {
-            body.Add(Line("Choisir la cible du spell","#FFCB91",22));body.Add(targets);
-            Buttons(m.Targets(card),id=>m.Cast(card,.5,.5,target:id));
+            void CastTrial()=>Buttons(m.Targets(card),id=>m.Cast(card,.5,.5,target:id));
+            if(handActions.Length>0) body.Add(DuelButton("Cast · "+card.Copy.Name,CastTrial));
+            else body.Add(Line("Choisir la cible du spell","#FFCB91",22));
+            body.Add(targets);
+            if(handActions.Length==0) CastTrial();
         }
         Overlay(body);
     }

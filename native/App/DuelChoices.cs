@@ -46,6 +46,8 @@ public partial class PlayDesk
         void Option(string name,Action act,bool primary=false)=>panel.Add(DuelButton(name,()=>{act();SyncDesk();},primary));
         switch(m.Choice)
         {
+            case Decision.Inspect:
+                InspectionPanel(panel,m,SyncDesk);break;
             case Decision.Search:
                 SearchPanel(panel,m,id=>{m.ChooseSearch(id);SyncDesk();});
                 break;
@@ -156,6 +158,49 @@ public partial class PlayDesk
         panel.Add(DuelButton("Annuler "+m.UndoLabel,()=>RewindTo(0)));
         panel.Add(DuelButton("Consulter le plateau · N pour revenir",CloseOverlay));
         Overlay(panel);
+    }
+    static void InspectionPanel(VerticalStackLayout panel,TrainingMatch m,Action done)
+    {
+        var top=m.Inspected.ToList();
+        List<PlayCard> aside=[];
+        string destination=m.Inspection==EffectKind.Scry?"Bottom":"Graveyard";
+        panel.Add(Line($"{m.Inspection} {top.Count} · choix privé","#FFCB91",21));
+        panel.Add(Line("La première carte de Top sera la prochaine à piocher. Utilise les flèches pour ajuster l’ordre."));
+        var rows=new VerticalStackLayout{Spacing=6};
+        panel.Add(rows);
+        void Redraw()
+        {
+            rows.Clear();
+            void Group(string title,List<PlayCard> cards,List<PlayCard> other,string move)
+            {
+                rows.Add(Line($"{title} · {cards.Count}","#9AEDD5",16));
+                foreach(var card in cards)
+                {
+                    int index=cards.IndexOf(card);
+                    var grid=new Grid{ColumnSpacing=5,ColumnDefinitions={
+                        new ColumnDefinition(GridLength.Star),new ColumnDefinition(GridLength.Auto),
+                        new ColumnDefinition(GridLength.Auto),new ColumnDefinition(GridLength.Auto)}};
+                    var label=Line($"{index+1} · {card.Copy.Name}  {m.Rules(card)?.Cost}\n{m.Rules(card)?.Type}");
+                    label.VerticalOptions=LayoutOptions.Center;
+                    grid.Add(label,0);
+                    void Shift(int delta)
+                    {
+                        cards.RemoveAt(index);cards.Insert(index+delta,card);Redraw();
+                    }
+                    var up=DuelButton("↑",()=>Shift(-1));up.IsEnabled=index>0;
+                    var down=DuelButton("↓",()=>Shift(1));down.IsEnabled=index+1<cards.Count;
+                    grid.Add(up,1);grid.Add(down,2);
+                    grid.Add(DuelButton("→ "+move,()=>{cards.Remove(card);other.Add(card);Redraw();}),3);
+                    rows.Add(grid);
+                }
+            }
+            Group("Top",top,aside,destination);
+            Group(destination,aside,top,"Top");
+        }
+        Redraw();
+        panel.Add(DuelButton("Confirmer et poursuivre la résolution",()=>{
+            if(m.Arrange(top.Select(c=>c.Id).ToArray(),aside.Select(c=>c.Id).ToArray())=="") done();
+        },true));
     }
     void SearchPanel(VerticalStackLayout panel,TrainingMatch m,Action<Guid?> select)
     {

@@ -88,6 +88,8 @@ public partial class PlayDesk
             if(c.Zone is Hand or PlayZone.Command)
             {
                 Add("Play",()=>Play(c),"B");
+                foreach(var (_,ability) in duel.Activations(game).Where(a=>a.Source.Id==c.Id))
+                    choices.Add(new(ability.Plan!.Description,()=>ChooseActivation(c,ability)));
                 if(duel.Assisted && c.Zone==Hand) Move("Graveyard",Graveyard,"G");
                 return choices;
             }

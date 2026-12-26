@@ -139,7 +139,7 @@ public sealed partial class TrainingMatch
         else
         {
             var spot=OpenSpot(t);
-            t.Move(c.Id,Field,spot.X,spot.Y,tapped:op==Op.BackTapped || Can(c,Op.Tapped));
+            t.Move(c.Id,Field,spot.X,spot.Y,tapped:op==Op.BackTapped || EntersTapped(t,c));
             Entered(t,t.Find(c.Id)!);
         }
         Trace(c.Copy.Name+" · Graveyard → "+(op==Op.UpkeepReturn?"Hand":"Battlefield"),"113.6m · 608.2",oracle:item.Effect.Clause);

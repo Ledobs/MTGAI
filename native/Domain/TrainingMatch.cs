@@ -3,7 +3,7 @@ using static DeckLab.Domain.PlayZone;
 namespace DeckLab.Domain;
 
 public enum DuelStep { Opening, Untap, Upkeep, Draw, Main, Combat, Attack, Block, FirstStrike, Damage, EndCombat, Second, End, Cleanup, Result }
-public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn, ProgramMode, ProgramTarget, ProgramOption, Search }
+public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn, ProgramMode, ProgramTarget, ProgramOption, Search, Inspect }
 public record DuelEvent(string Key,params object[] Args)
 {
     public int DecisionId {get;init;}
@@ -14,7 +14,7 @@ public record DuelEvent(string Key,params object[] Args)
     public string Context {get;init;}="";
 }
 public record StackItem(bool Human,PlayCard Source,Instruction Effect,Guid? Target=null,bool Spell=false,
-    double X=0,double Y=0,int Amount=0,bool Waiting=false,int? TargetInstance=null)
+    double X=0,double Y=0,int Amount=0,bool Waiting=false,int? TargetInstance=null,PlayCard? EventCard=null)
 {
     // A single permanent can put several distinct abilities on the stack.
     public Guid Key {get;init;}=Guid.NewGuid();
@@ -109,7 +109,8 @@ public sealed partial class TrainingMatch
     public bool Creature(PlayCard c)=>!c.EnchantmentOnly && (Rules(c)?.Type.Split(" // ")[0].Contains("Creature")==true || c.Token && c.Copy.Name.Contains('/'));
     public int Power(PlayCard c)=>Math.Max(0,(c.Definition?.Power??Rules(c)?.Power??(Creature(c)?1:0))+c.Counters+c.BonusPower+StaticBonus(c,false));
     public int Health(PlayCard c)=>(c.Definition?.Toughness??Rules(c)?.Toughness??(Creature(c)?1:0))+c.Counters+c.BonusToughness+StaticBonus(c,true);
-    public bool Has(PlayCard c,string word)=>c.Granted.Split(',').Contains(word,StringComparer.OrdinalIgnoreCase) || Rules(c)?.Keywords?.Contains(word,StringComparer.OrdinalIgnoreCase)==true ||
+    public bool Has(PlayCard c,string word)=>c.Granted.Split(',').Contains(word,StringComparer.OrdinalIgnoreCase) ||
+        Rules(c) is {Text:""} r && r.Keywords?.Contains(word,StringComparer.OrdinalIgnoreCase)==true ||
         Abilities(c).Any(a=>a.Code==Op.Keyword && a.Clause.Split(", ").Contains(word,StringComparer.OrdinalIgnoreCase)) ||
         c.Definition?.Keywords.Contains(word,StringComparer.OrdinalIgnoreCase)==true ||
         c.Definition==null && c.Kind==TokenKind.Faerie && word=="Flying" ||

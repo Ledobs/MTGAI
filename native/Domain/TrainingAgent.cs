@@ -137,6 +137,22 @@ public sealed partial class TrainingMatch
     bool BotAction()
     {
         if(stack.LastOrDefault() is {Human:false}) return false;
+        // Answer a hostile target before it resolves. Non-target effects bypass this check.
+        if(stack.LastOrDefault() is {Human:true,Target:Guid id} threat && Bot.Find(id) is {Zone:Field} victimCard &&
+            threat.Effect.Plan?.Steps.Any(e=>e.Target!=Aim.None && e.Kind is EffectKind.Destroy or EffectKind.Exile or EffectKind.Damage)==true &&
+            CanTarget(You,victimCard))
+        {
+            foreach(var (source,ability) in Activations(Bot))
+            {
+                var p=ability.Plan!;
+                if(p.Cost!.Sacrifice || !p.Steps.Any(e=>e.Kind==EffectKind.GrantTurn &&
+                    (e.Recipient!=Recipient.Source || id==source.Id) &&
+                    e.Keyword.Split(',').Any(k=>k is "hexproof" or "shroud"))) continue;
+                if(p.Target!=Aim.None && !ProgramTargets(false,p).Any(o=>o.Id==id)) continue;
+                if(CanActivatePlan(Bot,source,ability,out var payment) && payment!.LifeLoss+p.Cost.Life<Bot.Life)
+                    return ActivatePlan(Bot,source.Id,ability,p.Target==Aim.None?null:id)=="";
+            }
+        }
         if(Bot.In(Field).FirstOrDefault(p=>Can(p,Op.Crypt) && !p.Tapped && !Sick(p)) is {} crypt &&
             (ZoneGrants(You).Any(g=>g.Source.Zone==Graveyard) || stack.Any(i=>i.Human && i.Effect.Code is Op.BackTapped or Op.LandReturn or Op.UpkeepReturn or Op.Recover)))
             return ExileGraveyard(Bot,crypt.Id,true)=="";
@@ -159,7 +175,7 @@ public sealed partial class TrainingMatch
         if(army.FirstOrDefault(p=>Can(p,Op.Grow) && !p.Tapped && !Sick(p)) is {} dina &&
             army.Where(p=>p.Id!=dina.Id && !p.Commander && (p.Token || Bot.Life<10)).MaxBy(Power) is {} food &&
             Payment(Bot,dina,ability:true)!=null)
-            return Activate(Bot,food.Id,army.Where(p=>p.Id!=food.Id).MaxBy(Threat)!.Id,dina.Id)=="";
+            return Activate(Bot,food.Id,army.Where(p=>p.Id!=food.Id && CanTarget(Bot,p)).MaxBy(Threat)?.Id,dina.Id)=="";
         return false;
     }
 }

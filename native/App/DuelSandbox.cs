@@ -84,6 +84,8 @@ public partial class PlayDesk
             var view=new Snapshot(Array.Empty<Copy>(),new Deck[]{new(id,player.Name,player.Source)},0,null){Lists=new Dictionary<Guid,DeckLine[]>{{id,player.Lines}}};
             var desk=new PlayDesk(m.You,player.Name,view,id,data,()=>win.Page=new ContentPage(),()=>{},()=>false,(_,_,_)=>{}) {duel=m};
             page.Content=desk;
+            if(mode=="cycle") desk.Loaded+=(_,_)=>desk.OracleDesk(desk.CloseOverlay,
+                "Cycling {1}\nWhen you cycle this card, surveil 2.\nProwess");
             if(mode=="modes") desk.Loaded+=(_,_)=>desk.OracleDesk(desk.CloseOverlay,
                 "When this creature enters, choose one —\n• Create a 1/1 green Wolf creature token.\n• Target creature gets +2/+1 and gains flying until end of turn.\nIf one or more tokens would be created under your control, twice that many of those tokens are created instead.");
             if(mode=="oracle") desk.Loaded+=(_,_)=>desk.OracleDesk(desk.CloseOverlay);

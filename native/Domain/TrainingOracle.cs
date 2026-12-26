@@ -4,8 +4,8 @@ namespace DeckLab.Domain;
 
 public enum Op
 {
-    Plan, Unknown, Keyword, Mana, Tapped, Grow,
-    Artist, UpkeepDamage, Destroy, Exile, Counter, NoBlock, Feeder, Shock, Ritual, Tribute, Discount, FreeCommander, Petal,
+    Plan, Unknown, Keyword, Mana, Grow,
+    Artist, UpkeepDamage, Destroy, Exile, Counter, Feeder, Shock, Ritual, Tribute, Discount, FreeCommander, Petal,
     Recover, ReturnEnchantment,
     Steep, AllForest, AllSwamp, UntapLands, Ascend, BlackDiscount, Market, Devotion, CounterAbility, BlackDraw,
     CastExiled, CastBoth, CastWithZombie, BackTapped, LandReturn, UpkeepReturn, EvadeTarget,
@@ -23,7 +23,7 @@ public record Script(string Identity,string Face,string Version,System.Collectio
 // Compile whole clauses, never an arbitrary prefix of a spell. A changed Oracle text gets a new program.
 public static class TrainingOracle
 {
-    public const string Version="0.16";
+    public const string Version="0.17";
     // Immutable card snapshots are replaced on an Oracle update. Keep compiled programs only while their snapshot lives.
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<OracleCard,Script> Cache=new();
     public static Script Compile(OracleCard card)=>Cache.GetValue(card,Build);
@@ -36,6 +36,11 @@ public static class TrainingOracle
         {
             int start=i;
             while(i+1<lines.Length && lines[i+1].StartsWith('•')) i++;
+            if(i==start && !card.Spell && OracleGrammar.KeywordLine(lines[i]) is {} words)
+            {
+                ops.AddRange(words);
+                continue;
+            }
             ops.Add(i==start?Parse(lines[i],card):ReadModes(lines[start..(i+1)],card));
         }
         if(card.FrontText!=null) ops.Add(new(Op.Unknown,"Plusieurs faces · "+card.Text));
@@ -79,7 +84,7 @@ public static class TrainingOracle
         {
             string body=line[1..].Trim();
             if(body.Length==0 || body.Contains("This ability triggers only once") ||
-                Parse(prefix+body,card).Plan is not {} p || p.Event==Signal.Static || p.Modal ||
+                Parse(prefix+body,card).Plan is not {} p || p.Event is Signal.Static or Signal.AsEnter || p.Modal ||
                 p.Steps.Any(e=>e.Scale==Measure.SacrificedPower || e.Kind==EffectKind.ChooseDrawn || pair && e.Search!=null))
                 return unknown;
             if(modes.Count>0 && (modes[0] with {Steps=p.Steps})!=p) return unknown;
@@ -106,22 +111,20 @@ public static class TrainingOracle
     {
         var body=Regex.Replace(line,@" \([^()]*\)$","");
         if(c.Land) body=body.Trim('(',')');
-        if(body.Split(", ").All(w=>w.ToLowerInvariant() is "first strike" or "flying" or "haste" or "partner"
-            or "double strike" or "trample" or "swampwalk" or "menace" or "deathtouch" or "indestructible" or "vigilance"
-            or "lifelink" or "reach" or "flash" or "defender")) return new(Op.Keyword,line);
+
         if(c.Spell && OracleGrammar.Tribute(body) is {} required) return new(Op.Tribute,line,Sacrifice:required);
         if(ManaMode.Read(body,c.Name) is {} mana) return new(Op.Mana,line,Mana:mana);
         var shortName=c.Name.Split(',')[0];
         foreach(var name in new[]{c.Name,shortName}.Distinct().Where(n=>n.Length>0))
             body=body.Replace("Whenever "+name+" or another ","Whenever this creature or another ")
                 .Replace("Whenever "+name+" ","Whenever this permanent ").Replace("When "+name+" ","When this permanent ")
-                .Replace(", "+name+" deals ",", this permanent deals ").Replace(": "+name+" gets ",": this creature gets ");
+                .Replace(", "+name+" deals ",", this permanent deals ").Replace(": "+name+" gets ",": this creature gets ")
+                .Replace(", "+name+" gets ",", this creature gets ").Replace(": "+name+" gains ",": this creature gains ");
         if(OracleGrammar.Read(body,c.Spell,c.Name) is {} plan) return new(Op.Plan,line,Plan:plan);
         if(Regex.Match(body,@"^((?:\{(?:\d+|[WUBRGC])\})+): Return this card from your graveyard to the battlefield tapped\.$") is {Success:true} back)
             return new(Op.BackTapped,line,Activation:back.Groups[1].Value);
         return new(body switch
         {
-            "This land enters tapped." or "This artifact enters tapped." or "This creature enters tapped."=>Op.Tapped,
             "{2}, {T}, Sacrifice another creature: You gain X life and put X +1/+1 counters on target creature you control, where X is the sacrificed creature's power."=>Op.Grow,
             "Black creature spells you cast cost {1} less to cast."=>Op.BlackDiscount,
             "{T}, Sacrifice another black creature: Draw a card."=>Op.BlackDraw,
@@ -147,7 +150,6 @@ public static class TrainingOracle
             "Whenever this creature or another creature dies, target player loses 1 life and you gain 1 life."=>Op.Artist,
             "At the beginning of your upkeep, this creature deals 1 damage to each opponent. You gain life equal to the damage dealt this way."=>Op.UpkeepDamage,
             "As this land enters, you may pay 2 life. If you don't, it enters tapped."=>Op.Shock,
-            "This creature can't block."=>Op.NoBlock,
             "Sacrifice a creature: Put a +1/+1 counter on this creature."=>Op.Feeder,
             "This spell costs {2} less to cast if you gained life this turn."=>Op.Discount,
             "If you control a commander, you may cast this spell without paying its mana cost."=>Op.FreeCommander,

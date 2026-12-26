@@ -6,7 +6,7 @@ namespace DeckLab.Domain;
 public sealed record ManaMode(string Colors,int Damage=0,int PayLife=0,bool Commander=false)
 {
     static readonly Regex Production=new(
-        @"^\{T\}(?:, Pay ([1-9]) life)?: Add ((?:\{[WUBRGC]\}(?: or \{[WUBRGC]\})?|\{C\}\{C\}|one mana of any color(?: in your commander's color identity)?))\.(?: (?:This land|This artifact|This creature|This permanent) deals ([1-9]) damage to you\.)?$");
+        @"^\{T\}(?:, Pay ([1-9]) life)?: Add ((?:\{[WUBRGC]\}(?:(?:, \{[WUBRGC]\}){1,4}, or \{[WUBRGC]\}| or \{[WUBRGC]\})?|\{C\}\{C\}|one mana of any color(?: in your commander's color identity)?))\.(?: (?:This land|This artifact|This creature|This permanent) deals ([1-9]) damage to you\.)?$");
     public static ManaMode? Read(string text,string name)
     {
         if(!text.StartsWith("{T}")) return null;

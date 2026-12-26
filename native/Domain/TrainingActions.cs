@@ -12,7 +12,8 @@ public sealed partial class TrainingMatch
     public TargetOption[] Targets(PlayCard c,Instruction? mode=null)
     {
         var op=mode??SpellEffect(c);
-        if(op.Plan is {} program) return ProgramTargets(PlayableBy(You,c.Id)!=null && !Borrowed(Bot,c),program);
+        bool human=PlayableBy(You,c.Id)!=null && !Borrowed(Bot,c);
+        if(op.Plan is {} program) return ProgramTargets(human,program);
         if(op.Code==Op.PullExiled) return You.In(Exile).Concat(Bot.In(Exile))
             .Select(p=>new TargetOption(p.Id,Who(Controller(p)==You)+" · "+p.Copy.Name)).ToArray();
         if(op.Code==Op.CounterAbility) return stack.AsEnumerable().Reverse().Where(i=>!i.Spell)
@@ -23,6 +24,7 @@ public sealed partial class TrainingMatch
         foreach(var t in new[]{You,Bot})
             foreach(var p in t.In(Field))
             {
+                if(!CanTarget(Side(human),p)) continue;
                 string type=p.EnchantmentOnly?"Enchantment":Rules(p)?.Type??"";
                 if(op.Clause.Contains("nonland permanent") && !IsLand(p) || op.Clause.Contains("target permanent") ||
                     op.Clause.Contains("creature") && Creature(p) || op.Clause.Contains("enchantment") && type.Contains("Enchantment")
@@ -97,7 +99,7 @@ public sealed partial class TrainingMatch
         {
             playedLand=true;
             if(shock) Lose(owner,2);
-            owner.Move(c.Id,Field,x,y,tapped:Can(c,Op.Tapped) || Can(c,Op.Shock) && !shock);
+            owner.Move(c.Id,Field,x,y,tapped:EntersTapped(owner,c,shock));
             Entered(owner,owner.Find(c.Id)!);
             Review(c);
             if(human && Choice==Decision.None) PendingTriggers();
@@ -174,14 +176,14 @@ public sealed partial class TrainingMatch
             return;
         }
         bool legal=item.Target==null || (item.TargetInstance==null || Find(item.Target.Value)?.Instance==item.TargetInstance) && (item.Spell?Targets(c).Any(x=>x.Id==item.Target):
-            item.Effect.Code==Op.Artist || t.Find(item.Target.Value) is {Zone:Field} unit && Creature(unit));
+            item.Effect.Code==Op.Artist || t.Find(item.Target.Value) is {Zone:Field} unit && Creature(unit) && CanTarget(t,unit));
         stack.RemoveAt(stack.Count-1);
         if(item.Spell)
         {
             if(!legal || Rules(c)!.Spell) ToGrave(t,c);
             else
             {
-                t.Move(c.Id,Field,item.X,item.Y,tapped:Can(c,Op.Tapped));
+                t.Move(c.Id,Field,item.X,item.Y,tapped:EntersTapped(t,c));
                 Entered(t,t.Find(c.Id)!);
             }
         }
@@ -319,7 +321,7 @@ public sealed partial class TrainingMatch
         if(op.Code==Op.Grow)
         {
             if(source.Id==victim || source.Tapped || Sick(source)) return Refuse("NotReadyDina","302.6");
-            if(target is not Guid id || owner.Find(id) is not {Zone:Field} gain || !Creature(gain)) return Refuse("Cannot","601.2c");
+            if(target is not Guid id || owner.Find(id) is not {Zone:Field} gain || !Creature(gain) || !CanTarget(owner,gain)) return Refuse("Cannot","601.2c");
             cost=Payment(owner,source,ability:true);
             if(cost==null) return Refuse("NeedMana","601.2h");
         }

@@ -1,4 +1,4 @@
-# Replenish · Windows 0.16.0 et Android 0.5.1
+# Replenish · Windows 0.17.0 et Android 0.5.1
 
 Replenish permet de gérer une collection de Magic: The Gathering, de classer les cartes dans des cartables, de suivre leur valeur en dollars canadiens et d’analyser des decks. La version Windows propose aussi un plateau manuel et des duels d’entraînement contre une IA.
 
@@ -35,6 +35,24 @@ Le [compilateur local](native/Domain/TrainingOracle.cs) décompose les clauses e
 La grammaire couvre une partie du vocabulaire Oracle. Un programme générique peut combiner jusqu’à douze effets avec une seule cible explicite. Certains mécanismes complexes gardent un traitement spécialisé. Les lignes inconnues sont signalées et empêchent l’essai automatique. Un spell dont une partie est inconnue ne joue pas automatiquement le début de son texte. La couverture indique ce que le moteur reconnaît, sans certifier toutes les interactions possibles.
 
 Les [tests de l’interpréteur](native/Tests/InterpreterTests.cs) utilisent des textes indépendants du catalogue. Les tests de catalogue et de replay exploitent aussi les données locales quand la variable `REPLENISH_FIXTURES` pointe vers le dossier contenant `oracle.gz` et la liste Moxfield de test.
+
+### Cycling, Scry et Surveil sur Windows
+
+Pour activer **Cycling**, fais un clic droit sur la carte dans ta **Hand** et choisis **Cycling**. Le moteur paie le mana et défausse la carte à l’activation. Si l’adversaire contre la capacité, la carte reste au Graveyard et le mana reste dépensé. Les triggers de Cycling ou de Discard vont au-dessus de la capacité de Draw sur la Stack.
+
+Tu peux rejouer la séquence dans **Interpréter une carte** en choisissant **Creature** et ce texte d’essai.
+
+```text
+Cycling {1}
+When you cycle this card, surveil 2.
+Prowess
+```
+
+Choisis **Cycling**, puis **Pass Priority**. Déplace les cartes de ton choix au **Graveyard** et ordonne les autres dans **Top**. Pour **Scry**, les cartes écartées vont dans **Bottom**. La première carte de **Top** est la prochaine à piocher. Confirme pour terminer le trigger. Un autre **Pass Priority** permet de résoudre Cycling. L’IA applique ces mêmes règles et ne voit que les cartes qu’elle est autorisée à examiner.
+
+Le moteur [développe les mots-clés](native/Domain/OracleKeywords.cs) Prowess, Exalted et Bushido en triggers. Il distingue la source, la créature qui a déclenché l’effet et une cible explicite. Il vérifie Hexproof et Shroud au ciblage puis à la résolution. Les conditions d’entrée des lands sont vérifiées avant leur arrivée sur le Battlefield.
+
+Les [tests du langage](native/Tests/AbilityLanguageTests.cs) couvrent aussi le combat, les réponses de l’IA et les coûts. Les tests de catalogue peuvent exporter un bilan par carte si `REPLENISH_AUDIT` désigne un chemin de sortie JSONL et si les données de test sont disponibles. Compare deux versions avec le même fichier Oracle. Une clause reconnue reste à valider en situation de jeu.
 
 ### Modes et effets combinés sur Windows
 
