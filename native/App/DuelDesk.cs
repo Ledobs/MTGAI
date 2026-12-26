@@ -6,7 +6,7 @@ namespace DeckLab.Client;
 
 public partial class PlayDesk
 {
-    static readonly string[] stages={"Main initiale","Dégag.","Entretien","Pioche","Principale 1","Combat","Attaquants","Bloqueurs","Initiative","Blessures","Fin combat","Principale 2","Fin","Nettoyage","Bilan"};
+    static readonly string[] stages=Enum.GetValues<DuelStep>().Select(TrainingMatch.StepName).ToArray();
     void DuelHeader()
     {
         var m=duel!;
@@ -23,26 +23,31 @@ public partial class PlayDesk
         DrawNow.Text=m.Step switch {
             DuelStep.Opening=>"Mulligan",DuelStep.Attack when m.Declaring=>M("All"),
             DuelStep.Result=>M(m.CanBoard?"Reserve":"Quit"),
-            DuelStep.Block when m.Declaring=>M("ResetBlocks"),_=>"Pile · "+m.StackItems.Count };
+            DuelStep.Block when m.Declaring=>M("ResetBlocks"),_=>"Stack · "+m.StackItems.Count };
         DrawNow.IsEnabled=m.Step!=DuelStep.Opening || game.CanMulligan && game.Mulligans<(m.Life==40?8:7);
         Advance.Text=m.Step==DuelStep.Result?M(m.Complete?"Rematch":"GoResult"):"N · "+(m.Choice!=Decision.None?"Choix en attente":
             m.Step==DuelStep.Opening?"Garder cette main":
             m.Declaring && m.Step==DuelStep.Attack?$"Confirmer {m.Attackers.Count} attaquant(s)":
             m.Declaring?m.Blocks.Count==0?"Ne pas bloquer":"Confirmer les blocs":
-            m.StackItems.Count>0?"Passer la priorité":m.HumanTurn && m.Step==DuelStep.Second?"Terminer le tour":
-            m.HumanTurn && m.Step==DuelStep.Main?"Vers le combat":"Passer la priorité");
-        Title.Text=$"{m.Mode} · T{m.Turn} · {(m.HumanTurn?"Toi":"IA")}   |   Priorité · {(m.Priority?"toi":"—")}   |   {m.Wins} – {m.Losses}";
+            m.StackItems.Count>0?"Pass Priority":m.HumanTurn && m.Step==DuelStep.Second?"To End Step":
+            m.HumanTurn && m.Step==DuelStep.Main?"To Combat":"Pass Priority");
+        Title.Text=$"{m.Mode} · T{m.Turn} · {(m.HumanTurn?"Toi":"IA")}   |   Priority · {(m.Priority?"toi":"—")}   |   {m.Wins} – {m.Losses}";
+        ToolTipProperties.SetText(Advance,m.Priority?
+            "Pass Priority · tu ne réponds pas. Si les deux joueurs passent, seul le sommet de la Stack se résout. Si elle est vide, le jeu avance.":Advance.Text);
         Timeline.Clear();Timeline.ColumnDefinitions.Clear();
         for(int i=1;i<stages.Length-1;i++)
         {
             bool now=(int)m.Step==i;
             var label=TextLine((m.Stops.Contains((DuelStep)i)?"• ":"")+stages[i],12,now?"#1A1623":"#C8C4DF");
+            label.MaxLines=2;label.LineBreakMode=LineBreakMode.WordWrap;
+            label.VerticalOptions=LayoutOptions.Fill;
+            ToolTipProperties.SetText(label,stages[i]);
             label.BackgroundColor=Color.FromArgb(now?"#98E4CF":"#262638");
             Timeline.ColumnDefinitions.Add(new(GridLength.Star));Timeline.Add(label,i-1);
         }
     }
     IEnumerable<string> AllLeaders(PracticeTable t)=>Enum.GetValues<PlayZone>().SelectMany(t.In).Where(c=>c.Commander)
-        .Select(c=>$"{c.Copy.Name} · {(c.Zone switch {Field=>"en jeu",PlayZone.Stack=>"pile",PlayZone.Command=>"zone",Graveyard=>"cimetière",Exile=>"exil",_=>"hors zone"})} · +{duel!.Tax(c)} · {duel.CommanderDamage(c)} bl.");
+        .Select(c=>$"{c.Copy.Name} · {(c.Zone switch {Field=>"Battlefield",PlayZone.Stack=>"Stack",PlayZone.Command=>"Command Zone",Graveyard=>"Graveyard",Exile=>"Exile",_=>"hors zone"})} · +{duel!.Tax(c)} · {duel.CommanderDamage(c)} bl.");
     void Decorate(PlayCard c,Rect r)
     {
         var match=duel!;
@@ -54,6 +59,7 @@ public partial class PlayDesk
             flag.StrokeThickness=3;
             Place(flag,new(r.X-2,r.Y-2,r.Width+4,r.Height+4),1000);
         }
+        if(c.EnchantmentOnly) Place(Panel(TextLine("Enchantment",11),"#C19CE6","#311D49"),new(r.X,r.Bottom-20,r.Width,20),1001);
         if(!match.Creature(c)) return;
         string label=$"{match.Power(c)}/{match.Health(c)}";
         if(attacker || blocking)
@@ -73,7 +79,7 @@ public partial class PlayDesk
         double top=Math.Max(95,edge*.43);
         double ch=Math.Max(40,top-35),cw=ch/1.397;
         var cards=bot.In(Field).OrderByDescending(match.IsLand).ToArray();
-        var title=TextLine($"IA · {bot.Life} PV    |    Main {bot.Hand.Count}    |    Bibliothèque {bot.Remaining}    |    Cimetière {bot.In(Graveyard).Length}    |    Mana disponible {match.Resources(false)} ({match.Pool(false).Length} en réserve)    •    Toi · {match.Resources(true)} mana ({match.Pool(true).Length} en réserve)",14,"#FFE6CC");
+        var title=TextLine($"IA · {bot.Life} PV    |    Hand {bot.Hand.Count}    |    Library {bot.Remaining}    |    Graveyard {bot.In(Graveyard).Length}    |    Mana disponible {match.Resources(false)} ({match.Pool(false).Length} Mana Pool)    •    Toi · {match.Resources(true)} mana ({match.Pool(true).Length} Mana Pool)",14,"#FFE6CC");
         title.BackgroundColor=Color.FromArgb("#DD201B29");
         Place(title,new(0,0,w,26));
         double commandWidth=match.Opponent.Leaders>0?Math.Min(w*.34,400):0;
@@ -81,7 +87,7 @@ public partial class PlayDesk
         {
             var leaders=bot.In(PlayZone.Command);
             var panel=new VerticalStackLayout{Spacing=3,VerticalOptions=LayoutOptions.Center};
-            panel.Add(TextLine("COMMANDEMENT IA  ·  "+leaders.Length,12,"#FFD292"));
+            panel.Add(TextLine("COMMAND ZONE IA  ·  "+leaders.Length,12,"#FFD292"));
             foreach(var name in AllLeaders(bot)) panel.Add(TextLine(name,12));
             Place(Panel(panel,"#AF8450","#EF2E2230"),new(2,28,commandWidth,top-30));
             for(int i=0;i<leaders.Length;i++)
@@ -91,7 +97,7 @@ public partial class PlayDesk
             }
         }
         double step=Math.Min(ch+5,(w-commandWidth-ch-6)/Math.Max(1,cards.Length-1));
-        if(cards.Length==0) Place(TextLine("Champ de bataille IA · vide",14,"#F0E4DF"),new(commandWidth,30,w-commandWidth,top-32));
+        if(cards.Length==0) Place(TextLine("Battlefield IA · vide",14,"#F0E4DF"),new(commandWidth,30,w-commandWidth,top-32));
         for(int i=0;i<cards.Length;i++)
             Put(cards[i],new Rect(commandWidth+(ch-cw)/2+i*step+4,31,cw,ch),true);
         string hint=match.Step switch {
@@ -99,11 +105,13 @@ public partial class PlayDesk
             DuelStep.Opening=>M(match.Starts?"First":"SecondPlayer"),
             DuelStep.Block when selectedAttacker is Guid id=>M("SelectBlock",bot.Find(id)?.Copy.Name??""),
             DuelStep.Result=>match.Mode+" · "+EventText(match.Log.Last()),
-            _ when match.Choice==Decision.Discard=>"Nettoyage · clique sur une carte à défausser.",
-            _ when match.StackItems.Count>0=>"Pile · "+string.Join(" ← ",match.StackItems.Reverse().Select(i=>i.Source.Copy.Name))+"   ·   Répondre ou passer",
+            _ when match.Choice==Decision.Discard=>"Cleanup · clique sur une carte à défausser.",
+            _ when match.Choice!=Decision.None=>"Choix en attente · N pour revenir",
+            _ when match.StackItems.LastOrDefault() is {} head=>"Stack · "+head.Source.Copy.Name+" · "+TrainingMatch.EffectLabel(head)+
+                (match.BotPassed?"   |   L’IA a passé. Réponds ou appuie sur N pour résoudre ce seul élément.":"   |   Réponds ou appuie sur N. Si l’IA passe aussi, seul cet élément se résout."),
             _ when match.Declaring=>match.Step==DuelStep.Attack?"Clique sur les attaquants, puis confirme.":"Choisis un attaquant puis un ou plusieurs bloqueurs.",
             DuelStep.Main or DuelStep.Second when match.HumanTurn=>M("Hint"+match.Step),
-            _=>match.Phase+" · joue une réponse ou passe la priorité." };
+            _=>match.Phase+" · Stack vide · N pour laisser le jeu avancer si l’IA passe aussi." };
         var prompt=TextLine(message.Length>0?message:hint,14,message.Length>0?"#FFBA8C":"#91EFD7");
         prompt.BackgroundColor=Color.FromArgb("#F0191E2B");
         Place(prompt,new(0,top,w,27));
@@ -223,9 +231,10 @@ public partial class PlayDesk
         var m=duel!;
         List<Choice> choices=[new(M("Read"),()=>read(c.Copy,T("Return"),()=>{}))];
         if(m.Step==DuelStep.Block && m.Attackers.Contains(c.Id)) choices.Add(new(M("ChooseAttack"),()=>InspectOpponent(c)));
-        if(m.Assisted && m.Step is DuelStep.Main or DuelStep.Second && c.Zone==Field)
+        if(m.Assisted && m.Priority && c.Zone==Field)
         {
-            choices.Add(new(M("ManualOut"),()=>Apply(()=>m.Bot.Move(c.Id,c.Commander?PlayZone.Command:Graveyard))));
+            choices.Add(new(M("ManualOut"),()=>ExecuteDuel(()=>m.AssistedLeave(c.Id))));
+            choices.Add(new("Exile · manuel",()=>ExecuteDuel(()=>m.AssistedLeave(c.Id,exile:true))));
             choices.Add(new(M("ManualTap"),()=>Apply(()=>m.Bot.Change(c.Id,tap:true))));
         }
         return choices;

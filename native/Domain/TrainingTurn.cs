@@ -42,10 +42,8 @@ public sealed partial class TrainingMatch
         {
             Check();
             if(Step==DuelStep.Result) break;
-            if(returning.Count!=0){Choice=Decision.Commander;return;}
-            if(stack.LastOrDefault(i=>i.Human && i.Effect.Code==Op.Artist && i.Target==null)!=null)
-                {Choice=Decision.Artist;return;}
-            if(declaring) return;
+            PendingTriggers();
+            if(Choice!=Decision.None || declaring) return;
             if(Step is DuelStep.Untap or DuelStep.Cleanup){NextStep();continue;}
             if(!HumanTurn && !botPassed)
             {
@@ -59,13 +57,13 @@ public sealed partial class TrainingMatch
     }
     void Begin()
     {
-        turn++;Step=DuelStep.Untap;
+        untapUsed.Clear();turn++;Step=DuelStep.Untap;
         Active.BeginTurn(turn>2);
         humanDraws=botDraws=0;humanGain=botGain=false;
         drawn.Clear();drewFromSacrifice.Clear();
         fresh.RemoveWhere(id=>Active.Find(id)!=null);
         playedLand=false;
-        Trace("Dégagement · "+Who(HumanTurn),"502");
+        Trace("Untap · "+Who(HumanTurn),"502");
     }
     void NextStep()
     {
@@ -84,7 +82,7 @@ public sealed partial class TrainingMatch
             DuelStep.Damage=>"510.1",DuelStep.Cleanup=>"514.1",_=>"117.3a"});
         switch(Step)
         {
-            case DuelStep.Upkeep: Trigger(Active,Op.UpkeepDraw,Op.UpkeepDamage,Op.Faerie);break;
+            case DuelStep.Upkeep: Upkeep();break;
             case DuelStep.Draw:
                 DrawOne(Active);
                 if(Step!=DuelStep.Result) Trigger(Active,Op.Library);
@@ -100,7 +98,14 @@ public sealed partial class TrainingMatch
             case DuelStep.FirstStrike: CombatDamage(true);break;
             case DuelStep.Damage: CombatDamage(false);break;
             case DuelStep.EndCombat: attack.Clear();blocks.Clear();blocked.Clear();break;
+            case DuelStep.End:
+                foreach(var c in Observers())
+                    foreach(var op in Abilities(c))
+                        if(op.Timing==Timing.EachEnd || op.Timing==Timing.End && Controller(c)==Active)
+                            Push(new(Controller(c)==You,c,op));
+                break;
             case DuelStep.Cleanup:
+                foreach(var c in Observers().Where(p=>p.BonusPower!=0)) Controller(c).Boost(c.Id,-c.BonusPower);
                 if(HumanTurn && You.Hand.Count>7) Choice=Decision.Discard;
                 else
                 {
@@ -125,13 +130,13 @@ public sealed partial class TrainingMatch
     void Trigger(PracticeTable owner,params Op[] types)
     {
         foreach(var c in owner.In(Field))
-            foreach(var op in Program(c.Copy.Name)?.Instructions??[])
+            foreach(var op in Abilities(c))
                 if(types.Contains(op.Code)) Push(new(owner==You,c,op));
     }
     void Push(StackItem item)
     {
-        stack.Add(item);
-        Trace(Who(item.Human)+" · capacité en pile · "+item.Source.Copy.Name,"603.3 · 113.7a",oracle:item.Effect.Clause);
+        stack.Add(item with {Waiting=true});
+        Trace(Who(item.Human)+" · trigger → Stack · "+item.Source.Copy.Name+" · "+EffectLabel(item),"603.3 · 113.7a",oracle:item.Effect.Clause);
     }
 
     void DrawOne(PracticeTable owner)
@@ -197,8 +202,8 @@ public sealed partial class TrainingMatch
         {
             owner.Move(p.Card,Library);drawn.Remove(p.Card);
         }
-        foreach(var p in plans.Where(p=>p.Pay)) owner.Adjust(-4);
         var item=stack[^1];stack.RemoveAt(stack.Count-1);
+        foreach(var p in plans.Where(p=>p.Pay)) Lose(owner,4);
         Trace(Who(owner==You)+$" · Sylvan Library · {cost} PV payés · {plans.Count(p=>!p.Pay)} carte(s) remise(s)",
             "119.4 · 121.2","Paiement de vie sans blessures. Ordre privé.",item.Effect.Clause);
         Choice=Decision.None;

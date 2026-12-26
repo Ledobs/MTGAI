@@ -1,4 +1,4 @@
-# Replenish · Windows 0.11.0 et Android 0.5.1
+# Replenish · Windows 0.12.0 et Android 0.5.1
 
 Replenish permet de gérer une collection de Magic: The Gathering, de classer les cartes dans des cartables, de suivre leur valeur en dollars canadiens et d’analyser des decks. La version Windows propose aussi un plateau manuel et des duels d’entraînement contre une IA.
 
@@ -17,13 +17,21 @@ Ouvre **Tester le deck → Défier l’IA** avec une liste complète. Replenish 
 * Choisis une manche ou deux manches gagnantes et décide qui commence, ou laisse le hasard choisir. Entre les manches en construit, **Réserve** permet d’échanger une carte à la fois.
 * Garde ta main ou prends un mulligan. Clique sur les cartes à remettre sous la bibliothèque si le plateau le demande. Joue tes terrains et tes sorts par clic ou glisser. Laisse tes sources de mana dégagées pour le paiement automatique.
 * Le bouton orange ou **N** fait avancer la partie. Sélectionne les attaquants avant de confirmer. En défense, clique sur l’attaquant adverse puis sur ton bloqueur. Les paires sont numérotées. Le clic droit sur **Dina, Essence Brewer** permet de choisir la créature sacrifiée puis celle qui reçoit les marqueurs.
-* **Arrêts** règle les fenêtres de priorité. Clique sur **Pile** pour consulter les sorts et les capacités en attente. Plusieurs créatures peuvent bloquer le même attaquant.
+* **Arrêts** règle les fenêtres de Priority. Clique sur **Stack** pour consulter les spells, les abilities et leurs cibles. Plusieurs créatures peuvent bloquer le même attaquant.
 * **Annuler** (Ctrl+Z) et **Rétablir** (Ctrl+Y) restaurent les deux plateaux. Pour remonter plus loin, utilise **Reprendre avant cette décision** dans **Journal IA** ou le clic droit sur une carte jouée. Une reprise après validation en simulation stricte exige de passer en entraînement.
 * Dans **Journal IA → Pourquoi cette action ?**, consulte les coûts, les clauses Oracle et les références disponibles. Le panneau répond localement aux questions sur la permission, le paiement et la tactique selon les informations consignées.
 
+### Pass Priority et triggers
+
+Quand le bouton indique **N · Pass Priority**, tu laisses l’autre joueur répondre. Si les deux joueurs passent de suite, seul le sommet de la Stack se résout. Une Stack vide permet alors de changer d’étape. Les choix obligatoires bloquent la progression. Les capacités de mana comme le Tap d’un Swamp se résolvent directement.
+
+Pour essayer **Pest Rescuer**, coche **Upkeep** dans **Arrêts**, puis lance la carte pendant ta First Main Phase. Elle vérifie au début de chaque Upkeep si tu contrôles déjà un Pest creature token. Si tu n’en contrôles pas, son trigger rejoint la Stack et vérifie la condition de nouveau à la résolution. Tu peux répondre avec un instant. Le Pest 1/1 est créé automatiquement si la condition est toujours remplie.
+
+Sacrifie le Pest avec **Culling the Weak**. Son trigger va au-dessus du spell. Si Pest Rescuer est toujours présent à la résolution du trigger, tu gagnes 2 PV en une fois. Avec **Dina, Soul Steeper** et **Enduring Tenacity**, choisis quel trigger doit se résoudre en premier. Si **Veinwitch Coven** a une cible légale, choisis-la au placement du trigger et décide à la résolution si tu paies {B}. Un passage direct en Exile ne déclenche pas Dies.
+
 ### Tester Sylvan Library
 
-Lance l’enchantement pendant ta phase principale et confirme le paiement. Passe la priorité pour le résoudre. Au début de ta prochaine étape de pioche, la pioche normale précède la mise en pile de sa capacité. Après les réponses, choisis **Passer** ou **Piocher 2 cartes**. Le panneau privé permet de choisir les cartes piochées ce tour-ci encore en main, de payer 4 PV par carte choisie à garder et de régler l’ordre des cartes remises. Le journal public masque les cartes et leur ordre.
+Lance l’enchantement pendant ta Main Phase et confirme le paiement. Utilise **Pass Priority** pour permettre sa résolution. Au début de ta prochaine Draw Step, la pioche normale précède la mise sur la Stack de sa capacité. Après les réponses, choisis **Passer** ou **Piocher 2 cartes**. Le panneau privé permet de choisir les cartes piochées ce tour-ci encore en main, de payer 4 PV par carte choisie à garder et de régler l’ordre des cartes remises. Le journal public masque les cartes et leur ordre.
 
 ### Deck adverse
 

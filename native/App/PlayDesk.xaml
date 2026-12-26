@@ -35,7 +35,7 @@
    <Button Grid.Column="5" x:Name="Advance" Text="{d:Text Next}" FontAttributes="Bold" TextColor="#20150A" BackgroundColor="#FFB369" Clicked="Turn"/>
    <Button Grid.Column="6" Text="•••" Clicked="More" SemanticProperties.Description="{d:Text LabMatTools}"/>
   </Grid>
-  <Grid Grid.Row="1" x:Name="DuelBar" IsVisible="False" RowDefinitions="36,26" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="5">
+  <Grid Grid.Row="1" x:Name="DuelBar" IsVisible="False" RowDefinitions="36,36" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="5">
    <Button x:Name="Rewind" Text="Annuler" Clicked="Undo"/>
    <Button x:Name="Repeat" Grid.Column="1" Text="Rétablir" Clicked="Redo"/>
    <Button x:Name="RivalName" Grid.Column="2" Clicked="ShowDeck" TextColor="#FFD298" FontAttributes="Bold"/>

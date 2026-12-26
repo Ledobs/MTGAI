@@ -153,8 +153,8 @@ public class TrainingTests
         Reach(g,DuelStep.Main,3);
         g.Cast(g.You.In(Hand)[0],1,0);
         int hand=g.You.Hand.Count;
-        g.You.CreateToken("Pest 1/1",0,0);
-        g.You.CreateToken("Pest 1/1",0,0);
+        g.You.CreateToken("Saproling 1/1",0,0);
+        g.You.CreateToken("Saproling 1/1",0,0);
         var tokens=g.You.In(Field).Where(c=>c.Token).ToArray();
         Assert.Empty(g.Sacrifice(g.You,tokens[0].Id,dina.Id,dina.Id));
         g.Advance();g.Advance();
@@ -192,6 +192,10 @@ public class TrainingTests
             for(int i=0;i<4000 && !m.Complete;i++)
             {
                 if(m.Choice==Decision.Assistance) m.Assist();
+                else if(m.Choice==Decision.Review) m.Acknowledge();
+                else if(m.Choice==Decision.Order) m.OrderTriggers(Enumerable.Range(0,m.OrderOptions.Length).ToArray());
+                else if(m.Choice==Decision.RecoverTarget) m.ChooseRecovery(m.You.In(Graveyard).First(m.Creature).Id);
+                else if(m.Choice==Decision.RecoverPay) m.Recover(false);
                 else if(m.Choice==Decision.Commander) m.ReturnCommander(true);
                 else if(m.Choice==Decision.Discard) m.Discard(m.You.Hand[0].Id);
                 else if(m.Choice==Decision.Artist) m.ArtistTarget(false);

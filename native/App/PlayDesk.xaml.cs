@@ -65,7 +65,16 @@ public partial class PlayDesk : ContentView
     static View MakeFace(PlayCard c)
     {
         var face=new Grid();
-        if(Picture(c) is {} url) face.Add(new CardPhoto{Url=url,Unavailable=c.Copy.Name});
+        if(c.Kind==TokenKind.Pest)
+        {
+            var text=new VerticalStackLayout{Spacing=4,Padding=new Thickness(4,4,4,14),VerticalOptions=LayoutOptions.Center};
+            text.Add(TextLine("PEST",17,"#E7FBD8"));
+            text.Add(TextLine("Black / Green",10,"#B5DFAA"));
+            var ability=TextLine("Dies → Gain 1 life",11,"#FFE4AE");
+            ability.LineBreakMode=LineBreakMode.WordWrap;ability.MaxLines=2;text.Add(ability);
+            face.Add(Panel(text,"#93C89C","#112D28"));
+        }
+        else if(Picture(c) is {} url) face.Add(new CardPhoto{Url=url,Unavailable=c.Copy.Name});
         else
         {
             var name=TextLine(c.Copy.Name,14);
@@ -73,7 +82,7 @@ public partial class PlayDesk : ContentView
             name.LineBreakMode=LineBreakMode.WordWrap;
             face.Add(Panel(name,"#AECCB3",c.Token?"#224739":"#312D47"));
         }
-        if(c.Counters>0 || c.Token || c.Frozen)
+        if(c.Counters>0 || c.Token && c.Kind==TokenKind.None || c.Frozen)
         {
             string text=(c.Frozen?"❄  ":"")+(c.Token?"◆  ":"")+(c.Counters>0?c.Counters.ToString():"");
             var badge=TextLine(text.Trim(),17,"#21172F");
@@ -132,7 +141,7 @@ public partial class PlayDesk : ContentView
         double top=0;
         if(duel==null)
         {
-            Place(TextLine(T("Field",game.Battlefield.Count),13,"#F9D6A2"),new(0,2,182,24));
+            Place(TextLine("Battlefield · "+game.Battlefield.Count,13,"#F9D6A2"),new(0,2,182,24));
             Place(TextLine(M("Gestures"),12,"#E4DFEF"),new(186,2,Math.Max(0,w-190),24));
         }
         else top=DrawRival(w,edge);
@@ -155,7 +164,7 @@ public partial class PlayDesk : ContentView
             string cmd=string.Join("   /   ",AllLeaders(game));
             Place(TextLine(cmd,13,"#FFCE95"),new(115,edge+3,Math.Max(0,handW-120),30));
         }
-        Place(TextLine(T("Hand",hand.Length),14,"#FFD49C"),new(0,edge+3,116,30));
+        Place(TextLine("Hand · "+hand.Length,14,"#FFD49C"),new(0,edge+3,116,30));
         var step=Math.Min(cw+6,(handW-cw)/Math.Max(1,hand.Length-1));
         for(int i=0;i<hand.Length;i++) Put(hand[i],new(6+i*step,edge+35,cw,ch));
         int n=0;

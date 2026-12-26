@@ -23,6 +23,17 @@ public partial class PlayDesk
             if(mode=="local") other=player;
             if(mode=="60") player=other=TrainingLibrary.Included.First(d=>d.Fits(false));
             var m=new TrainingMatch(player,other,data.Cards,mode=="60"?20:40,false,mode!="rog",52080);
+            if(mode=="pest")
+            {
+                var t=m.You;
+                foreach(var c in t.In(Hand)) t.Move(c.Id,Library,bottom:true);
+                int n=0;
+                foreach(var name in new[]{"Dina, Soul Steeper","Pest Rescuer","Enduring Tenacity","Veinwitch Coven","Forest","Swamp","Swamp"})
+                    t.Move(t.In(Library).First(c=>c.Copy.Name==name).Id,Field,.09*n++,.5);
+                t.Move(t.In(Library).First(c=>c.Copy.Name=="Brawn").Id,Graveyard);
+                t.Move(t.In(Library).First(c=>c.Copy.Name=="Culling the Weak").Id,Hand);
+                m.Stops.Add(DuelStep.Upkeep);m.Advance();
+            }
             if(mode=="sylvan")
             {
                 m.Advance();

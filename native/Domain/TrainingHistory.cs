@@ -8,13 +8,13 @@ public sealed partial class TrainingMatch
         string Pool,string BotPool,string Problem,bool Assisted,int Current,HashSet<Guid> Fresh,
         HashSet<Guid> Used,HashSet<Guid> Attack,HashSet<Guid> Drawn,HashSet<Guid> Blocked,
         Dictionary<Guid,int> Casts,Dictionary<Guid,int> Damage,Dictionary<Guid,int> Wounds,
-        Dictionary<Guid,Guid> Blocks,List<StackItem> Stack,List<Guid> Returning,List<DuelEvent> Log);
+        Dictionary<Guid,Guid> Blocks,List<StackItem> Stack,List<Guid> Returning,List<DuelEvent> Log,HashSet<Guid> UntapUsed,HashSet<bool> Blessings);
     sealed record Point(int Id,string Name,Guid? Card,Frame Before);
     readonly List<Point> undo=[],redo=[];
     int serial,current;
     Frame Save()=>new(You.Fork(),Bot.Fork(),Step,Choice,HumanTurn,playedLand,humanGain,botGain,declaring,botPassed,turn,exposure,
         humanDraws,botDraws,Wins,Losses,humanPool,botPool,Problem,Assisted,current,[..fresh],[..drewFromSacrifice],
-        [..attack],[..drawn],[..blocked],new(casts),new(damage),new(wounds),new(blocks),[..stack],[..returning],[..log]);
+        [..attack],[..drawn],[..blocked],new(casts),new(damage),new(wounds),new(blocks),[..stack],[..returning],[..log],[..untapUsed],[..blessings]);
     void Restore(Frame f)
     {
         You=f.You; Bot=f.Bot; Step=f.Step; Choice=f.Choice; HumanTurn=f.Human; playedLand=f.Land;humanGain=f.HumanGain;botGain=f.BotGain;
@@ -22,7 +22,7 @@ public sealed partial class TrainingMatch
         botDraws=f.BotDraws; Wins=f.Wins; Losses=f.Losses; humanPool=f.Pool; botPool=f.BotPool;
         Problem=f.Problem; current=f.Current; Assisted=f.Assisted; fresh=f.Fresh; drewFromSacrifice=f.Used;
         attack=f.Attack; drawn=f.Drawn; blocked=f.Blocked; casts=f.Casts; damage=f.Damage; wounds=f.Wounds;
-        blocks=f.Blocks; stack=f.Stack; returning=f.Returning; log=f.Log; LastReason="";
+        blocks=f.Blocks; stack=f.Stack; returning=f.Returning; log=f.Log;untapUsed=f.UntapUsed;blessings=f.Blessings; LastReason="";
     }
     void Remember(string name,Guid? card=null)
     {
@@ -76,10 +76,24 @@ public sealed partial class TrainingMatch
         Trace("Mode assisté · vérification manuelle requise",detail:Problem);
         if(Choice==Decision.Assistance) {Choice=Decision.None;Pump();}
     }
+    public string AssistedLeave(Guid id,bool exile=false,bool sacrifice=false)
+    {
+        if(!Assisted || !Priority || Find(id) is not {Zone:PlayZone.Field} card || sacrifice && exile)
+            return Refuse("Cannot","117.1");
+        Remember("le départ de "+card.Copy.Name,id);
+        Leave(Controller(card),card,exile,sacrifice);
+        botPassed=false;
+        PendingTriggers();Check();
+        return "";
+    }
     public void Correct(Action change)
     {
         if(!Assisted || Choice!=Decision.None || Step==DuelStep.Result) return;
         Remember("la correction manuelle");
-        change();Trace("Correction manuelle · assisté");Check();
+        var before=Observers().Select(p=>p.Id).ToHashSet();
+        change();
+        foreach(var card in Observers().Where(p=>!before.Contains(p.Id)).ToArray()) Entered(Controller(card),card);
+        PendingTriggers();
+        Trace("Correction manuelle · assisté");Check();
     }
 }

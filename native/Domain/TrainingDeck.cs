@@ -43,6 +43,6 @@ public sealed record TrainingDeck(string Name,string Source,DeckLine[] Lines,Pla
             return new(l,print,0);
         }
         return new(new Snapshot([],[],0,null){Catalog=info,Lists=new Dictionary<Guid,DeckLine[]>{{id,Lines}},
-            Plans=new Dictionary<Guid,PlannedCard[]>{{id,Lines.Select(Plan).ToArray()}}},id,life,seed);
+            Plans=new Dictionary<Guid,PlannedCard[]>{{id,Lines.Select(Plan).ToArray()}}},id,life,seed){TrackInstances=true};
     }
 }

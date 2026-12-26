@@ -3,7 +3,7 @@ using static DeckLab.Domain.PlayZone;
 namespace DeckLab.Domain;
 
 public enum DuelStep { Opening, Untap, Upkeep, Draw, Main, Combat, Attack, Block, FirstStrike, Damage, EndCombat, Second, End, Cleanup, Result }
-public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance }
+public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate }
 public record DuelEvent(string Key,params object[] Args)
 {
     public int DecisionId {get;init;}
@@ -14,7 +14,11 @@ public record DuelEvent(string Key,params object[] Args)
     public string Context {get;init;}="";
 }
 public record StackItem(bool Human,PlayCard Source,Instruction Effect,Guid? Target=null,bool Spell=false,
-    double X=0,double Y=0,int Amount=0);
+    double X=0,double Y=0,int Amount=0,bool Waiting=false,int? TargetInstance=null)
+{
+    // A single permanent can put several distinct abilities on the stack.
+    public Guid Key {get;init;}=Guid.NewGuid();
+}
 public record LibraryPlan(Guid Card,bool Pay);
 
 public sealed partial class TrainingMatch
@@ -42,6 +46,7 @@ public sealed partial class TrainingMatch
     public Decision Choice {get;private set;}
     public bool HumanTurn {get;private set;}
     public bool Priority=>Choice==Decision.None && !declaring && Step is not (DuelStep.Result or DuelStep.Opening or DuelStep.Cleanup or DuelStep.Untap);
+    public bool BotPassed=>botPassed;
     public bool Declaring=>declaring;
     public HashSet<DuelStep> Stops {get;}=[];
     public bool StopAll {get;set;}
@@ -94,21 +99,26 @@ public sealed partial class TrainingMatch
         programs.GetValueOrDefault(r.Name)??TrainingOracle.Compile(r):null;
     public OracleCard? Rules(PlayCard c)=>index.GetValueOrDefault(DeckStudy.Canonical(c.Copy.Name));
     public bool IsLand(PlayCard c)=>Rules(c)?.Land==true;
-    public bool Creature(PlayCard c)=>Rules(c)?.Type.Split(" // ")[0].Contains("Creature")==true || c.Token && c.Copy.Name.Contains('/');
-    public int Power(PlayCard c)=>Math.Max(0,(Rules(c)?.Power??(Creature(c)?1:0))+c.Counters);
-    public int Health(PlayCard c)=>(Rules(c)?.Toughness??(Creature(c)?1:0))+c.Counters;
+    public bool Creature(PlayCard c)=>!c.EnchantmentOnly && (Rules(c)?.Type.Split(" // ")[0].Contains("Creature")==true || c.Token && c.Copy.Name.Contains('/'));
+    public int Power(PlayCard c)=>Math.Max(0,(Rules(c)?.Power??(Creature(c)?1:0))+c.Counters+c.BonusPower+ContinuousBonus(c));
+    public int Health(PlayCard c)=>(Rules(c)?.Toughness??(Creature(c)?1:0))+c.Counters+ContinuousBonus(c);
     bool Has(PlayCard c,string word)=>Rules(c)?.Keywords?.Contains(word,StringComparer.OrdinalIgnoreCase)==true ||
-        c.Token && c.Copy.Name=="Faerie Rogue 1/1" && word=="Flying";
+        c.Kind==TokenKind.Faerie && word=="Flying" ||
+        word=="Trample" && Creature(c) && GrantsTrample(c);
     bool Sick(PlayCard c)=>fresh.Contains(c.Id) && Creature(c) && !Has(c,"Haste");
     bool Can(PlayCard c,Op op)=>Program(c.Copy.Name)?.Has(op)==true;
     PracticeTable Side(bool human)=>human?You:Bot;
     PracticeTable Active=>Side(HumanTurn);
     PlayCard? Find(Guid id)=>You.Find(id)??Bot.Find(id);
     static string Who(bool human)=>human?"Toi":"IA";
-    static string StepName(DuelStep step)=>new[]{"Main de départ","Dégagement","Entretien","Pioche","Principale 1",
-        "Début du combat","Attaquants","Bloqueurs","Initiative","Blessures","Fin du combat","Principale 2","Fin","Nettoyage","Bilan"}[(int)step];
+    public static string StepName(DuelStep step)=>step switch {
+        DuelStep.Opening=>"Opening Hand",DuelStep.Untap=>"Untap",DuelStep.Upkeep=>"Upkeep",DuelStep.Draw=>"Draw",
+        DuelStep.Main=>"First Main Phase",DuelStep.Combat=>"Beginning of Combat",DuelStep.Attack=>"Declare Attackers",
+        DuelStep.Block=>"Declare Blockers",DuelStep.FirstStrike=>"First Strike Damage",DuelStep.Damage=>"Combat Damage",
+        DuelStep.EndCombat=>"End of Combat",DuelStep.Second=>"Second Main Phase",DuelStep.End=>"End Step",
+        DuelStep.Cleanup=>"Cleanup",_=>"Bilan"};
     public string Phase=>StepName(Step);
-    public string Status=>$"T{turn} · {Who(HumanTurn)} · {Phase} · {You.Life}/{Bot.Life} PV · pile {stack.Count} · {Mode}";
+    public string Status=>$"T{turn} · {Who(HumanTurn)} · {Phase} · {You.Life}/{Bot.Life} PV · Stack {stack.Count} · {Mode}";
     void Note(string key,params object[] args)=>log.Add(new(key,args){DecisionId=current,Context=Status});
     void Trace(string text,string rule="",string detail="",string oracle="",string tactic="")=>
         log.Add(new("Trace",text){DecisionId=current,Context=Status,Rule=rule,Detail=detail,Oracle=oracle,Tactic=tactic});
@@ -124,6 +134,7 @@ public sealed partial class TrainingMatch
         GameNumber++;
         Bot=opponent.Deal(index,Life,unchecked(Seed+GameNumber-1));
         You=player.Deal(index,Life,unchecked(Seed+GameNumber-1+100003));
+        untapUsed.Clear();blessings.Clear();
         fresh.Clear(); casts.Clear(); damage.Clear(); attack.Clear(); blocks.Clear(); drewFromSacrifice.Clear();
         drawn.Clear(); wounds.Clear(); blocked.Clear(); stack.Clear(); returning.Clear();
         undo.Clear();redo.Clear();current=0;
@@ -138,7 +149,7 @@ public sealed partial class TrainingMatch
             Bot.Move(cut.Id,Library,bottom:true);
         }
         Note(first?"YouStart":"BotStart",GameNumber);
-        Trace("Champs de bataille vides · commandement séparé","903.6 · 702.124b",
+        Trace("Battlefield vide · Command Zone séparée","903.6 · 702.124b",
             string.Join(" / ",You.In(Command).Concat(Bot.In(Command)).Select(c=>c.Copy.Name))+" · "+RulesEdition);
     }
     public void Again(bool first)
@@ -190,9 +201,9 @@ public sealed partial class TrainingMatch
     public string Bottom(PlayCard card)
     {
         if(Owed==0 || You.Find(card.Id)?.Zone!=Hand) return Refuse("Cannot","103.5");
-        Remember("la remise sous la bibliothèque");
+        Remember("la remise sous la Library");
         You.Move(card.Id,Library,bottom:true);
-        Trace("Une carte remise sous la bibliothèque","103.5");
+        Trace("Une carte remise sous la Library","103.5");
         return "";
     }
 }

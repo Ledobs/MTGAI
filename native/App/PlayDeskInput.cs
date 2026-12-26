@@ -71,7 +71,9 @@ public partial class PlayDesk
                     int at=hits.Count(other=>other.Zone==Hand && other.Card!=c && other.Bounds.Center.X<p.X);
                     game.Move(c.Id,zone,position.X,position.Y,handIndex:at);Render();return;
                 }
-                if(!duel.Assisted) return;
+                if(!duel.Assisted || !duel.Priority) return;
+                if(c.Zone==Field && zone is Graveyard or Exile)
+                {ExecuteDuel(()=>duel.AssistedLeave(c.Id,zone==Exile));return;}
                 if(c.Zone!=zone && !(c.Zone==Field && duel.Step is DuelStep.Main or DuelStep.Second)) return;
             }
             int index=hits.Count(other=>other.Zone==Hand && other.Card!=c && other.Bounds.Center.X<p.X);

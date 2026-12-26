@@ -58,6 +58,7 @@ public sealed partial class TrainingMatch
         foreach(var id in attack)
         {
             var a=Active.Find(id)!;
+            foreach(var op in Abilities(a).Where(op=>op.Timing==Timing.Attacks)) Push(new(HumanTurn,a,op));
             if(!Has(a,"Vigilance")) Active.Change(id,tap:true);
         }
         Trace(Who(HumanTurn)+" · "+attack.Count+" attaquant(s) → "+Who(!HumanTurn),"508.1f",
@@ -122,7 +123,7 @@ public sealed partial class TrainingMatch
             if(a.Commander) damage[id]=CommanderDamage(a)+face;
             total+=face;
         }
-        other.Adjust(-total);
+        Lose(other,total);
         Trace(Who(!HumanTurn)+" subit "+total+" blessures","510.1 · 702.19b · 903.10a");
         Deaths(lethal);Check();
     }

@@ -25,9 +25,9 @@ public sealed partial class TrainingMatch
     public PlayCard[] Sources=>You.In(Field).Where(c=>Mana(You,c)!="").ToArray();
 
     // Match colored requirements to individual mana units. Generic mana uses the remaining units.
-    PaymentPlan? Payment(PracticeTable owner,PlayCard c,Guid[]? selected=null,bool ability=false,bool alternative=false)
+    PaymentPlan? Payment(PracticeTable owner,PlayCard c,Guid[]? selected=null,bool ability=false,bool alternative=false,string? activation=null)
     {
-        string cost=ability?"{2}":alternative?"{0}":Price(c);
+        string cost=ability?(activation??"{2}"):alternative?"{0}":Price(c);
         if(!ability && Can(c,Op.Discount) && (owner==You?humanGain:botGain) && cost.StartsWith("{2}"))
             cost=cost[3..];
         if(!ability && (Rules(c) is not {} r || !Regex.IsMatch(r.Cost.Split(" // ")[0],@"^(?:\{(?:\d+|[WUBRGC])\})+$"))) return null;
@@ -44,6 +44,16 @@ public sealed partial class TrainingMatch
         }
         var symbols=Regex.Matches(cost,@"\{([^}]+)\}").Select(m=>m.Groups[1].Value).ToArray();
         int generic=symbols.Sum(x=>int.TryParse(x,out int n)?n:0);
+        if(!ability && Creature(c) && Black(c))
+        {
+            int reduction=Math.Min(generic,owner.In(Field).Count(p=>Can(p,Op.BlackDiscount)));
+            if(reduction>0)
+            {
+                generic-=reduction;
+                cost=(generic==0?"":"{"+generic+"}")+string.Concat(symbols.Where(p=>!int.TryParse(p,out _)).Select(p=>"{"+p+"}"));
+                if(cost=="") cost="{0}";
+            }
+        }
         var pips=symbols.Where(x=>"WUBRGC".Contains(x)).ToArray();
         var paid=new Dictionary<int,int>();
         bool Assign(int pip,HashSet<int> seen)
@@ -64,9 +74,9 @@ public sealed partial class TrainingMatch
         var use=paid.Keys.Select(i=>units[i].Source).OfType<PlayCard>().Distinct().ToArray();
         if(selected!=null && use.Length!=selected.Length) return null;
         string left=string.Concat(units.Where((u,i)=>!paid.ContainsKey(i) && (u.Source==null || use.Contains(u.Source))).Select(u=>u.Colors));
-        string detail=string.Join(", ",paid.Select(p=>(units[p.Key].Source?.Copy.Name??"réserve")+" → "+
+        string detail=string.Join(", ",paid.Select(p=>(units[p.Key].Source?.Copy.Name??"Mana Pool")+" → "+
             (p.Value<0?units[p.Key].Colors[..1]:pips[p.Value])));
-        return new(cost,use.Select(s=>s.Id).ToArray(),left,cost+" · "+(detail==""?"aucune source engagée":detail));
+        return new(cost,use.Select(s=>s.Id).ToArray(),left,cost+" · "+(detail==""?"aucune source à Tap":detail));
     }
     void Spend(PracticeTable owner,PaymentPlan plan)
     {

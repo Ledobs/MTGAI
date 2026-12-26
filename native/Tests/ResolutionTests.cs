@@ -180,7 +180,7 @@ public class ResolutionTests
     {
         var m=Table();m.Advance();var t=m.You;
         var dina=Place(t,TrainingMatch.Brewer,Field);Place(t,"Marauding Blight-Priest",Field);
-        Place(t,"Forest",Field);Place(t,"Forest",Field);t.CreateToken("Pest 1/1",0,0);
+        Place(t,"Forest",Field);Place(t,"Forest",Field);t.CreateToken("Saproling 1/1",0,0);
         var victim=t.In(Field)[^1];var before=t.In(Field);
         Assert.Empty(m.Sacrifice(t,victim.Id,dina.Id,dina.Id));
         Assert.Equal(2,m.StackItems.Count);m.Advance();Assert.Equal(2,t.Hand.Count);
@@ -294,7 +294,7 @@ public class ResolutionTests
         var ritual=Place(t,"Culling the Weak",Hand);
         var spear=Place(t,"Mortality Spear",Hand);
         var land=Place(t,"Swamp",Field);Place(t,"Forest",Field);
-        t.CreateToken("Pest 1/1",0,0);t.CreateToken("Pest 1/1",0,0);
+        t.CreateToken("Saproling 1/1",0,0);t.CreateToken("Saproling 1/1",0,0);
         var tokens=t.In(Field).Where(c=>c.Token).ToArray();
         Assert.NotEmpty(m.Cast(ritual,0,0));Assert.False(t.Find(land.Id)!.Tapped);
         Assert.Empty(m.Cast(ritual,0,0,sacrifice:tokens[0].Id));

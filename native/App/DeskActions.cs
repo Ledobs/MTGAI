@@ -18,6 +18,7 @@ public partial class PlayDesk
         message="";
         Drawer.IsVisible=false;
         Render();
+        if(duel?.Choice is Decision.Order or Decision.Artist or Decision.RecoverTarget) Pending();
     }
     async Task<string?> Select(string title,IEnumerable<string> items)
     {
@@ -60,7 +61,10 @@ public partial class PlayDesk
     {
         var choices=new List<Choice>();
         void Add(string name,Action action,string key="")=>choices.Add(new(M(name),action,key));
-        void Move(string name,PlayZone zone,string key="") { if(zone!=c.Zone) Add(name,()=>Apply(()=>game.Move(c.Id,zone)),key); }
+        void Move(string name,PlayZone zone,string key="") { if(zone==c.Zone) return;
+            if(duel!=null && c.Zone==Field && zone is Graveyard or Exile)
+                Add(name,()=>ExecuteDuel(()=>duel.AssistedLeave(c.Id,zone==Exile)),key);
+            else Add(name,()=>Apply(()=>game.Move(c.Id,zone)),key); }
         string primary=c.Zone==Field ? (c.Tapped?"Untap":"Tap") : c.Zone is Hand or PlayZone.Command ? "Play":"ToHand";
         if(duel!=null)
         {
@@ -84,12 +88,28 @@ public partial class PlayDesk
                 if(c.Commander) Move("Command",PlayZone.Command,"C");
                 return choices;
             }
-            if(c.Copy.Name==TrainingMatch.Brewer) Add("Activate",()=>ActivateDina(c));
+            var script=duel.Program(c.Copy.Name);
+            if(script?.Has(Op.BlackDraw)==true) choices.Add(new("Tap · Sacrifice another black creature → Draw 1",()=>Feeder(c)));
+            if(script?.Has(Op.Proliferate)==true)
+            {
+                foreach(var mode in new[]{Op.CankerArtifact,Op.CankerEnchant})
+                {
+                    var options=duel.BloomTargets(mode).Select((p,i)=>new Choice($"{i+1} · {p.Name}",()=>ExecuteDuel(()=>duel.Bloom(c.Id,mode,p.Id)))).ToList();
+                    if(options.Count>0) choices.Add(new("{1} · Sacrifice → Destroy target "+(mode==Op.CankerArtifact?"artifact":"enchantment"),()=>Choose("Target",options)));
+                }
+                choices.Add(new("{1} · Sacrifice → Proliferate",()=>ExecuteDuel(()=>duel.Bloom(c.Id,Op.Proliferate))));
+            }
+            if(script?.Has(Op.Steep)==true) choices.Add(new("{1} · Sacrifice another creature → +X/+0",()=>Feeder(c)));
+            if(script?.Has(Op.Market)==true) choices.Add(new("Tap · Sacrifice a creature → Gain 1 life",()=>Feeder(c)));
+            if(script?.Has(Op.Saproling)==true) choices.Add(new("{4} · Create Saproling",()=>ExecuteDuel(()=>duel.MakeSaproling(c.Id))));
+            if(script?.Has(Op.UntapLands)==true) choices.Add(new("Pay 10 life · Untap all lands",()=>ExecuteDuel(()=>duel.UntapLands(c.Id))));
+            if(script?.Has(Op.Grow)==true) Add("Activate",()=>ActivateDina(c));
             if(duel.Program(c.Copy.Name)?.Has(Op.Feeder)==true)
                 choices.Add(new("Sacrifier une créature",()=>Feeder(c)));
             foreach(char color in duel.Colors(c).Distinct())
                 choices.Add(new("Produire "+color,()=>ExecuteDuel(()=>duel.TapMana(c,color))));
             if(!duel.Assisted) return choices;
+            if(duel.Creature(c)) choices.Add(new("Sacrifice · effet manuel",()=>ExecuteDuel(()=>duel.AssistedLeave(c.Id,sacrifice:true))));
         }
         else Add("Read",()=>{ClearPointer();read(c.Copy,M(primary),()=>Primary(c));},"V");
         if(c.Zone==Field)
@@ -109,6 +129,7 @@ public partial class PlayDesk
         if(c.Token)
         {
             Move("Remove",Graveyard,"G");
+            if(duel!=null) Move("Exile",Exile,"E");
             return choices;
         }
         Move("ToHand",Hand,"H");
@@ -139,7 +160,7 @@ public partial class PlayDesk
     void Browse(PlayZone zone)
     {
         ClearPointer();
-        if(duel is {Assisted:false} && zone==Library) {message="Bibliothèque privée · ordre masqué.";Render();return;}
+        if(duel is {Assisted:false} && zone==Library) {message="Library privée · ordre masqué.";Render();return;}
         browsing=zone;
         Mix.IsVisible=zone==Library && duel==null;
         Drawer.IsVisible=false;

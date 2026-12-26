@@ -292,6 +292,7 @@ public partial class PlayDesk
         if(e.Key=="Refused") b.Add(Line(DuelRulings.Explain(e)));
         b.Add(Line(e.Detail+"\n"+e.Oracle));
         b.Add(DuelButton(TrainingMatch.RulesEdition+" · "+(e.Rule==""?"référence non vérifiée":e.Rule),()=>OpenUrl(TrainingMatch.RulesUrl)));
+        if((EventText(e)+e.Oracle).Contains("Pest Rescuer")) b.Add(DuelButton("Pest Rescuer · Wizards",()=>OpenUrl("https://magic.wizards.com/en/news/feature/secrets-of-strixhaven-release-notes")));
         if((EventText(e)+e.Oracle).Contains("Sylvan Library")) b.Add(DuelButton("Dominaria Remastered · p. 34–35",()=>OpenUrl(TrainingMatch.LibraryUrl)));
         Overlay(b);
     }

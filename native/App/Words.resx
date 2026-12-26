@@ -621,53 +621,53 @@
   <data name="LabSortConfirm" xml:space="preserve"><value>Déplacer les {0} exemplaires de « {1} » vers leurs boîtes par couleur ? Les cartes sans couleur connue ou déjà dans leur boîte vont dans « À ranger » ou « Autres cartes ». Les liens avec les decks restent intacts.</value></data>
   <data name="LabMatUndo" xml:space="preserve"><value>Annuler</value></data>
   <data name="LabMatRedo" xml:space="preserve"><value>Rétablir</value></data>
-  <data name="LabMatToken" xml:space="preserve"><value>Jeton</value></data>
+  <data name="LabMatToken" xml:space="preserve"><value>Token</value></data>
   <data name="LabMatShuffle" xml:space="preserve"><value>Mélanger</value></data>
-  <data name="LabMatDraw" xml:space="preserve"><value>Piocher</value></data>
+  <data name="LabMatDraw" xml:space="preserve"><value>Draw</value></data>
   <data name="LabMatTools" xml:space="preserve"><value>Actions de jeu</value></data>
   <data name="LabMatTurn" xml:space="preserve"><value>Tour {0}</value></data>
   <data name="LabMatLife" xml:space="preserve"><value>{0} PV</value></data>
   <data name="LabMatDrop" xml:space="preserve"><value>Glisse une carte ici pour la jouer</value></data>
-  <data name="LabMatGestures" xml:space="preserve"><value>Clic pour jouer ou engager   ·   Clic droit pour les actions   ·   Survol pour lire</value></data>
-  <data name="LabMatLibrary" xml:space="preserve"><value>Bibliothèque</value></data>
-  <data name="LabMatGraveyard" xml:space="preserve"><value>Cimetière</value></data>
-  <data name="LabMatExile" xml:space="preserve"><value>Exil</value></data>
-  <data name="LabMatCommand" xml:space="preserve"><value>Commandant</value></data>
-  <data name="LabMatReserve" xml:space="preserve"><value>Réserve</value></data>
+  <data name="LabMatGestures" xml:space="preserve"><value>Clic pour jouer ou Tap   ·   Clic droit pour les actions   ·   Survol pour lire</value></data>
+  <data name="LabMatLibrary" xml:space="preserve"><value>Library</value></data>
+  <data name="LabMatGraveyard" xml:space="preserve"><value>Graveyard</value></data>
+  <data name="LabMatExile" xml:space="preserve"><value>Exile</value></data>
+  <data name="LabMatCommand" xml:space="preserve"><value>Command Zone</value></data>
+  <data name="LabMatReserve" xml:space="preserve"><value>Sideboard</value></data>
   <data name="LabMatRead" xml:space="preserve"><value>Agrandir la carte</value></data>
-  <data name="LabMatToHand" xml:space="preserve"><value>Mettre en main</value></data>
+  <data name="LabMatToHand" xml:space="preserve"><value>Remettre en Hand</value></data>
   <data name="LabMatPlay" xml:space="preserve"><value>Jouer</value></data>
-  <data name="LabMatTapped" xml:space="preserve"><value>Jouer engagée</value></data>
-  <data name="LabMatTap" xml:space="preserve"><value>Engager</value></data>
-  <data name="LabMatUntap" xml:space="preserve"><value>Dégager</value></data>
+  <data name="LabMatTapped" xml:space="preserve"><value>Enter tapped</value></data>
+  <data name="LabMatTap" xml:space="preserve"><value>Tap</value></data>
+  <data name="LabMatUntap" xml:space="preserve"><value>Untap</value></data>
   <data name="LabMatIncrease" xml:space="preserve"><value>Ajouter un marqueur</value></data>
   <data name="LabMatDecrease" xml:space="preserve"><value>Retirer un marqueur</value></data>
   <data name="LabMatFlip" xml:space="preserve"><value>Transformer</value></data>
-  <data name="LabMatThaw" xml:space="preserve"><value>Autoriser le dégagement</value></data>
-  <data name="LabMatFreeze" xml:space="preserve"><value>Garder engagée au prochain tour et aux suivants</value></data>
+  <data name="LabMatThaw" xml:space="preserve"><value>Autoriser Untap</value></data>
+  <data name="LabMatFreeze" xml:space="preserve"><value>Rester tapped pendant les prochains Untap</value></data>
   <data name="LabMatCopy" xml:space="preserve"><value>Créer une copie</value></data>
-  <data name="LabMatRemove" xml:space="preserve"><value>Retirer le jeton</value></data>
-  <data name="LabMatTop" xml:space="preserve"><value>Dessus de la bibliothèque</value></data>
-  <data name="LabMatBottom" xml:space="preserve"><value>Dessous de la bibliothèque</value></data>
-  <data name="LabMatInspect" xml:space="preserve"><value>Explorer la pile</value></data>
+  <data name="LabMatRemove" xml:space="preserve"><value>Graveyard · Dies</value></data>
+  <data name="LabMatTop" xml:space="preserve"><value>Dessus de la Library</value></data>
+  <data name="LabMatBottom" xml:space="preserve"><value>Dessous de la Library</value></data>
+  <data name="LabMatInspect" xml:space="preserve"><value>Explorer la zone</value></data>
   <data name="LabMatLook" xml:space="preserve"><value>Regarder la première carte</value></data>
   <data name="LabMatMill" xml:space="preserve"><value>Meuler une carte</value></data>
   <data name="LabMatPoison" xml:space="preserve"><value>Poison</value></data>
   <data name="LabMatEnergy" xml:space="preserve"><value>Énergie</value></data>
-  <data name="LabMatPest" xml:space="preserve"><value>Parasite 1/1</value></data>
-  <data name="LabMatSaproling" xml:space="preserve"><value>Saprobionte 1/1</value></data>
-  <data name="LabMatTreasure" xml:space="preserve"><value>Trésor</value></data>
-  <data name="LabMatFood" xml:space="preserve"><value>Nourriture</value></data>
+  <data name="LabMatPest" xml:space="preserve"><value>Pest 1/1</value></data>
+  <data name="LabMatSaproling" xml:space="preserve"><value>Saproling 1/1</value></data>
+  <data name="LabMatTreasure" xml:space="preserve"><value>Treasure</value></data>
+  <data name="LabMatFood" xml:space="preserve"><value>Food</value></data>
   <data name="LabMatOther" xml:space="preserve"><value>Personnaliser…</value></data>
   <data name="LabMatName" xml:space="preserve"><value>Nom et force/endurance</value></data>
   <data name="LabMatFinish" xml:space="preserve"><value>Terminer cet essai ?</value></data>
   <data name="LabMatTemporary" xml:space="preserve"><value>Le plateau et son historique seront effacés. Ta collection et ton deck resteront intacts.</value></data>
-  <data name="LabMatUntapAll" xml:space="preserve"><value>Tout dégager</value></data>
+  <data name="LabMatUntapAll" xml:space="preserve"><value>Untap all</value></data>
   <data name="LabMatDie" xml:space="preserve"><value>Lancer un dé à 20 faces</value></data>
   <data name="LabMatBigger" xml:space="preserve"><value>Agrandir les permanents</value></data>
   <data name="LabMatSmaller" xml:space="preserve"><value>Réduire les permanents</value></data>
   <data name="LabMatHelp" xml:space="preserve"><value>Gestes et raccourcis</value></data>
-  <data name="LabMatKeys" xml:space="preserve"><value>Glisse une carte vers sa destination. Clique sur le titre d’une pile pour l’explorer. Le clic droit affiche les actions disponibles.&#10;&#10;Sur une carte survolée&#10;V  Agrandir    B  Jouer    T  Engager ou dégager&#10;H  Main    G  Cimetière    E  Exil    C  Commandement&#10;L  Dessus    Maj+L  Dessous    X  Copier    F  Transformer&#10;+ ou −  Marqueurs&#10;&#10;D  Piocher    S  Mélanger    U  Tout dégager&#10;N  Tour suivant, dégagement et pioche&#10;Ctrl+Z  Annuler    Ctrl+Y  Rétablir&#10;&#10;Le mulligan redonne sept cartes. Mets ensuite les cartes de ton choix sous la bibliothèque. Les effets et les coûts se gèrent à la main.</value></data>
+  <data name="LabMatKeys" xml:space="preserve"><value>Glisse une carte vers sa destination. Clique sur le titre d’une zone pour l’explorer. Le clic droit affiche les actions disponibles.&#10;&#10;Sur une carte survolée&#10;V  Agrandir    B  Jouer    T  Tap / Untap&#10;H  Hand    G  Graveyard    E  Exile    C  Command Zone&#10;L  Dessus    Maj+L  Dessous    X  Copier    F  Transformer&#10;+ ou −  Marqueurs&#10;&#10;D  Draw    S  Mélanger    U  Untap all&#10;N  Tour suivant, Untap et Draw&#10;Ctrl+Z  Annuler    Ctrl+Y  Rétablir&#10;&#10;Le mulligan redonne sept cartes. Mets ensuite les cartes de ton choix sous la Library. Les effets et les coûts se gèrent à la main.</value></data>
   <data name="LabMatRestart" xml:space="preserve"><value>Recommencer l’essai</value></data>
   <data name="LabMatAI" xml:space="preserve"><value>Défier l’IA</value></data>
   <data name="LabMatDuelTitle" xml:space="preserve"><value>Face à l’IA   ·   {0}</value></data>
@@ -690,9 +690,9 @@
   <data name="LabMatSixtyNote" xml:space="preserve"><value>Le tirage direct nécessite un accès approuvé par Moxfield. Choisis le format précis ou utilise le tirage parmi tes exports. Le choix générique recherche des decks Standard.</value></data>
   <data name="LabMatFileNote" xml:space="preserve"><value>Sélectionne un ou plusieurs fichiers .txt. Pour une liste de 100 cartes sans section Commander, la première créature légendaire est retenue si elle est en première ligne.</value></data>
   <data name="LabMatChooseFiles" xml:space="preserve"><value>Choisir les fichiers et lancer</value></data>
-  <data name="LabMatModel" xml:space="preserve"><value>Entraînement 1 contre 1. Le mana, les combats et certains sorts sont simulés. Les capacités complexes, la pile et les combos restent partiels. Le journal et le menu ••• permettent de suivre et d’ajuster les effets.</value></data>
+  <data name="LabMatModel" xml:space="preserve"><value>Entraînement 1 contre 1. Le mana, les combats et certains sorts sont simulés. Les capacités complexes, la Stack et les combos restent partiels. Le journal et le menu ••• permettent de suivre et d’ajuster les effets.</value></data>
   <data name="LabMatInvalid" xml:space="preserve"><value>Cette liste contient {0} cartes principales et {1} commandant(s). Prévois 100 cartes commandant compris, ou au moins 60 cartes sans commandant.</value></data>
-  <data name="LabMatLoading" xml:space="preserve"><value>Préparation des deux bibliothèques et lecture des cartes Scryfall…</value></data>
+  <data name="LabMatLoading" xml:space="preserve"><value>Préparation des deux Libraries et lecture des cartes Scryfall…</value></data>
   <data name="LabMatNoOracle" xml:space="preserve"><value>Catalogue Oracle indisponible. Actualise les données dans Analyse puis réessaie.</value></data>
   <data name="LabMatNoPublic" xml:space="preserve"><value>Aucune liste publique accessible pour ce format. Utilise le tirage parmi tes exports Moxfield ou choisis un autre adversaire.</value></data>
   <data name="LabMatMissing" xml:space="preserve"><value>Cartes absentes des données Oracle. Actualise l’analyse. Exemples — {0}</value></data>
@@ -711,32 +711,32 @@
   <data name="LabMatGoSecond" xml:space="preserve"><value>Fin du tour</value></data>
   <data name="LabMatGoBlock" xml:space="preserve"><value>Résoudre les blocs</value></data>
   <data name="LabMatGoResult" xml:space="preserve"><value>Manche suivante</value></data>
-  <data name="LabMatEnemy" xml:space="preserve"><value>IA   ·   {0}     |     {1} PV     ·     Main  {2}     ·     Bibliothèque  {3}     ·     Cimetière  {4}</value></data>
-  <data name="LabMatBottomOwed" xml:space="preserve"><value>Clique sur {0} carte(s) à placer sous la bibliothèque, puis garde ta main.</value></data>
+  <data name="LabMatEnemy" xml:space="preserve"><value>IA   ·   {0}     |     {1} PV     ·     Main  {2}     ·     Library  {3}     ·     Graveyard  {4}</value></data>
+  <data name="LabMatBottomOwed" xml:space="preserve"><value>Clique sur {0} carte(s) à placer sous la Library, puis garde ta main.</value></data>
   <data name="LabMatFirst" xml:space="preserve"><value>Tu commences. Garde ta main ou demande un mulligan.</value></data>
   <data name="LabMatSecondPlayer" xml:space="preserve"><value>L’IA commence après ton choix de main.</value></data>
   <data name="LabMatSelectBlock" xml:space="preserve"><value>Blocage de {0}   ·   Clique sur ta créature pour l’assigner ou la retirer.</value></data>
-  <data name="LabMatHintMain" xml:space="preserve"><value>Phase principale   ·   Joue un terrain et tes sorts. Le mana est payé automatiquement.</value></data>
+  <data name="LabMatHintMain" xml:space="preserve"><value>First Main Phase   ·   Joue un land ou un spell. N passe la Priority en vue du combat.</value></data>
   <data name="LabMatHintAttack" xml:space="preserve"><value>Attaque   ·   Clique sur tes attaquants, puis sur Résoudre. L’IA choisit ses blocs.</value></data>
-  <data name="LabMatHintSecond" xml:space="preserve"><value>Après le combat   ·   Joue tes derniers sorts ou passe la main à l’IA.</value></data>
+  <data name="LabMatHintSecond" xml:space="preserve"><value>Second Main Phase   ·   Joue tes derniers spells. N passe la Priority en vue de l’End Step.</value></data>
   <data name="LabMatHintBlock" xml:space="preserve"><value>Défense   ·   Clique sur un attaquant orange puis sur ton bloqueur. Un bloqueur par attaquant.</value></data>
   <data name="LabMatPickEnemy" xml:space="preserve"><value>Sélectionne d’abord une créature attaquante de l’IA.</value></data>
   <data name="LabMatChooseAttack" xml:space="preserve"><value>Choisir cet attaquant</value></data>
-  <data name="LabMatManualOut" xml:space="preserve"><value>Effet manuel · retirer du champ</value></data>
-  <data name="LabMatManualTap" xml:space="preserve"><value>Effet manuel · engager ou dégager</value></data>
+  <data name="LabMatManualOut" xml:space="preserve"><value>Graveyard · effet manuel</value></data>
+  <data name="LabMatManualTap" xml:space="preserve"><value>Effet manuel · Tap / Untap</value></data>
   <data name="LabMatEnemyLife" xml:space="preserve"><value>Ajuster les PV de l’IA</value></data>
-  <data name="LabMatManualDraw" xml:space="preserve"><value>Piocher pour un effet</value></data>
-  <data name="LabMatDamage" xml:space="preserve"><value>Dégâts de commandant</value></data>
+  <data name="LabMatManualDraw" xml:space="preserve"><value>Draw · effet manuel</value></data>
+  <data name="LabMatDamage" xml:space="preserve"><value>Commander Damage</value></data>
   <data name="LabMatCmdDetails" xml:space="preserve"><value>{0} · {1} — {2}/21 infligés · taxe +{3}</value></data>
   <data name="LabMatConcede" xml:space="preserve"><value>Concéder la manche</value></data>
   <data name="LabMatForfeit" xml:space="preserve"><value>Accorder cette manche à l’IA ?</value></data>
   <data name="LabMatCannot" xml:space="preserve"><value>Action indisponible.</value></data>
-  <data name="LabMatMustBottom" xml:space="preserve"><value>Place les cartes du mulligan sous la bibliothèque en cliquant dessus.</value></data>
-  <data name="LabMatMainOnly" xml:space="preserve"><value>Garde ta main et joue pendant ta phase principale.</value></data>
+  <data name="LabMatMustBottom" xml:space="preserve"><value>Place les cartes du mulligan sous la Library en cliquant dessus.</value></data>
+  <data name="LabMatMainOnly" xml:space="preserve"><value>Vérifie la Priority, le timing de la carte et la Stack. Un land exige ta Main Phase et une Stack vide.</value></data>
   <data name="LabMatLandUsed" xml:space="preserve"><value>Tu as déjà joué ton terrain ce tour-ci.</value></data>
-  <data name="LabMatNeedMana" xml:space="preserve"><value>Mana disponible insuffisant. Vérifie les couleurs et les sources dégagées.</value></data>
+  <data name="LabMatNeedMana" xml:space="preserve"><value>Mana insuffisant. Vérifie les couleurs et les sources untapped.</value></data>
   <data name="LabMatNotReady" xml:space="preserve"><value>Cette créature ne peut pas attaquer ce tour-ci.</value></data>
-  <data name="LabMatBadBlock" xml:space="preserve"><value>Ce blocage est impossible. Vérifie le vol, la portée et l’engagement.</value></data>
+  <data name="LabMatBadBlock" xml:space="preserve"><value>Blocage illégal. Vérifie Flying, Reach et l’état tapped.</value></data>
   <data name="LabMatYouStart" xml:space="preserve"><value>Manche {0} · Tu commences</value></data>
   <data name="LabMatBotStart" xml:space="preserve"><value>Manche {0} · L’IA commence</value></data>
   <data name="LabMatWin" xml:space="preserve"><value>Victoire   ·   {0} – {1}</value></data>
@@ -760,8 +760,8 @@
   <data name="LabMatOutCard" xml:space="preserve"><value>Du deck vers la réserve</value></data>
   <data name="LabMatInCard" xml:space="preserve"><value>De la réserve vers le deck</value></data>
   <data name="LabMatNoVictim" xml:space="preserve"><value>Il faut une autre créature à sacrifier.</value></data>
-  <data name="LabMatNotReadyDina" xml:space="preserve"><value>Dina doit être dégagée et ne plus avoir le mal d’invocation.</value></data>
-  <data name="LabMatActivate" xml:space="preserve"><value>Activer Dina · 2 manas et engagement</value></data>
+  <data name="LabMatNotReadyDina" xml:space="preserve"><value>Dina doit être untapped et sans summoning sickness.</value></data>
+  <data name="LabMatActivate" xml:space="preserve"><value>Activer Dina · {{2}}, Tap, Sacrifice another creature</value></data>
   <data name="LabMatVictim" xml:space="preserve"><value>Créature à sacrifier</value></data>
   <data name="LabMatRecipient" xml:space="preserve"><value>Créature qui reçoit les marqueurs</value></data>
   <data name="LabMatDinaGain" xml:space="preserve"><value>Dina · +{1} PV et {1} marqueur(s) sur {0}</value></data>
