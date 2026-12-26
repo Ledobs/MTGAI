@@ -28,8 +28,8 @@ public sealed partial class TrainingMatch
         {
             string side=Who(t==You);
             if(t.Poison>0 || t.Energy>0) yield return new(t==You?Self:Rival,$"{side} · Poison {t.Poison} · Energy {t.Energy}");
-            foreach(var c in t.In(Field).Where(c=>c.Counters>0 || c.MinusCounters>0))
-                yield return new(c.Id,$"{side} · {c.Copy.Name} · {c.Counters} × +1/+1 · {c.MinusCounters} × -1/-1");
+            foreach(var c in t.In(Field).Where(c=>c.Counters>0 || c.MinusCounters>0 || c.Loyalty>0))
+                yield return new(c.Id,$"{side} · {c.Copy.Name} · {c.Counters} × +1/+1 · {c.MinusCounters} × -1/-1 · Loyalty {c.Loyalty}");
         }
     }
     public string Proliferate(params Guid[] selection)
@@ -49,8 +49,12 @@ public sealed partial class TrainingMatch
                 var t=Side(id==Self);
                 t.Adjust(poison:t.Poison>0?1:0,energy:t.Energy>0?1:0);
             }
-            else if(Find(id) is {MinusCounters:>0} c) AddMinusCounters(actor,c,1);
-            else AddCounters(Find(id)!,1);
+            else if(Find(id) is {} c)
+            {
+                if(c.Loyalty>0) Controller(c).Mark(id,p=>p with {Loyalty=p.Loyalty+1});
+                if(c.MinusCounters>0) AddMinusCounters(actor,c,1);
+                if(c.Counters>0) AddCounters(c,1);
+            }
         }
         Trace("Proliferate · "+selection.Length+" choix","701.34");
     }

@@ -162,6 +162,7 @@ public partial class PlayDesk : ContentView
         if(duel!=null)
         {
             string cmd=string.Join("   /   ",AllLeaders(game));
+            if(duel.Pool(true)!="") cmd="Mana Pool · "+duel.Pool(true)+"     "+cmd;
             Place(TextLine(cmd,13,"#FFCE95"),new(115,edge+3,Math.Max(0,handW-120),30));
         }
         Place(TextLine("Hand · "+hand.Length,14,"#FFD49C"),new(0,edge+3,116,30));
@@ -174,7 +175,9 @@ public partial class PlayDesk : ContentView
             double left=handW+12+n++*slot;
             drops[zone]=new(left,edge,slot,h-edge);
             string caption=cw<88 ? $"{cards.Length}  ·  {M(zone.ToString())}" : $"{M(zone.ToString())}  {cards.Length}";
-            var label=TextLine(caption,cw>=106?13:11,zone==PlayZone.Command?"#FFD49C":"#BAD0E7");
+            int prepared=duel!=null && zone==Exile?game.In(Field).Count(c=>c.Prepared):0;
+            if(prepared>0) caption="Exile  "+(prepared+cards.Length);
+            var label=TextLine(duel!=null && zone==PlayZone.Command?"Command Zone":caption,cw>=106?13:11,zone==PlayZone.Command?"#FFD49C":"#BAD0E7");
             var rect=new Rect(left,edge,slot,35);
             Place(label,rect);
             hits.Add(new(zone,null,rect,label));
@@ -185,9 +188,7 @@ public partial class PlayDesk : ContentView
                 {
                     var leader=cards[i];
                     var area=new Rect(left+5+i*slot,edge+35,cw,ch);
-                    Put(leader,area);
-                    Place(Panel(TextLine($"+{duel.Tax(leader)} · {duel.CommanderDamage(leader)} bl.",12),"#D6AC71","#402819"),
-                        new(area.Left,area.Bottom-20,cw,20),1002);
+                    CommandCard(leader,area,false);
                 }
             }
             else if(zone==Library && duel?.KnownLibraryTop is {} known)
@@ -200,6 +201,7 @@ public partial class PlayDesk : ContentView
             {
                 bool draw=zone==Library && cards.Length>0;
                 var content=new VerticalStackLayout{VerticalOptions=LayoutOptions.Center,Spacing=3};
+                if(prepared>0) content.Add(TextLine("Prepared",12,"#FFDE91"));
                 content.Add(TextLine(draw?"◇":zone==Graveyard?"†":zone==Exile?"⊘":"♛",cw*.32,draw?"#FFCE8A":"#68677D"));
                 if(draw) content.Add(TextLine("REPLENISH",cw*.112,"#FFE1B3"));
                 var pile=Panel(content,draw?"#CA9F67":"#414053",draw?"#262540":"#1B1B26");

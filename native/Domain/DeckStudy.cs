@@ -6,9 +6,11 @@ public sealed record OracleCard(string Name,string Type,string Text,double? Valu
     string Produces,bool GameChanger,Dictionary<string,string> Legalities,string? Image=null,
     int? Power=null,int? Toughness=null,string[]? Keywords=null,string OracleId="",string? FrontText=null)
 {
+    public int? Loyalty {get;init;}
+    public PrepareFace? Prepare {get;init;}
     public bool Land => Type.Split(" // ")[0].Contains("Land");
     public bool Basic => Land && Type.Contains("Basic");
-    public bool Spell => Type.Contains("Sorcery") || Type.Contains("Instant");
+    public bool Spell => Prepare==null && (Type.Contains("Sorcery") || Type.Contains("Instant"));
     public bool Repeatable => Basic || Text.Contains("deck can have any number",StringComparison.OrdinalIgnoreCase);
     public double Pips(char color) => Regex.Matches(Cost,@"\{([^}]+)\}").Sum(m=>{
         string s=m.Groups[1].Value;
@@ -17,6 +19,7 @@ public sealed record OracleCard(string Name,string Type,string Text,double? Valu
     });
 }
 
+public record PrepareFace(string Name,string Cost,string Type,string Text);
 public record ComboPart(string Name,int Quantity,bool Commander,string Location);
 public record Recipe(string Id,ComboPart[] Parts,string Identity,string Requirements,string Outcome,string Steps,int Popularity)
 {

@@ -150,6 +150,23 @@ public sealed partial class TrainingMatch
                 if(value>0) yield return new(c.Id,16+value,"Effets et triggers attendus · "+plan.Summary(),target,Mode:mode);
                 continue;
             }
+            if(op.Code==Op.AuraMana)
+            {
+                if(Targets(c).FirstOrDefault(o=>Bot.Find(o.Id)!=null) is {} forest)
+                    yield return new(c.Id,23,"Enchanter une Forest pour produire davantage de mana.",forest.Id);
+                continue;
+            }
+            if(op.Code==Op.Suppress)
+            {
+                if(attack.Count>0 && Step is DuelStep.Attack or DuelStep.Block && You.In(Field).Any(Creature))
+                    yield return new(c.Id,30,"Neutraliser les créatures adverses au combat.",Self);
+                continue;
+            }
+            if(op.Code==Op.DrawLose)
+            {
+                if(Bot.Life>2 && Bot.Remaining>0) yield return new(c.Id,10,"Piocher une carte.");
+                continue;
+            }
             if(NeedsTarget(c))
             {
                 foreach(var target in Targets(c))
@@ -176,7 +193,26 @@ public sealed partial class TrainingMatch
     public string? ForecastBot()=>TrainingAgent.Choose(BotLines()) is {} line?PlayableBy(Bot,line.Card)?.Copy.Name:null;
     bool BotAction()
     {
-        if(stack.LastOrDefault() is {Human:false}) return false;
+        if(SplitLocked || stack.LastOrDefault() is {Human:false}) return false;
+        if(MainWindow(Bot))
+        {
+            foreach(var permanent in Bot.In(Field))
+            {
+                if(permanent.Prepared)
+                    for(int x=Resources(false);x>0;x--)
+                        if(PreparedCost(Bot,permanent,x) is {} plan && plan.LifeLoss<Bot.Life)
+                            return CastPrepared(Bot,permanent.Id,x)=="";
+                if(permanent.LoyaltyTurn==turn || permanent.Loyalty<=0) continue;
+                foreach(var ability in LoyaltyOptions(permanent).Where(a=>a.LoyaltyDelta+permanent.Loyalty>=0)
+                    .OrderBy(a=>a.LoyaltyDelta))
+                {
+                    var target=ability.Code==Op.LoyaltyDestroy?LoyaltyTargets(permanent,ability)
+                        .Where(p=>You.Find(p.Id)!=null && !Has(p,"Indestructible")).MaxBy(Threat):null;
+                    if(ability.Code==Op.LoyaltyDestroy && target==null) continue;
+                    return ActivateLoyalty(Bot,permanent.Id,ability,target?.Id)=="";
+                }
+            }
+        }
         // Answer a hostile target before it resolves. Non-target effects bypass this check.
         if(stack.LastOrDefault() is {Human:true,Target:Guid id} threat && Bot.Find(id) is {Zone:Field} victimCard &&
             threat.Effect.Plan?.Steps.Any(e=>e.Target!=Aim.None && e.Kind is EffectKind.Destroy or EffectKind.Exile or EffectKind.Damage)==true &&
@@ -206,7 +242,14 @@ public sealed partial class TrainingMatch
             return ExileGraveyard(Bot,crypt.Id,true)=="";
         if(TrainingAgent.Choose(BotLines()) is {} best && PlayableBy(Bot,best.Card) is {} c)
         {
-            var result=Play(Bot,c,0,0,best.Target,null,Can(c,Op.Shock) && Bot.Life>8,best.Reason,FreeCast(Bot,c),best.Sacrifice,best.Mode,best.Variable,best.Targets==null?ExtraCosts(c):new(Targets:best.Targets));
+            var extras=best.Targets==null?ExtraCosts(c):new CastExtras(Targets:best.Targets);
+            if(Can(c,Op.CopyCost))
+            {
+                var fodder=Bot.In(Field).Where(p=>Creature(p) && !p.Commander &&
+                    (p.Token || stack.Any(i=>i.Human && i.Target==p.Id))).Take(Math.Max(0,Math.Min(Bot.Life-3,Bot.Remaining-1))).Select(p=>p.Id).ToArray();
+                if(SpellPayment(Bot,c,null,false,0,null,new(Sacrifices:fodder))!=null) extras=new(Sacrifices:fodder);
+            }
+            var result=Play(Bot,c,0,0,best.Target,null,Can(c,Op.Shock) && Bot.Life>8,best.Reason,FreeCast(Bot,c),best.Sacrifice,best.Mode,best.Variable,extras);
             return result=="" || Choice==Decision.Assistance;
         }
         var army=Bot.In(Field).Where(Creature).ToArray();

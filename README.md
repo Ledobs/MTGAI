@@ -1,4 +1,4 @@
-# Replenish · Windows 0.20.0 et Android 0.5.1
+# Replenish · Windows 0.21.0 et Android 0.5.1
 
 Replenish permet de gérer une collection de Magic: The Gathering, de classer les cartes dans des cartables, de suivre leur valeur en dollars canadiens et d’analyser des decks. La version Windows propose aussi un plateau manuel et des duels d’entraînement contre une IA.
 
@@ -35,6 +35,22 @@ Le [compilateur local](native/Domain/TrainingOracle.cs) décompose les clauses e
 La grammaire couvre une partie du vocabulaire Oracle. Un programme générique peut combiner jusqu’à douze effets avec une seule cible explicite. Certains mécanismes complexes gardent un traitement spécialisé. Les lignes inconnues sont signalées et empêchent l’essai automatique. Un spell dont une partie est inconnue ne joue pas automatiquement le début de son texte. La couverture indique ce que le moteur reconnaît, sans certifier toutes les interactions possibles.
 
 Les [tests de l’interpréteur](native/Tests/InterpreterTests.cs) utilisent des textes indépendants du catalogue. Les tests de catalogue et de replay exploitent aussi les données locales quand la variable `REPLENISH_FIXTURES` pointe vers le dossier contenant `oracle.gz` et la liste Moxfield de test.
+
+### Duels Windows 0.21.0
+
+Le duel Commander affiche la **Command Zone** de l’IA en haut à gauche et la tienne en bas à droite. Survole un commandant pour l’agrandir de l’autre côté du plateau. Chaque carte conserve sa propre taxe et ses blessures de commandant. Une zone vide indique que le commandant est ailleurs. Les dos de la Hand adverse illustrent son effectif sans exposer son contenu. Le nombre reste exact quand la Hand dépasse sept cartes.
+
+Le replay de Dina reconnaît maintenant les 80 noms distincts de la Command Zone et du deck principal. Le décompte de 146 instructions diffère de celui de la version précédente. Les clauses liées de l’Aura sont compilées ensemble et la face préparée est vérifiée séparément. La reconnaissance syntaxique ne couvre pas toutes les interactions de Magic.
+
+| Carte | Comportement et commandes |
+| --- | --- |
+| Utopia Sprawl | Choisis une Forest, paie le coût puis passe la Priority. Choisis la couleur à la résolution. Un Tap de cette Forest pour produire du mana ajoute aussi la couleur choisie. L’Aura va au Graveyard si la Forest quitte le Battlefield ou perd le sous-type requis. |
+| Plumb the Forbidden | Au lancement, choisis zéro ou plusieurs créatures. Les sacrifices sont payés ensemble. Après un sacrifice, le trigger place une copie par créature sur le Stack. Chaque copie et l’original se résolvent séparément avec **N**. |
+| Sudden Spoiling | Cible un joueur. Split second bloque les autres spells et activations hors mana. Les créatures affectées à la résolution perdent leurs capacités et passent à une base de 0/2 jusqu’à la fin du tour. Les counters et les modifications de force/endurance s’ajoutent à cette base. |
+| Vraska, Golgari Queen | Clique sur le planeswalker en Main Phase, Stack vide. Une seule activation de Loyalty par tour. Le +2 permet de décliner le sacrifice. Le −3 vérifie la cible non-terrain et sa mana value. Le −9 crée un emblème dont le trigger peut faire perdre la partie. Lors de la déclaration individuelle des attaquants, tu peux attaquer un planeswalker adverse. |
+| Stensian Sanguinist | À la déclaration des attaquants, choisis la cible de Deathtouch. Si elle inflige des blessures de combat à un joueur pendant ce combat, résous le trigger de préparation. Clique sur la source Prepared ou sur Exile, puis choisis X pour lancer Exsanguinate en Main Phase. |
+
+Les essais Windows isolés utilisent `REPLENISH_DUEL_TEST` avec `dina21`, `walker21`, `combat21` ou `prepared21` et le dossier de test `REPLENISH_FIXTURES`. Ils utilisent des positions préparées sur des copies des listes. Les [tests de régression](native/Tests/DuelTwentyOneTests.cs) couvrent aussi des noms différents, les cibles qui changent de zone et les refus de paiement. Le moteur reste limité au duel et aux formulations Oracle prises en charge. La copie préparée est représentée par une permission liée à l’instance de la source. Les interactions générales de copie, les changements de contrôle et l’ordre de tous les effets continus ne sont pas simulés intégralement.
 
 ### Duels Windows 0.20.0
 
@@ -304,7 +320,7 @@ Depuis la racine du dépôt, dans PowerShell 7.
 
 ```powershell
 # Version Windows autonome déjà publiée. Garder les fichiers voisins avec l’exécutable.
-& "$env:LOCALAPPDATA\DeckLabDev\windows-0.20.0\DeckLab.App.exe"
+& "$env:LOCALAPPDATA\DeckLabDev\windows-0.21.0\DeckLab.App.exe"
 
 # Localiser l’APK de démonstration, signé avec la clé de développement du poste.
 Get-Item "$env:LOCALAPPDATA\DeckLabDev\out\bin\DeckLab.App\debug_net11.0-android\ca.decklab.personal-Signed.apk"

@@ -22,8 +22,8 @@ public sealed partial class TrainingMatch
     int Excess(PracticeTable t)=>Math.Max(0,t.Hand.Count-HandLimit(t));
     void EndOfTurnEffects()
     {
-        foreach(var c in Observers().Where(c=>c.Granted!="" || c.BonusPower!=0 || c.BonusToughness!=0 || c.Regeneration>0))
-            Controller(c).Mark(c.Id,p=>p with {Granted="",BonusPower=0,BonusToughness=0,Regeneration=0});
+        foreach(var c in Observers().Where(c=>c.Silenced || c.Granted!="" || c.BonusPower!=0 || c.BonusToughness!=0 || c.Regeneration>0))
+            Controller(c).Mark(c.Id,p=>p with {Silenced=false,Granted="",BonusPower=0,BonusToughness=0,Regeneration=0});
         wounds.Clear();
         Deaths();
     }

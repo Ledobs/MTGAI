@@ -12,7 +12,7 @@ public sealed partial class TrainingMatch
     bool CanActivatePlan(PracticeTable owner,PlayCard source,Instruction ability,out PaymentPlan? payment,Guid? offering=null)
     {
         payment=null;
-        if(!Priority || ability.Plan is not {Cost:{} cost} plan || !SameObject(owner,source) ||
+        if(!Priority || SplitLocked || ability.Plan is not {Cost:{} cost} plan || !SameObject(owner,source) ||
             cost.Sorcery && (owner!=Active || Step is not (DuelStep.Main or DuelStep.Second) || stack.Count!=0) ||
             source.Zone!=plan.Zone || plan.Once && usedTriggers.Contains((source.Id,source.Instance,ability)) ||
             cost.Tap && (source.Tapped || Sick(source)) || cost.Life>owner.Life ||

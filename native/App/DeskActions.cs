@@ -42,7 +42,14 @@ public partial class PlayDesk
     {
         if(duel!=null && card.Zone==Field)
         {
-            if(duel.Declaring && duel.Step==DuelStep.Attack) ExecuteDuel(()=>duel.ToggleAttack(card));
+            if(duel.Declaring && duel.Step==DuelStep.Attack)
+            {
+                if(!duel.Attackers.Contains(card.Id) && duel.Ready(card) && duel.DefendingWalkers.Length>0)
+                    Choose("Attaquer avec "+card.Copy.Name,[new("IA",()=>ExecuteDuel(()=>duel.ToggleAttack(card))),
+                        ..duel.DefendingWalkers.Select((w,i)=>new Choice($"{i+1} · {w.Copy.Name} · Loyalty {w.Loyalty}",
+                            ()=>ExecuteDuel(()=>duel.ToggleAttack(card,w.Id))))]);
+                else ExecuteDuel(()=>duel.ToggleAttack(card));
+            }
             else if(duel.Declaring && duel.Step==DuelStep.Block)
                 ExecuteDuel(()=>selectedAttacker is Guid id?duel.Block(id,card):"PickEnemy");
             else Choose(card.Copy.Name,Options(card));
@@ -102,7 +109,11 @@ public partial class PlayDesk
                 if(c.Commander) Move("Command",PlayZone.Command,"C");
                 return choices;
             }
-            var script=duel.Program(c.Copy.Name);
+            if(c.Prepared && duel.Rules(c)?.Prepare is {} face)
+                choices.Add(new("Prepared · Cast "+face.Name+" · "+face.Cost,()=>PreparedSpell(c)));
+            foreach(var loyalty in duel.LoyaltyOptions(c))
+                choices.Add(new(loyalty.Clause,()=>LoyaltyMenu(c,loyalty)));
+            var script=c.Silenced?null:duel.Program(c.Copy.Name);
             if(script?.Has(Op.Crypt)==true)
                 choices.Add(new("Tap · Sacrifice → Exile Graveyard",()=>Choose("Target player",[
                     new("IA",()=>ExecuteDuel(()=>duel.ExileGraveyard(c.Id,false))),
@@ -114,7 +125,7 @@ public partial class PlayDesk
                 choices.Add(new(ability.Plan!.Description,()=>ChooseActivation(c,ability)));
             if(script?.Has(Op.UntapLands)==true) choices.Add(new("Pay 10 life · Untap all lands",()=>ExecuteDuel(()=>duel.UntapLands(c.Id))));
             if(script?.Has(Op.Grow)==true) Add("Activate",()=>ActivateDina(c));
-            if(duel.Program(c.Copy.Name)?.Has(Op.Feeder)==true)
+            if(script?.Has(Op.Feeder)==true)
                 choices.Add(new("Sacrifier une créature",()=>Feeder(c)));
             foreach(var route in duel.ManaOptions(c))
                 choices.Add(new(route.Label,()=>ExecuteDuel(()=>duel.Produce(route))));
@@ -172,6 +183,10 @@ public partial class PlayDesk
     void Browse(PlayZone zone)
     {
         ClearPointer();
+        if(zone==Exile && duel!=null && game.In(Field).Any(c=>c.Prepared))
+        {
+            ShowZones(null,EventArgs.Empty);return;
+        }
         if(zone==Library && duel is {} match)
         {
             if(match.Choice!=Decision.None) {Drawer.IsVisible=false;Pending();return;}

@@ -26,7 +26,7 @@ public class DuelReplayTests(Xunit.Abstractions.ITestOutputHelper output)
                 .Select(l=>TrainingOracle.Compile(data.Cards[DeckStudy.Canonical(l.Name)])).ToArray();
             if(list==player)
             {
-                string[] expected=["Priest of Forgotten Gods","Yawgmoth, Thran Physician","Pest Infestation","Bitter Triumph","The Sackville-Bagginses","Starscape Cleric","South Wind Avatar","Gyome, Master Chef","The Meathook Massacre","Creakwood Liege",
+                string[] expected=["Stensian Sanguinist","Plumb the Forbidden","Vraska, Golgari Queen","Sudden Spoiling","Utopia Sprawl","Priest of Forgotten Gods","Yawgmoth, Thran Physician","Pest Infestation","Bitter Triumph","The Sackville-Bagginses","Starscape Cleric","South Wind Avatar","Gyome, Master Chef","The Meathook Massacre","Creakwood Liege",
                     "Wight of the Reliquary","Cabal Coffers","Mirri's Guile","Nykthos, Shrine to Nyx","Asceticism","Cauldron of Essence",
                     "Attrition","Hapatra, Vizier of Poisons","Dina's Guidance","Assassin's Trophy","Gorma, the Gullet","Toxic Deluge",
                     "Twilight Mire","Mazirek, Kraul Death Priest","Awakening Zone","Jadar, Ghoulcaller of Nephalia"];

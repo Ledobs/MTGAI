@@ -68,7 +68,7 @@ public sealed partial class TrainingMatch
     public string ReturnTapped(Guid id)=>ReturnTapped(You,id);
     string ReturnTapped(PracticeTable owner,Guid id)
     {
-        if(!Priority || owner.Find(id) is not {Zone:Graveyard} c ||
+        if(!Priority || SplitLocked || owner.Find(id) is not {Zone:Graveyard} c ||
             Abilities(c).FirstOrDefault(a=>a.Code==Op.BackTapped) is not {} op)
             return Refuse("Cannot","113.6m · 602.2");
         if(Payment(owner,c,ability:true,activation:op.Activation) is not {} cost) return Refuse("NeedMana","601.2h");
@@ -90,7 +90,7 @@ public sealed partial class TrainingMatch
     public string ExileGraveyard(Guid id,bool yours)=>ExileGraveyard(You,id,yours);
     string ExileGraveyard(PracticeTable t,Guid id,bool yours)
     {
-        if(!Priority || t.Find(id) is not {Zone:Field,Tapped:false} c || Sick(c) || !Can(c,Op.Crypt))
+        if(!Priority || SplitLocked || t.Find(id) is not {Zone:Field,Tapped:false} c || Sick(c) || !Can(c,Op.Crypt))
             return Refuse("Cannot","602.2");
         if(t==You) Remember("l’activation de "+c.Copy.Name,id);else exposure++;
         stack.Add(new(t==You,c,Abilities(c).First(a=>a.Code==Op.Crypt),yours?Self:Rival));

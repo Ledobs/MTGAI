@@ -36,9 +36,9 @@ public sealed record TrainingDeck(string Name,string Source,DeckLine[] Lines,Pla
         var info=new CatalogInfo(DateTimeOffset.UtcNow,null,0);
         PlannedCard Plan(DeckLine l,int i)
         {
-            var print=Prints?[i].Print;
-            if(print==null && index.TryGetValue(DeckStudy.Canonical(l.Name),out var rules))
-                print=new(Guid.Empty,rules.Name,l.Code,"Scryfall",l.Number,"en",[],null,null,null,
+            var print=Prints!=null && i<Prints.Length?Prints[i].Print:null;
+            if((print==null || string.IsNullOrWhiteSpace(print.Front)) && index.TryGetValue(DeckStudy.Canonical(l.Name),out var rules))
+                print=print!=null?print with {Front=rules.Image}:new(Guid.Empty,rules.Name,l.Code,"Scryfall",l.Number,"en",[],null,null,null,
                     rules.Image,null,null,TypeLine:rules.Type,Oracle:rules.Text);
             return new(l,print,0);
         }

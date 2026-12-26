@@ -11,7 +11,7 @@ public partial class PlayDesk
     {
         var m=duel!;
         Challenge.Text="Journal IA";
-        int count=new[]{m.You,m.Bot}.Sum(t=>t.In(Graveyard).Concat(t.In(Exile)).Count(c=>m.ZoneEffect(t,c)!=""));
+        int count=new[]{m.You,m.Bot}.Sum(t=>t.In(Field).Count(p=>p.Prepared)+t.In(Graveyard).Concat(t.In(Exile)).Count(c=>m.ZoneEffect(t,c)!=""));
         ZoneEffects.Text="Effets · "+count;
         ToolTipProperties.SetText(ZoneEffects,"Graveyard et Exile · capacités reconnues des deux joueurs");
         foreach(var v in LifeTools.Children.OfType<Button>()) v.IsVisible=v==Vital || m.Assisted;
@@ -63,8 +63,12 @@ public partial class PlayDesk
             Place(flag,new(r.X-2,r.Y-2,r.Width+4,r.Height+4),1000);
         }
         if(c.EnchantmentOnly) Place(Panel(TextLine("Enchantment",11),"#C19CE6","#311D49"),new(r.X,r.Bottom-20,r.Width,20),1001);
+        string mark=c.Silenced?"0/2 · base":c.Prepared?"Prepared":c.Loyalty>0?"Loyalty "+c.Loyalty:
+            c.Attached!=null?"Aura · +"+c.ExtraMana:match.AdditionalMana(c) is {Length:>0} mana?"Tap · +"+mana:
+            c.Granted.Contains("Deathtouch")?"Deathtouch":"";
+        if(mark!="") Place(Panel(TextLine(mark,11),"#F7CF8E","#EB432A27"),new(r.Left,r.Top,r.Width,20),1002);
         if(!match.Creature(c)) return;
-        var grants=match.ZoneGrants(match.You.Find(c.Id)!=null?match.You:match.Bot).Select(g=>g.Grant).Distinct().ToArray();
+        var grants=c.Silenced?Array.Empty<string>():match.ZoneGrants(match.You.Find(c.Id)!=null?match.You:match.Bot).Select(g=>g.Grant).Distinct().ToArray();
         if(grants.Length>0)
         {
             var summary=string.Join(" · ",grants);
@@ -84,34 +88,69 @@ public partial class PlayDesk
         Place(badge,new(r.Right-width,r.Bottom-19,width,20),1001);
     }
 
+    void CommandCard(PlayCard leader,Rect area,bool rival)
+    {
+        Place(Panel(new Grid(),"#F3BE78","#AE38283D"),new(area.X-3,area.Y-3,area.Width+6,area.Height+6));
+        Put(leader,area,rival);
+        Place(Panel(TextLine($"+{duel!.Tax(leader)} · {duel.CommanderDamage(leader)} bl.",11),"#D6AC71","#ED392318"),
+            new(area.Left,area.Bottom-18,area.Width,18),1002);
+    }
+
     double DrawRival(double w,double edge)
     {
         var match=duel!;
         var bot=match.Bot;
-        double top=Math.Max(95,edge*.43);
+        double top=Math.Max(95,edge*.46);
         double ch=Math.Max(40,top-35),cw=ch/1.397;
         var cards=bot.In(Field).OrderByDescending(match.IsLand).ToArray();
-        var title=TextLine($"IA · {bot.Life} PV    |    Hand {bot.Hand.Count}    |    Library {bot.Remaining}    |    Graveyard {bot.In(Graveyard).Length}    |    Mana direct {match.Resources(false)} ({match.Pool(false).Length} Mana Pool)    •    Toi · {match.Resources(true)} mana direct ({match.Pool(true).Length} Mana Pool)",14,"#FFE6CC");
+        double rail=w>=850?Math.Clamp(cw+20,105,145):0;
+        int hand=bot.Hand.Count;
+        var title=TextLine($"IA · {bot.Life} PV    |    Hand {hand}    |    Library {bot.Remaining}    |    Graveyard {bot.In(Graveyard).Length}    |    Exile {bot.In(Exile).Length+cards.Count(p=>p.Prepared)}    |    Mana direct {match.Resources(false)} ({match.Pool(false).Length} Mana Pool)    •    Toi · {match.Resources(true)} mana direct ({match.Pool(true).Length} Mana Pool)",w>=1100?14:11,"#FFE6CC");
         title.BackgroundColor=Color.FromArgb("#DD201B29");
         Place(title,new(0,0,w,26));
-        double commandWidth=match.Opponent.Leaders>0?Math.Min(w*.34,400):0;
+        var leaders=bot.In(PlayZone.Command);
+        double cardH=Math.Min(ch-20,Math.Min(165,w*.125)),cardW=cardH/1.397;
+        double commandWidth=match.Opponent.Leaders>0?Math.Max(112,(cardW+10)*Math.Max(1,leaders.Length)+6):0;
         if(commandWidth>0)
         {
-            var leaders=bot.In(PlayZone.Command);
-            var panel=new VerticalStackLayout{Spacing=3,VerticalOptions=LayoutOptions.Center};
-            panel.Add(TextLine("COMMAND ZONE IA  ·  "+leaders.Length,12,"#FFD292"));
-            foreach(var name in AllLeaders(bot)) panel.Add(TextLine(name,12));
-            Place(Panel(panel,"#AF8450","#EF2E2230"),new(2,28,commandWidth,top-30));
+            Place(Panel(new Grid(),"#9D754A","#B81D1726"),new(3,28,commandWidth,top-31));
+            Place(TextLine("Command Zone",12,"#FFDAA4"),new(3,29,commandWidth,20));
+            if(leaders.Length==0) Place(TextLine("♛",26,"#8E7794"),new(3,50,commandWidth,top-54));
             for(int i=0;i<leaders.Length;i++)
             {
-                var area=new Rect(5,29+i*(top-32)/leaders.Length,commandWidth-5,(top-32)/leaders.Length);
-                hits.Add(new(PlayZone.Command,leaders[i],area,panel,true));
+                double left=3+(commandWidth-leaders.Length*(cardW+10))/2+5+i*(cardW+10);
+                CommandCard(leaders[i],new(left,52,cardW,cardH),true);
             }
+            commandWidth+=10;
         }
-        double step=Math.Min(ch+5,(w-commandWidth-ch-6)/Math.Max(1,cards.Length-1));
-        if(cards.Length==0) Place(TextLine("Battlefield IA · vide",14,"#F0E4DF"),new(commandWidth,30,w-commandWidth,top-32));
+        if(rail>0)
+        {
+            // Only public counts are used to draw the opponent's face-down hand.
+            double x=w-rail,mid=x+rail/2;
+            Place(Panel(new Grid(),"#926455","#B51A1524"),new(x+2,28,rail-5,top-31));
+            if(top>135)
+            {
+                int count=Math.Min(7,hand);
+                for(int i=0;i<count;i++)
+                {
+                    double offset=i-(count-1)*.5;
+                    var back=Panel(TextLine("◇",17,"#EBC78D"),"#BFA16D","#322944");
+                    back.Rotation=offset*6;
+                    Place(back,new(mid-16+offset*9,38+Math.Abs(offset)*2,32,45));
+                }
+                Place(TextLine("Hand · "+hand,12,"#EEDACB"),new(x,88,rail,18));
+            }
+            Place(Panel(TextLine("IA   "+bot.Life+" PV",15,"#FFCCC0"),"#C5836B","#4C2834"),
+                new(x+9,top-40,rail-18,30));
+        }
+        double room=Math.Max(ch+6,w-commandWidth-rail-8);
+        double step=Math.Min(ch+5,(room-ch)/Math.Max(1,cards.Length-1));
+        double start=commandWidth+4+Math.Max(0,(room-ch-step*(cards.Length-1))/2);
+        if(cards.Length==0 && commandWidth>0)
+            Place(Panel(TextLine("IA   ·   "+match.Opponent.Name,13,"#FDE6CB"),"#856649","#AB23192C"),
+                new(commandWidth+room/2-Math.Min(166,room*.32),top*.5,Math.Min(332,room*.64),30));
         for(int i=0;i<cards.Length;i++)
-            Put(cards[i],new Rect(commandWidth+(ch-cw)/2+i*step+4,31,cw,ch),true);
+            Put(cards[i],new Rect(start+(ch-cw)/2+i*step,31,cw,ch),true);
         string hint=match.Step switch {
             DuelStep.Opening when match.Owed>0=>M("BottomOwed",match.Owed),
             DuelStep.Opening=>M(match.Starts?"First":"SecondPlayer"),
@@ -120,6 +159,7 @@ public partial class PlayDesk
             _ when match.Choice==Decision.Discard=>match.DiscardPrompt,
             _ when match.PendingSearch!=null=>"Search Library · clique sur ta Library ou appuie sur N pour reprendre le choix.",
             _ when match.Choice!=Decision.None=>"Choix en attente · N pour revenir",
+            _ when match.SplitLocked=>"Split second · mana abilities permises · N · Pass Priority",
             _ when match.StackItems.LastOrDefault() is {Human:true,Effect.Plan.Steps:[{Search:not null}]} tutor=>
                 tutor.Source.Copy.Name+" sur le Stack · N · Pass Priority pour ouvrir la recherche si l’IA passe aussi. Aucune pioche requise.",
             _ when match.StackItems.LastOrDefault() is {} head=>"Stack · "+(head.Human?"Toi":"IA")+" · "+head.Source.Copy.Name+" · "+TrainingMatch.EffectLabel(head)+
@@ -131,6 +171,8 @@ public partial class PlayDesk
         prompt.BackgroundColor=Color.FromArgb("#F0191E2B");
         Place(prompt,new(0,top,w,27));
         var recent=match.Attackers.Count>0 && match.Step is not (DuelStep.Damage or DuelStep.FirstStrike)?"Prévision par frappe · "+match.Forecast:string.Join("   ·   ",match.Log.TakeLast(3).Select(EventText));
+        if(match.HasEmblem(true) || match.HasEmblem(false))
+            recent="Emblème · "+(match.HasEmblem(true)?"Toi ":"")+(match.HasEmblem(false)?"IA ":"")+" · "+recent;
         Place(TextLine(recent,12,"#DFCDEB"),new(0,top+27,w,23));
         return top+23;
     }
@@ -264,8 +306,15 @@ public partial class PlayDesk
         foreach(var t in new[]{m.You,m.Bot})
         {
             var cards=t.In(Graveyard).Concat(t.In(Exile)).ToArray();
-            body.Add(Line((t==m.You?"Toi":"IA")+$"   ·   Graveyard {t.In(Graveyard).Length}   ·   Exile {t.In(Exile).Length}","#FFCB91",18));
-            if(cards.Length==0) body.Add(Line("Aucune carte dans ces zones."));
+            var prepared=t.In(Field).Where(c=>c.Prepared).ToArray();
+            body.Add(Line((t==m.You?"Toi":"IA")+$"   ·   Graveyard {t.In(Graveyard).Length}   ·   Exile {t.In(Exile).Length+prepared.Length}","#FFCB91",18));
+            foreach(var source in prepared)
+            {
+                var face=m.Rules(source)!.Prepare!;
+                body.Add(Line(face.Name+" · Exile · copie préparée par "+source.Copy.Name,"#A2F5D9",17));
+                if(t==m.You && m.Priority) body.Add(DuelButton("Cast · "+face.Name+" "+face.Cost,()=>PreparedSpell(source),true));
+            }
+            if(cards.Length==0 && prepared.Length==0) body.Add(Line("Aucune carte dans ces zones."));
             foreach(var c in cards.OrderByDescending(c=>m.ZoneEffect(t,c)!=""))
             {
                 string detail=m.ZoneEffect(t,c);

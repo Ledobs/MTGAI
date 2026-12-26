@@ -67,7 +67,7 @@ public sealed partial class TrainingMatch
                 initial:prior==null?null:prior.Input.Remainder+prior.Output);
             if(input==null) continue;
             if(prior!=null) input=Combine(owner,prior,input);
-            foreach(var output in Outputs(owner,r).Where(s=>s.Length!=0))
+            foreach(var output in Outputs(owner,r).Where(s=>s.Length!=0).Select(s=>s+(r.SacrificeSelf?"":AdditionalMana(source))))
             {
                 string label=(r.Input=="{0}"?"":r.Input+" · ")+(r.SacrificeSelf?"":"Tap · ")+
                     (sacrifice is Guid paid?"Sacrifice "+owner.Find(paid)!.Copy.Name+" · ":"")+"Add "+output;

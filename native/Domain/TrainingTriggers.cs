@@ -9,7 +9,7 @@ public sealed partial class TrainingMatch
     IEnumerable<PlayCard> Observers()=>Active.In(Field).Concat(Side(!HumanTurn).In(Field));
     const string DeathText="When this token dies, you gain 1 life.";
     static readonly Instruction PestDeath=new(Op.Plan,DeathText,Plan:OracleGrammar.Read(DeathText,false,""));
-    IEnumerable<Instruction> Abilities(PlayCard c)=>c.Definition is {} token?token.Abilities:c.Kind==TokenKind.Pest?[PestDeath]:Program(c.Copy.Name)?.Instructions??[];
+    IEnumerable<Instruction> Abilities(PlayCard c)=>c.Silenced?[]:c.Definition is {} token?token.Abilities:c.Kind==TokenKind.Pest?[PestDeath]:Program(c.Copy.Name)?.Instructions??[];
     PracticeTable Controller(PlayCard c)=>You.Find(c.Id)!=null?You:Bot;
     void Upkeep()
     {
@@ -37,6 +37,11 @@ public sealed partial class TrainingMatch
     }
     void Entered(PracticeTable owner,PlayCard permanent,int variable=0)
     {
+        if(Rules(permanent)?.Loyalty is int loyalty)
+        {
+            owner.Mark(permanent.Id,c=>c with {Loyalty=loyalty});
+            permanent=owner.Find(permanent.Id)!;
+        }
         if(Creature(permanent))
         {
             if(!permanent.Token)
@@ -73,6 +78,10 @@ public sealed partial class TrainingMatch
                 .MaxBy(p=>occupied.Select(c=>Math.Abs(c.X-p.X)*8+Math.Abs(c.Y-p.Y)).DefaultIfEmpty().Min()));
     }
     public static string EffectLabel(StackItem item)=>item.Effect.Plan?.Summary(item.Amount)??(item.Effect.Code switch {
+        Op.AuraMana=>"Enchant Forest",Op.CopyTrigger=>$"Copy × {item.Amount}",Op.DrawLose=>(item.IsCopy?"Copie · ":"")+"Draw 1 · −1 PV",
+        Op.Suppress=>"Split second · 0/2",Op.AttackPrepare=>"Deathtouch · cible",Op.Prepare=>"Prepare",
+        Op.DrainX=>$"X = {item.Amount} · perte et gain de vie",Op.EmblemLoss=>"Emblème · défaite",
+        Op.LoyaltyDestroy=>"Destroy",Op.LoyaltyOffer=>"Sacrifice facultatif",Op.LoyaltyEmblem=>"Emblème",
         Op.ExileGrave or Op.Crypt=>"Exile target player’s Graveyard",
         Op.BackTapped=>"Graveyard → Battlefield tapped",Op.LandReturn=>"Landfall · retour optionnel",
         Op.UpkeepReturn=>"Graveyard → Hand · optionnel",Op.EvadeTarget=>"Exile",Op.PullExiled=>"Exile → Graveyard",
@@ -134,7 +143,7 @@ public sealed partial class TrainingMatch
             {Choice=Decision.Order;return;}
             FinishBatch(human);
         }
-        if(BindTriggers()) return;
+        if(BindTriggers() || BindPrepareTarget()) return;
         if(stack.Any(i=>i.Human && i.Effect.Code==Op.ExileGrave && i.Target==null)) Choice=Decision.GraveTarget;
         else if(stack.Any(i=>i.Human && i.Effect.Code==Op.Artist && i.Target==null)) Choice=Decision.Artist;
         else if(stack.Any(i=>i.Human && i.Effect.Code==Op.Recover && i.Target==null))
@@ -176,7 +185,7 @@ public sealed partial class TrainingMatch
     public string UntapLands(Guid id)=>UntapLands(You,id);
     string UntapLands(PracticeTable owner,Guid id)
     {
-        if(!Priority || owner.Find(id) is not {Zone:Field} c || !Can(c,Op.UntapLands) || untapUsed.Contains(id) || owner.Life<10)
+        if(!Priority || SplitLocked || owner.Find(id) is not {Zone:Field} c || !Can(c,Op.UntapLands) || untapUsed.Contains(id) || owner.Life<10)
             return Refuse("Cannot","119.4 · 602.2","10 PV requis · une activation par tour.");
         if(owner==You) Remember("l’activation de "+c.Copy.Name,id);else exposure++;
         untapUsed.Add(id);botPassed=false;

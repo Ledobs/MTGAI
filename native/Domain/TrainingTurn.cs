@@ -119,7 +119,7 @@ public sealed partial class TrainingMatch
             case DuelStep.EndCombat:
                 foreach(var delayed in endCombat) Push(delayed);
                 endCombat.Clear();break;
-            case DuelStep.Second:attack.Clear();blocks.Clear();blocked.Clear();firstStrikers.Clear();break;
+            case DuelStep.Second:attackedWalkers.Clear();delayed.Clear();attack.Clear();blocks.Clear();blocked.Clear();firstStrikers.Clear();break;
             case DuelStep.End:Emit(Signal.EndStep,Active);break;
             case DuelStep.Cleanup:
                 if(HumanTurn && Excess(You)>0){Choice=Decision.Discard;break;}

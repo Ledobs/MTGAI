@@ -108,7 +108,12 @@ public sealed class AnalysisSources(string directory)
                 int.TryParse(Get(face,"power"),out var power)?power:null,
                 int.TryParse(Get(face,"toughness"),out var toughness)?toughness:null,
                 o.TryGetProperty("keywords",out var keywords)?keywords.Deserialize<string[]>():[],Get(o,"oracle_id"),
-                faces.ValueKind==JsonValueKind.Array?Get(face,"oracle_text"):null);
+                faces.ValueKind==JsonValueKind.Array?Get(face,"oracle_text"):null) {
+                    Loyalty=int.TryParse(Get(face,"loyalty"),out int loyalty)?loyalty:null,
+                    Prepare=Get(o,"layout")=="prepare" && faces.GetArrayLength()==2?
+                        new(Get(faces[1],"name"),Get(faces[1],"mana_cost"),Get(faces[1],"type_line"),Get(faces[1],"oracle_text")):null
+                };
+            if(card.Prepare!=null) card=card with {Cost=Get(face,"mana_cost")};
             result[name]=card;
             if(name.Contains(" // ")) result.TryAdd(name.Split(" // ")[0],card);
         }

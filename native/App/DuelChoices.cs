@@ -46,6 +46,23 @@ public partial class PlayDesk
         void Option(string name,Action act,bool primary=false)=>panel.Add(DuelButton(name,()=>{act();SyncDesk();},primary));
         switch(m.Choice)
         {
+            case Decision.AuraColor:
+                panel.Add(Line("Enchant Forest · Choisis la couleur du mana supplémentaire","#FFCB91",21));
+                foreach(var (symbol,label) in new[]{('W',"Blanc"),('U',"Bleu"),('B',"Noir"),('R',"Rouge"),('G',"Vert")})
+                    Option("{"+symbol+"} · "+label,()=>m.ChooseAuraColor(symbol));
+                break;
+            case Decision.PrepareTarget:
+                panel.Add(Line("Deathtouch jusqu’à la fin du tour","#FFCB91",21));
+                panel.Add(Line("Si la cible inflige des blessures de combat à un joueur ce combat, la source devient Prepared."));
+                foreach(var unit in m.PrepareOptions)
+                    Option((m.You.Find(unit.Id)!=null?"Toi":"IA")+" · "+unit.Copy.Name+(m.Attackers.Contains(unit.Id)?" · Attacker":""),()=>m.SelectPrepareTarget(unit.Id));
+                break;
+            case Decision.LoyaltySacrifice:
+                panel.Add(Line("Sacrifier un autre permanent pour gagner 1 PV et piocher une carte ?","#FFCB91",20));
+                Option("Décliner",()=>m.OfferLoyalty(null));
+                foreach(var victim in m.LoyaltyVictims)
+                    Option("Sacrifice · "+victim.Copy.Name+(victim.Tapped?" · Tapped":""),()=>m.OfferLoyalty(victim.Id));
+                break;
             case Decision.Inspect:
                 InspectionPanel(panel,m,SyncDesk);break;
             case Decision.OptionalSacrifice:
@@ -386,10 +403,38 @@ public partial class PlayDesk
         }
         ExecuteDuel(()=>m.ActivatePlan(c.Id,ability,target,discard:discard,sacrifices:[..victims],players:players));
     }
+    void PreparedSpell(PlayCard c)
+    {
+        var m=duel!;
+        var face=m.Rules(c)!.Prepare!;
+        var body=new VerticalStackLayout{Spacing=10};
+        body.Add(Line("Prepared · "+face.Name+" · "+face.Cost,"#FFCB91",21));
+        body.Add(Line(face.Text));
+        int max=m.Resources(true)+m.Sources.SelectMany(s=>m.ManaOptions(s)).Sum(r=>r.Output.Length);
+        bool available=false;
+        for(int i=0;i<=max;i++)
+        {
+            int x=i;
+            if(m.PreparedPayment(c.Id,x) is not {} plan) break;
+            available=true;
+            body.Add(DuelButton("Cast · X = "+x+" · "+plan.Cost+" · "+plan.Sources.Length+" source(s) · "+plan.LifeLoss+" PV",()=>{CloseOverlay();ExecuteDuel(()=>m.CastPrepared(c.Id,x));}));
+        }
+        if(!available) body.Add(Line("Main Phase, Stack vide et mana suffisant requis."));
+        body.Add(DuelButton("Retour",CloseOverlay));Overlay(body);
+    }
+    void LoyaltyMenu(PlayCard c,Instruction ability)
+    {
+        var m=duel!;
+        if(ability.Code!=Op.LoyaltyDestroy){ExecuteDuel(()=>m.ActivateLoyalty(c.Id,ability));return;}
+        var targets=m.LoyaltyTargets(c,ability);
+        if(targets.Length==0){message="Aucune cible légale.";Render();return;}
+        Choose("Cible non-terrain · mana value ≤ "+ability.Limit,targets.Select((p,i)=>new Choice(
+            (i+1)+" · "+(game.Find(p.Id)!=null?"Toi":"IA")+" · "+p.Copy.Name,()=>ExecuteDuel(()=>m.ActivateLoyalty(c.Id,ability,p.Id)))).ToList());
+    }
     async void TryPlay(PlayCard c,double x,double y)
     {
         var m=duel!;
-        if(!m.Priority){ExecuteDuel(()=>m.Cast(c,x,y));return;}
+        if(!m.Priority || m.SplitLocked){ExecuteDuel(()=>m.Cast(c,x,y));return;}
         Guid? target=null;
         Instruction? mode=null;
         if(m.SpellModes(c) is {Length:>0} modes)
@@ -438,6 +483,21 @@ public partial class PlayDesk
             return;
         }
         CastExtras? extras=null;
+        if(m.Program(c.Copy.Name)?.Has(Op.CopyCost)==true)
+        {
+            var units=game.In(Field).Where(m.Creature).ToList();
+            List<Guid> costs=[];
+            while(units.Count>0)
+            {
+                var labels=units.Select((p,i)=>$"{i+1} · Sacrifice · {p.Copy.Name}").ToList();
+                labels.Insert(0,costs.Count==0?"Sans sacrifice":"Terminer · "+costs.Count+" copie(s)");
+                int pick=labels.IndexOf(await Select("Coût supplémentaire facultatif",labels)??"");
+                if(pick<0 || duel!=m) return;
+                if(pick==0) break;
+                costs.Add(units[pick-1].Id);units.RemoveAt(pick-1);
+            }
+            extras=new(Sacrifices:costs.ToArray());
+        }
         if(m.DiscardOrLife(c) is >0 and var life)
         {
             var hand=m.You.In(Hand).Where(p=>p.Id!=c.Id).ToArray();

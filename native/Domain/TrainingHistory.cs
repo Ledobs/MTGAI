@@ -8,15 +8,16 @@ public sealed partial class TrainingMatch
         string Pool,string BotPool,string Problem,bool Assisted,int Current,HashSet<Guid> Fresh,
         HashSet<(Guid,int,Instruction)> Used,HashSet<Guid> Attack,HashSet<(Guid,int)> Drawn,HashSet<Guid> Blocked,HashSet<Guid> FirstStrikers,
         Dictionary<Guid,int> Casts,Dictionary<Guid,int> Damage,Dictionary<Guid,int> Wounds,
-        Dictionary<Guid,Guid> Blocks,List<StackItem> Stack,List<StackItem> EndCombat,List<Guid> Returning,List<DuelEvent> Log,HashSet<Guid> UntapUsed,HashSet<bool> Blessings,bool Cleanup,Continuation? Resume,(int,int) HumanEvents,(int,int) BotEvents);
+        Dictionary<Guid,Guid> Blocks,List<StackItem> Stack,List<StackItem> EndCombat,List<Guid> Returning,List<DuelEvent> Log,HashSet<Guid> UntapUsed,HashSet<bool> Blessings,bool Cleanup,Continuation? Resume,(int,int) HumanEvents,(int,int) BotEvents,List<StackItem> Delayed,List<StackItem> Emblems,Dictionary<Guid,(Guid,int)> Walkers);
     sealed record Point(int Id,string Name,Guid? Card,Frame Before);
     readonly List<Point> undo=[],redo=[];
     int serial,current;
     Frame Save()=>new(You.Fork(),Bot.Fork(),Step,Choice,HumanTurn,playedLand,humanGain,botGain,declaring,botPassed,turn,exposure,
         humanDraws,botDraws,humanSpells,botSpells,Wins,Losses,humanPool,botPool,Problem,Assisted,current,[..fresh],[..usedTriggers],
-        [..attack],[..drawn],[..blocked],[..firstStrikers],new(casts),new(damage),new(wounds),new(blocks),[..stack],[..endCombat],[..returning],[..log],[..untapUsed],[..blessings],cleanupPriority,resume,humanEvents,botEvents);
+        [..attack],[..drawn],[..blocked],[..firstStrikers],new(casts),new(damage),new(wounds),new(blocks),[..stack],[..endCombat],[..returning],[..log],[..untapUsed],[..blessings],cleanupPriority,resume,humanEvents,botEvents,[..delayed],[..emblems],new(attackedWalkers));
     void Restore(Frame f)
     {
+        attackedWalkers=f.Walkers;delayed=f.Delayed;emblems=f.Emblems;
         cleanupPriority=f.Cleanup;resume=f.Resume;humanEvents=f.HumanEvents;botEvents=f.BotEvents;
         You=f.You; Bot=f.Bot; Step=f.Step; Choice=f.Choice; HumanTurn=f.Human; playedLand=f.Land;humanGain=f.HumanGain;botGain=f.BotGain;
         declaring=f.Declaring; botPassed=f.BotPassed; turn=f.Turn; exposure=f.Seen; humanDraws=f.HumanDraws;

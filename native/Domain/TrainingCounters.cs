@@ -50,7 +50,7 @@ public sealed partial class TrainingMatch
         if(payment==null)
         {
             stack.Remove(spell);
-            ToGrave(payer,spell.Source);
+            if(!spell.IsCopy) ToGrave(payer,spell.Source);
             Trace("Counter spell · "+spell.Source.Copy.Name,"701.6",oracle:item.Effect.Clause);
         }
         else

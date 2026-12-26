@@ -13,11 +13,22 @@ public sealed partial class TrainingMatch
         (!Has(a,"Horsemanship") || Has(d,"Horsemanship")) && AllowsBlock(d,a,false) && AllowsBlock(a,d,true) &&
         (!Has(a,"Flying") || Has(d,"Flying") || Has(d,"Reach")) &&
         !ProtectedFrom(a,d) && !Has(a,"can't be blocked");
-    public string ToggleAttack(PlayCard c)
+    // The attacked object is fixed at declaration. Damage never spills onto its controller.
+    Dictionary<Guid,(Guid Id,int Instance)> attackedWalkers=[];
+    public PlayCard[] DefendingWalkers=>Side(!HumanTurn).In(Field).Where(p=>p.Loyalty>0).ToArray();
+    PlayCard? AttackedWalker(Guid id)=>attackedWalkers.TryGetValue(id,out var target) &&
+        Side(!HumanTurn).Find(target.Id) is {Zone:Field,Loyalty:>0} c && c.Instance==target.Instance?c:null;
+    public string ToggleAttack(PlayCard c,Guid? walker=null)
     {
         if(!declaring || Step!=DuelStep.Attack || You.Find(c.Id) is not {} a || !Ready(a))
             return Refuse("NotReady","508.1a · 302.6");
-        if(!attack.Remove(a.Id)) attack.Add(a.Id);
+        if(walker!=null && DefendingWalkers.All(w=>w.Id!=walker)) return Refuse("Cannot","508.1b");
+        attackedWalkers.Remove(a.Id);
+        if(!attack.Remove(a.Id))
+        {
+            attack.Add(a.Id);
+            if(walker is Guid id) attackedWalkers[a.Id]=(id,Find(id)!.Instance);
+        }
         return "";
     }
     public string Block(Guid attacker,PlayCard blocker)
@@ -40,6 +51,9 @@ public sealed partial class TrainingMatch
             if(!Has(c,"Vigilance") && Bot.Life<=defense.Sum(Power) && attack.Count==army.Length-1 &&
                 army.Sum(Power)<You.Life && defense.Length>0) continue;
             attack.Add(c.Id);
+            if(You.Life>army.Sum(Power) && DefendingWalkers.OrderByDescending(w=>w.Loyalty).FirstOrDefault(w=>
+                w.Loyalty>attackedWalkers.Where(k=>k.Value.Id==w.Id).Sum(k=>Power(Bot.Find(k.Key)!))) is {} walker)
+                attackedWalkers[c.Id]=(walker.Id,walker.Instance);
         }
     }
     void AutoBlock()
@@ -60,6 +74,7 @@ public sealed partial class TrainingMatch
     }
     void Declare()
     {
+        if(attack.Count>0) Trigger(Active,Op.AttackPrepare);
         foreach(var id in attack)
         {
             var a=Active.Find(id)!;
@@ -69,7 +84,7 @@ public sealed partial class TrainingMatch
             if(!Has(a,"Vigilance")) Active.Change(id,tap:true);
         }
         Trace(Who(HumanTurn)+" · "+attack.Count+" attaquant(s) → "+Who(!HumanTurn),"508.1f",
-            string.Join(", ",attack.Select(id=>Active.Find(id)!.Copy.Name)));
+            string.Join(", ",attack.Select(id=>Active.Find(id)!.Copy.Name+" → "+(AttackedWalker(id)?.Copy.Name??Who(!HumanTurn)))));
     }
     void ConfirmBlocks()
     {
@@ -94,7 +109,7 @@ public sealed partial class TrainingMatch
         var a=Find(id)!;
         var ds=Defenders(a);
         int face=ds.Length==0 && !blocked.Contains(id)?Power(a):Has(a,"Trample")?Math.Max(0,Power(a)-ds.Sum(d=>Required(a,d))):0;
-        return $"#{i+1} {a.Copy.Name.Split(',')[0]} → {Who(!HumanTurn)} ≈ {face} ({ds.Length} bloc.)";
+        return $"#{i+1} {a.Copy.Name.Split(',')[0]} → {AttackedWalker(id)?.Copy.Name??Who(!HumanTurn)} ≈ {face} ({ds.Length} bloc.)";
     }));
     PlayCard[] Defenders(PlayCard a)=>blocks.Where(b=>b.Value==a.Id).Select(b=>Find(b.Key)).OfType<PlayCard>().Where(d=>d.Zone==Field).ToArray();
     int Required(PlayCard a,PlayCard d)=>Math.Min(Has(a,"Deathtouch")?1:int.MaxValue,Math.Max(0,Health(d)-wounds.GetValueOrDefault(d.Id)));
@@ -120,7 +135,10 @@ public sealed partial class TrainingMatch
                 int pairs=Math.Min(unit.MinusCounters,unit.Counters);
                 Controller(unit).Mark(unit.Id,c=>c with {Counters=c.Counters-pairs,MinusCounters=c.MinusCounters-pairs});
             }
-            if(dying.Length==0) return;
+            var invalid=witnesses.Where(c=>c.Attached!=null && !AttachedForest(c) ||
+                Rules(c)?.Loyalty!=null && c.Loyalty<=0).ToArray();
+            if(dying.Length==0 && invalid.Length==0) return;
+            dying=[..dying.Union(invalid)];
             // CR 603.10a. All look-back triggers must see the same battlefield,
             // including counts in intervening conditions, even when several tokens die.
             foreach(var c in dying) Leaving(Controller(c),c,witnesses,false,false);
@@ -161,11 +179,28 @@ public sealed partial class TrainingMatch
                 if(Has(d,"Lifelink")) Gain(other,Power(d));
             }
             int face=!blocked.Contains(id) || Has(a,"Trample")?remaining:0;
+            if(attackedWalkers.ContainsKey(id))
+            {
+                if(AttackedWalker(id) is {} walker && face>0)
+                {
+                    other.Mark(walker.Id,p=>p with {Loyalty=Math.Max(0,p.Loyalty-face)});
+                    Trace(a.Copy.Name+" → "+walker.Copy.Name+" · −"+face+" Loyalty","306.8");
+                    dealt+=face;
+                }
+                face=0;
+            }
             if(Has(a,"Lifelink")) Gain(Active,face+dealt);
             if(face>0 && blocked.Contains(id) && Has(a,"Trample"))
                 Trace(a.Copy.Name+" · Trample → "+face+" blessures","702.19b · 611.3a",GrantDetail(a,"Trample"));
             if(a.Commander) damage[id]=CommanderDamage(a)+face;
-            if(face>0) Emit(Signal.HitPlayer,Active,a,face);
+            if(face>0)
+            {
+                Emit(Signal.HitPlayer,Active,a,face);
+                foreach(var trigger in delayed.Where(d=>d.Target==a.Id && d.TargetInstance==a.Instance))
+                    Push(trigger with {Key=Guid.NewGuid()});
+                foreach(var emblem in emblems.Where(e=>e.Human==HumanTurn))
+                    Push(emblem with {Key=Guid.NewGuid(),Target=HumanTurn?Rival:Self});
+            }
             total+=face;
         }
         Lose(other,total);

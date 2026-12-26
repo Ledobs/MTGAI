@@ -41,7 +41,7 @@ public partial class PlayDesk
         Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(240),()=>
         {
             if(hover!=hit || preview!=null || !IsLoaded || reading() || dialog) return;
-            double width=Math.Min(375,Math.Min(Surface.Width*.36,(drops[Field].Bottom-18)/1.397));
+            double width=Math.Min(375,Math.Min(Surface.Width*.36,(Surface.Height-22)/1.397));
             preview=MakeFace(c with {Counters=0,Frozen=false,Token=false});
             Place(preview,new(rect.Center.X<Surface.Width/2?Surface.Width-width-10:10,9,width,width*1.397),3000);
         });

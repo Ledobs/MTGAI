@@ -22,6 +22,11 @@ public partial class PlayDesk
             if(mode=="precon") other=TrainingLibrary.Included.First(d=>d.Source=="SCD");
             if(mode=="local") other=player;
             if(mode is "draw" or "tutors") other=new TrainingDeck("Témoin","",[new DeckLine("Forest",99,"","","nonfoil",DeckZone.Main),lines[0]]);
+            if(mode is "dina21" or "combat21" or "walker21" or "prepared21")
+                other=new TrainingDeck("Entraînement · Forest","Commander",[
+                    new DeckLine("Forest",98,"","","nonfoil",DeckZone.Main),
+                    new DeckLine("Dina, Soul Steeper",1,"","","nonfoil",DeckZone.Main),
+                    lines[0] with {Name="Rograkh, Son of Rohgahh",Code="",Number=""}]);
             if(mode=="60") player=other=TrainingLibrary.Included.First(d=>d.Fits(false));
             if(mode=="zones")
                 player=player with {Lines=lines.Select(l=>l.Name=="Culling the Weak"?l with {Name="Eternal Scourge",Code="",Number=""}:l).ToArray()};
@@ -37,6 +42,34 @@ public partial class PlayDesk
                     ("Eternal Scourge",Exile),("Bojuka Bog",Hand)})
                     t.Move(t.In(Library).First(c=>c.Copy.Name==name).Id,zone);
                 m.Advance();
+            }
+            if(mode is "dina21" or "combat21" or "walker21" or "prepared21")
+            {
+                bool combat=mode is "combat21" or "prepared21",walker=mode=="walker21";
+                foreach(var side in new[]{m.You,m.Bot})
+                    foreach(var card in side.In(Hand)) side.Move(card.Id,Library,bottom:true);
+                var t=m.You;
+                int n=0;
+                foreach(var name in combat?new[]{"Swamp","Swamp","Swamp","Swamp","Swamp","Swamp","Swamp","Brawn"}:
+                    walker?new[]{"Forest","Forest","Swamp","Swamp","Brawn"}:
+                    new[]{"Forest","Forest","Swamp","Swamp","Swamp","Swamp","Brawn","Dina, Soul Steeper"})
+                    t.Move(t.In(Library).First(c=>c.Copy.Name==name).Id,Field,.96-.104*n++,.65);
+                foreach(var name in combat?new[]{"Stensian Sanguinist","Sudden Spoiling"}:
+                    walker?new[]{"Vraska, Golgari Queen"}:new[]{"Utopia Sprawl","Plumb the Forbidden"})
+                    t.Move(t.In(Library).First(c=>c.Copy.Name==name).Id,Hand);
+                if(combat || walker) m.Bot.Move(m.Bot.In(Library).First(c=>c.Copy.Name=="Dina, Soul Steeper").Id,Field,tapped:true);
+                m.Advance();
+                while(m.Step==DuelStep.Upkeep) m.Advance();
+                if(mode=="prepared21")
+                {
+                    var source=t.In(Hand).First(c=>c.Copy.Name=="Stensian Sanguinist");
+                    var attacker=t.In(Field).First(m.Creature);
+                    m.Cast(source,.04,.35);m.Advance();
+                    m.Advance();
+                    if(m.Step==DuelStep.Combat) m.Advance();
+                    m.ToggleAttack(attacker);m.Advance();m.SelectPrepareTarget(attacker.Id);m.Advance();
+                    for(int i=0;i<8 && m.Step!=DuelStep.Second && m.Choice==Decision.None;i++) m.Advance();
+                }
             }
             if(mode=="tutors")
             {

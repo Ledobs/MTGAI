@@ -3,7 +3,7 @@ using static DeckLab.Domain.PlayZone;
 namespace DeckLab.Domain;
 
 public enum DuelStep { Opening, Untap, Upkeep, Draw, Main, Combat, Attack, Block, FirstStrike, Damage, EndCombat, Second, End, Cleanup, Result }
-public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn, ProgramMode, ProgramTarget, ProgramOption, Search, Inspect, OptionalSacrifice, SearchOffer, CounterPayment, PlayerSacrifice }
+public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn, ProgramMode, ProgramTarget, ProgramOption, Search, Inspect, OptionalSacrifice, SearchOffer, CounterPayment, PlayerSacrifice, AuraColor, LoyaltySacrifice, PrepareTarget }
 public record DuelEvent(string Key,params object[] Args)
 {
     public int DecisionId {get;init;}
@@ -18,6 +18,7 @@ public record StackItem(bool Human,PlayCard Source,Instruction Effect,Guid? Targ
     double X=0,double Y=0,int Amount=0,bool Waiting=false,int? TargetInstance=null,PlayCard? EventCard=null,int LastPower=0,int LastToughness=0,bool Offspring=false)
 {
     // A single permanent can put several distinct abilities on the stack.
+    public bool IsCopy {get;init;}
     public Guid Key {get;init;}=Guid.NewGuid();
     public System.Collections.Immutable.ImmutableArray<PlayCard> Group {get;init;}=[];
     public System.Collections.Immutable.ImmutableArray<Guid> Players {get;init;}=[];
@@ -110,19 +111,19 @@ public sealed partial class TrainingMatch
     }
     public Script? Program(string name)=>index.GetValueOrDefault(DeckStudy.Canonical(name)) is {} r?
         programs.GetValueOrDefault(r.Name)??TrainingOracle.Compile(r):null;
-    public OracleCard? Rules(PlayCard c)=>c.Definition!=null?null:index.GetValueOrDefault(DeckStudy.Canonical(c.Copy.Name));
+    public OracleCard? Rules(PlayCard c)=>c.SpellFace??(c.Definition!=null?null:index.GetValueOrDefault(DeckStudy.Canonical(c.Copy.Name)));
     public bool IsLand(PlayCard c)=>Rules(c)?.Land==true;
     public bool Creature(PlayCard c)=>!c.EnchantmentOnly && (c.Definition is {} token?token.CardType=="Creature":Rules(c)?.Type.Split(" // ")[0].Contains("Creature")==true || c.Token && c.Copy.Name.Contains('/'));
-    public int Power(PlayCard c)=>Math.Max(0,(c.Offspring?1:c.Definition?.Power??Rules(c)?.Power??(Creature(c)?1:0))+c.Counters-c.MinusCounters+c.BonusPower+StaticBonus(c,false));
-    public int Health(PlayCard c)=>(c.Offspring?1:c.Definition?.Toughness??Rules(c)?.Toughness??(Creature(c)?1:0))+c.Counters-c.MinusCounters+c.BonusToughness+StaticBonus(c,true);
+    public int Power(PlayCard c)=>Math.Max(0,(c.Silenced?0:c.Offspring?1:c.Definition?.Power??Rules(c)?.Power??(Creature(c)?1:0))+c.Counters-c.MinusCounters+c.BonusPower+StaticBonus(c,false));
+    public int Health(PlayCard c)=>(c.Silenced?2:c.Offspring?1:c.Definition?.Toughness??Rules(c)?.Toughness??(Creature(c)?1:0))+c.Counters-c.MinusCounters+c.BonusToughness+StaticBonus(c,true);
     public bool Has(PlayCard c,string word)=>c.Granted.Split(',').Contains(word,StringComparer.OrdinalIgnoreCase) ||
-        Rules(c) is {Text:""} r && r.Keywords?.Contains(word,StringComparer.OrdinalIgnoreCase)==true ||
+        !c.Silenced && (Rules(c) is {Text:""} r && r.Keywords?.Contains(word,StringComparer.OrdinalIgnoreCase)==true ||
         Abilities(c).Any(a=>a.Code==Op.Keyword && a.Clause.Split(", ").Contains(word,StringComparer.OrdinalIgnoreCase)) ||
         c.Definition?.Keywords.Contains(word,StringComparer.OrdinalIgnoreCase)==true ||
         c.Definition==null && c.Kind==TokenKind.Faerie && word=="Flying" ||
-        c.Zone==Field && Creature(c) && StaticEffects(c).Any(e=>e.Kind==EffectKind.Grant && e.Keyword.Equals(word,StringComparison.OrdinalIgnoreCase));
+        c.Zone==Field && Creature(c) && StaticEffects(c).Any(e=>e.Kind==EffectKind.Grant && e.Keyword.Equals(word,StringComparison.OrdinalIgnoreCase)));
     bool Sick(PlayCard c)=>fresh.Contains(c.Id) && Creature(c) && !Has(c,"Haste");
-    bool Can(PlayCard c,Op op)=>c.Definition is {} token?token.Abilities.Any(a=>a.Code==op):Program(c.Copy.Name)?.Has(op)==true;
+    bool Can(PlayCard c,Op op)=>!c.Silenced && (c.Definition is {} token?token.Abilities.Any(a=>a.Code==op):Program(c.Copy.Name)?.Has(op)==true);
     PracticeTable Side(bool human)=>human?You:Bot;
     PracticeTable Active=>Side(HumanTurn);
     PlayCard? Find(Guid id)=>You.Find(id)??Bot.Find(id);
@@ -151,7 +152,7 @@ public sealed partial class TrainingMatch
         GameNumber++;
         Bot=opponent.Deal(index,Life,unchecked(Seed+GameNumber-1));
         You=player.Deal(index,Life,unchecked(Seed+GameNumber-1+100003));
-        untapUsed.Clear();blessings.Clear();
+        untapUsed.Clear();blessings.Clear();emblems.Clear();delayed.Clear();attackedWalkers.Clear();
         fresh.Clear(); casts.Clear(); damage.Clear(); attack.Clear(); blocks.Clear(); usedTriggers.Clear();
         drawn.Clear(); wounds.Clear(); blocked.Clear(); firstStrikers.Clear(); stack.Clear(); endCombat.Clear(); returning.Clear();
         undo.Clear();redo.Clear();current=0;

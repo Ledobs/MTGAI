@@ -302,6 +302,8 @@ public sealed partial class TrainingMatch
             case EffectKind.Damage:
                 if(selected!=null && ProtectedFrom(selected,source)) break;
                 if(selected==null) Lose(id==Self?You:id==Rival?Bot:other,n);
+                else if(selected.Loyalty>0)
+                    Controller(selected).Mark(id,p=>p with {Loyalty=Math.Max(0,p.Loyalty-n)});
                 else
                 {
                     Wound(id,n);
