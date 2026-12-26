@@ -5,6 +5,10 @@ public static class DuelRulings
 {
     static readonly Dictionary<string,string> Index=new()
     {
+        ["113.6m"]="Si le texte fait sortir sa propre carte d’une zone précise, la capacité fonctionne depuis cette zone.",
+        ["611.3a"]="Un effet continu s’applique immédiatement aux objets concernés tant que ses conditions sont remplies.",
+        ["702.19b"]="Trample permet d’assigner au joueur les dégâts restants une fois les dégâts létaux assignés aux bloqueurs.",
+        ["406.3"]="Les cartes en Exile sont visibles par défaut. Un texte explicite est requis pour les jouer depuis cette zone.",
         ["400.7"]="Un changement de zone crée un nouvel objet. Une ancienne cible ne le suit pas automatiquement.",
         ["603.3b"]="Le joueur actif met ses triggers sur la Stack, puis l’autre joueur place les siens au-dessus. Chacun choisit son ordre.",
         ["603.3d"]="Les cibles se choisissent à la mise sur la Stack. Sans cible légale obligatoire, le trigger est retiré.",

@@ -11,6 +11,14 @@ public sealed partial class TrainingMatch
     string Mana(PracticeTable owner,PlayCard c)
     {
         if(c.Tapped || Sick(c) || Rules(c) is not {} r) return "";
+        var colors=PrintedMana(owner,c,r);
+        if(!IsLand(c)) return colors;
+        if(!colors.Contains('G') && AllLandsHaveType(Op.AllForest)) colors+="G";
+        if(!colors.Contains('B') && AllLandsHaveType(Op.AllSwamp)) colors+="B";
+        return colors;
+    }
+    string PrintedMana(PracticeTable owner,PlayCard c,OracleCard r)
+    {
         if(r.Basic) return r.Produces;
         if(Can(c,Op.Petal)) return "WUBRG";
         if(!Can(c,Op.Mana)) return "";
@@ -19,13 +27,13 @@ public sealed partial class TrainingMatch
         var clause=Program(c.Copy.Name)!.Instructions.First(i=>i.Code==Op.Mana).Clause;
         return clause.Contains("any color")?"WUBRG":string.Concat(Regex.Matches(clause,@"\{([WUBRGC])\}").Select(m=>m.Groups[1].Value));
     }
-    public int Resources(bool human)=>Pool(human).Length+Side(human).In(Field).Sum(c=>Mana(Side(human),c) switch {""=>0,"CC"=>2,_=>1});
+    public int Resources(bool human)=>Pool(human).Length+Side(human).In(Field).Sum(c=>Mana(Side(human),c) switch {""=>0,var m when m.StartsWith("CC")=>2,_=>1});
     string Price(PlayCard c)=>Rules(c)?.Cost.Split(" // ")[0]+(c.Zone==Command && Tax(c)>0?" + {"+Tax(c)+"}":"");
     public PaymentPlan? Proposal(PlayCard card,Guid[]? sources=null)=>You.Find(card.Id) is {} c?Payment(You,c,sources):null;
     public PlayCard[] Sources=>You.In(Field).Where(c=>Mana(You,c)!="").ToArray();
 
     // Match colored requirements to individual mana units. Generic mana uses the remaining units.
-    PaymentPlan? Payment(PracticeTable owner,PlayCard c,Guid[]? selected=null,bool ability=false,bool alternative=false,string? activation=null)
+    PaymentPlan? Payment(PracticeTable owner,PlayCard c,Guid[]? selected=null,bool ability=false,bool alternative=false,string? activation=null,int? singleLands=null)
     {
         string cost=ability?(activation??"{2}"):alternative?"{0}":Price(c);
         if(!ability && Can(c,Op.Discount) && (owner==You?humanGain:botGain) && cost.StartsWith("{2}"))
@@ -35,10 +43,23 @@ public sealed partial class TrainingMatch
         var sources=owner.In(Field).Where(s=>Mana(owner,s)!="" && (selected==null || selected.Contains(s.Id)))
             .OrderBy(s=>Can(s,Op.Petal)).ThenBy(Creature).ThenBy(s=>Mana(owner,s).Length).ToArray();
         if(selected!=null && selected.Length!=sources.Length) return null;
+        // Lands producing {C}{C} may use one granted land ability instead, never both.
+        if(singleLands==null && (forestSource || swampSource))
+        {
+            int flexible=sources.Count(p=>Mana(owner,p) is {Length:>2} m && m.StartsWith("CC"));
+            if(flexible>0)
+            {
+                for(int i=0;i<=flexible;i++)
+                    if(Payment(owner,c,selected,ability,alternative,activation,i) is {} plan) return plan;
+                return null;
+            }
+        }
+        int single=singleLands??0;
         List<(string Colors,PlayCard? Source)> units=pool.Select(k=>(k.ToString(),(PlayCard?)null)).ToList();
         foreach(var s in sources)
         {
             var colors=Mana(owner,s);
+            if(colors.StartsWith("CC") && colors.Length>2) colors=single-- > 0?colors[2..]:"CC";
             if(colors=="CC") units.AddRange([("C",s),("C",s)]);
             else units.Add((colors,s));
         }
@@ -92,7 +113,7 @@ public sealed partial class TrainingMatch
         if(!Priority || You.Find(card.Id) is not {Zone:Field} c || !Mana(You,c).Contains(color))
             return Refuse("Cannot","605.3b · 302.6");
         Remember("la production de mana");
-        var produced=Mana(You,c)=="CC"?"CC":color.ToString();
+        var produced=color=='C' && Mana(You,c).StartsWith("CC")?"CC":color.ToString();
         You.Change(c.Id,tap:true);
         if(Can(c,Op.Petal)) Leave(You,c,sacrifice:true);
         humanPool+=produced;botPassed=false;

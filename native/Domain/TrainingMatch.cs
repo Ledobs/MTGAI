@@ -3,7 +3,7 @@ using static DeckLab.Domain.PlayZone;
 namespace DeckLab.Domain;
 
 public enum DuelStep { Opening, Untap, Upkeep, Draw, Main, Combat, Attack, Block, FirstStrike, Damage, EndCombat, Second, End, Cleanup, Result }
-public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate }
+public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn }
 public record DuelEvent(string Key,params object[] Args)
 {
     public int DecisionId {get;init;}
@@ -68,7 +68,7 @@ public sealed partial class TrainingMatch
     public const string RulesUrl="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt";
     public const string LibraryUrl="https://media.wizards.com/2023/downloads/DMR_Release_Notes/EN_MTGDMR_ReleaseNotes_20221129.pdf#page=34";
     readonly Dictionary<string,Script> programs=new(StringComparer.OrdinalIgnoreCase);
-    HashSet<Guid> fresh=[],drewFromSacrifice=[],attack=[],drawn=[],blocked=[];
+    HashSet<Guid> fresh=[],drewFromSacrifice=[],attack=[],drawn=[],blocked=[],firstStrikers=[];
     Dictionary<Guid,int> casts=[],damage=[],wounds=[];
     Dictionary<Guid,Guid> blocks=[];
     List<DuelEvent> log=[];
@@ -91,6 +91,8 @@ public sealed partial class TrainingMatch
             throw new ArgumentException("Liste non vérifiée pour ce profil.");
         foreach(var row in player.Lines.Concat(opponent.Lines))
             if(index.TryGetValue(DeckStudy.Canonical(row.Name),out var c)) programs.TryAdd(c.Name,TrainingOracle.Compile(c));
+        forestSource=programs.Values.Any(p=>p.Has(Op.AllForest));
+        swampSource=programs.Values.Any(p=>p.Has(Op.AllSwamp));
         Life=life;Target=bestOfThree?2:1;Seed=seed??Random.Shared.Next();
         Strategy=TrainingAgent.Study(opponent,index);
         Start(playerStarts);
@@ -102,9 +104,11 @@ public sealed partial class TrainingMatch
     public bool Creature(PlayCard c)=>!c.EnchantmentOnly && (Rules(c)?.Type.Split(" // ")[0].Contains("Creature")==true || c.Token && c.Copy.Name.Contains('/'));
     public int Power(PlayCard c)=>Math.Max(0,(Rules(c)?.Power??(Creature(c)?1:0))+c.Counters+c.BonusPower+ContinuousBonus(c));
     public int Health(PlayCard c)=>(Rules(c)?.Toughness??(Creature(c)?1:0))+c.Counters+ContinuousBonus(c);
-    bool Has(PlayCard c,string word)=>Rules(c)?.Keywords?.Contains(word,StringComparer.OrdinalIgnoreCase)==true ||
+    public bool Has(PlayCard c,string word)=>Rules(c)?.Keywords?.Contains(word,StringComparer.OrdinalIgnoreCase)==true ||
         c.Kind==TokenKind.Faerie && word=="Flying" ||
-        word=="Trample" && Creature(c) && GrantsTrample(c);
+        c.Zone==Field && Creature(c) && (word=="Haste" && Can(c,Op.LowLifeHaste) && Side(Controller(c)!=You).Life<=10 ||
+            word is "Trample" or "Swampwalk" or "Haste" or "First strike" or "Flying" &&
+            GraveGrants(Controller(c)).Any(g=>g.Effect.Grant==word));
     bool Sick(PlayCard c)=>fresh.Contains(c.Id) && Creature(c) && !Has(c,"Haste");
     bool Can(PlayCard c,Op op)=>Program(c.Copy.Name)?.Has(op)==true;
     PracticeTable Side(bool human)=>human?You:Bot;
@@ -136,7 +140,7 @@ public sealed partial class TrainingMatch
         You=player.Deal(index,Life,unchecked(Seed+GameNumber-1+100003));
         untapUsed.Clear();blessings.Clear();
         fresh.Clear(); casts.Clear(); damage.Clear(); attack.Clear(); blocks.Clear(); drewFromSacrifice.Clear();
-        drawn.Clear(); wounds.Clear(); blocked.Clear(); stack.Clear(); returning.Clear();
+        drawn.Clear(); wounds.Clear(); blocked.Clear(); firstStrikers.Clear(); stack.Clear(); returning.Clear();
         undo.Clear();redo.Clear();current=0;
         turn=0; humanPool=botPool=Problem=LastReason="";
         playedLand=declaring=botPassed=false;

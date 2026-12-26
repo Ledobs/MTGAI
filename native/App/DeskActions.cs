@@ -74,6 +74,16 @@ public partial class PlayDesk
             int before=duel.Before(c.Id);
             if(before>0) choices.Add(new("Reprendre avant cette décision",()=>RewindTo(before)));
             if(duel.Choice==Decision.Discard && c.Zone==Hand) {choices.Add(new("Défausser",()=>ExecuteDuel(()=>duel.Discard(c.Id))));return choices;}
+            if(c.Zone==Field && duel.GrantDetail(c) is {Length:>0} info)
+                choices.Add(new(info,()=>ShowZones(null,EventArgs.Empty)));
+            if(c.Zone is Graveyard or Exile && duel.ZoneEffect(game,c) is {Length:>0} detail)
+            {
+                choices.Add(new(detail,()=>{Drawer.IsVisible=false;ShowZones(null,EventArgs.Empty);}));
+                if(duel.Priority && duel.CastFromZone(game,c))
+                    choices.Add(new("Cast · "+duel.Rules(c)?.Cost,()=>{Drawer.IsVisible=false;Play(c);},"B"));
+                if(duel.Priority && c.Zone==Graveyard && duel.Program(c.Copy.Name)?.Has(Op.BackTapped)==true)
+                    choices.Add(new("Activer depuis le Graveyard",()=>ExecuteDuel(()=>duel.ReturnTapped(c.Id))));
+            }
             if(!duel.Priority) return choices;
             if(c.Zone is Hand or PlayZone.Command)
             {
@@ -89,6 +99,10 @@ public partial class PlayDesk
                 return choices;
             }
             var script=duel.Program(c.Copy.Name);
+            if(script?.Has(Op.Crypt)==true)
+                choices.Add(new("Tap · Sacrifice → Exile Graveyard",()=>Choose("Target player",[
+                    new("IA",()=>ExecuteDuel(()=>duel.ExileGraveyard(c.Id,false))),
+                    new("Moi",()=>ExecuteDuel(()=>duel.ExileGraveyard(c.Id,true)))])));
             if(script?.Has(Op.BlackDraw)==true) choices.Add(new("Tap · Sacrifice another black creature → Draw 1",()=>Feeder(c)));
             if(script?.Has(Op.Proliferate)==true)
             {

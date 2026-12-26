@@ -28,7 +28,9 @@ public class DuelReplayTests(Xunit.Abstractions.ITestOutputHelper output)
             output.WriteLine($"{list.Name} · {scripts.Length} lignes · {scripts.Count(s=>s.Status=="Pris en charge")} reconnues · {scripts.Count(s=>s.Status=="Partiel")} partielles · {scripts.Count(s=>s.Status=="Inconnu")} inconnues · {clauses.Count(c=>c.Code!=Op.Unknown)}/{clauses.Length} clauses");
         }
         foreach(string name in new[]{"Pest Rescuer","Dina, Soul Steeper","Enduring Tenacity","Veinwitch Coven","Brawn","Tend the Pests",
-            "Beledros Witherbloom","Tendershoot Dryad","Bastion of Remembrance","Bontu's Monument","Exquisite Blood","Culling the Weak","Darkmoss Bridge","Cankerbloom","Ayara, First of Locthwain"})
+            "Beledros Witherbloom","Tendershoot Dryad","Bastion of Remembrance","Bontu's Monument","Exquisite Blood","Culling the Weak","Darkmoss Bridge","Cankerbloom","Ayara, First of Locthwain",
+            "Filth","Wonder","Valor","Anger","Bojuka Bog","Bloodghast","Teacher's Pest","Urborg, Tomb of Yawgmoth","Yavimaya, Cradle of Growth",
+            "Misthollow Griffin","Eternal Scourge","Squee, the Immortal","Gravecrawler","Reassembling Skeleton","Tormod's Crypt","Pull from Eternity"})
         {
             var script=TrainingOracle.Compile(data.Cards[name]);
             Assert.True(!script.Has(Op.Unknown),name+" · "+script.Missing);
@@ -48,6 +50,8 @@ public class DuelReplayTests(Xunit.Abstractions.ITestOutputHelper output)
             do
             {
                 if(m.Choice==Decision.Assistance) m.Assist();
+                else if(m.Choice==Decision.GraveTarget) m.ChooseGraveyard(false);
+                else if(m.Choice==Decision.MayReturn) m.MayReturn(true);
                 else if(m.Choice==Decision.Review) m.Acknowledge();
                 else if(m.Choice==Decision.Order) m.OrderTriggers(Enumerable.Range(0,m.OrderOptions.Length).ToArray());
                 else if(m.Choice==Decision.RecoverTarget) m.ChooseRecovery(m.You.In(Graveyard).First(m.Creature).Id);

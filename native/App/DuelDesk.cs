@@ -11,6 +11,9 @@ public partial class PlayDesk
     {
         var m=duel!;
         Challenge.Text="Journal IA";
+        int count=new[]{m.You,m.Bot}.Sum(t=>t.In(Graveyard).Concat(t.In(Exile)).Count(c=>m.ZoneEffect(t,c)!=""));
+        ZoneEffects.Text="Effets · "+count;
+        ToolTipProperties.SetText(ZoneEffects,"Graveyard et Exile · capacités reconnues des deux joueurs");
         foreach(var v in LifeTools.Children.OfType<Button>()) v.IsVisible=v==Vital || m.Assisted;
         Vital.IsEnabled=m.Assisted && m.Step!=DuelStep.Result;
         Rewind.IsEnabled=m.UndoLabel!=null;Repeat.IsEnabled=m.RedoLabel!=null;
@@ -61,6 +64,15 @@ public partial class PlayDesk
         }
         if(c.EnchantmentOnly) Place(Panel(TextLine("Enchantment",11),"#C19CE6","#311D49"),new(r.X,r.Bottom-20,r.Width,20),1001);
         if(!match.Creature(c)) return;
+        var grants=match.GraveGrants(match.You.Find(c.Id)!=null?match.You:match.Bot).Select(g=>g.Effect.Grant).Distinct().ToArray();
+        if(grants.Length>0)
+        {
+            var summary=string.Join(" · ",grants);
+            var text=TextLine(summary,11,"#AFF9D4");
+            text.LineBreakMode=LineBreakMode.WordWrap;text.MaxLines=2;
+            int h=summary.Length>12?33:19;
+            Place(Panel(text,"#59B990","#E20D3028"),new(r.X,r.Bottom-h-20,r.Width,h),1001);
+        }
         string label=$"{match.Power(c)}/{match.Health(c)}";
         if(attacker || blocking)
         {
@@ -238,6 +250,37 @@ public partial class PlayDesk
             choices.Add(new(M("ManualTap"),()=>Apply(()=>m.Bot.Change(c.Id,tap:true))));
         }
         return choices;
+    }
+    void ShowZones(object? sender,EventArgs e)
+    {
+        var m=duel!;
+        var body=new VerticalStackLayout{Spacing=9};
+        body.Add(DuelButton("Retour au plateau",CloseOverlay));
+        body.Add(Line("Graveyard et Exile","#FFCB91",22));
+        body.Add(Line("Les bonus continus changent immédiatement, sans passer par la Stack. Tu peux répondre aux spells, aux triggers et aux activations affichés ici."));
+        foreach(var t in new[]{m.You,m.Bot})
+        {
+            var cards=t.In(Graveyard).Concat(t.In(Exile)).ToArray();
+            body.Add(Line((t==m.You?"Toi":"IA")+$"   ·   Graveyard {t.In(Graveyard).Length}   ·   Exile {t.In(Exile).Length}","#FFCB91",18));
+            if(cards.Length==0) body.Add(Line("Aucune carte dans ces zones."));
+            foreach(var c in cards.OrderByDescending(c=>m.ZoneEffect(t,c)!=""))
+            {
+                string detail=m.ZoneEffect(t,c);
+                if(t==m.Bot) detail=detail.Replace("tes créatures","les créatures de l’IA");
+                string title=c.Copy.Name+"  ·  "+c.Zone;
+                if(detail=="")
+                {
+                    body.Add(Line(title+"  ·  aucune capacité automatisée ici","#B1ACBE",13));continue;
+                }
+                body.Add(Line(title,"#A2F5D9",17));body.Add(Line(detail));
+                if(t!=m.You || !m.Priority) continue;
+                if(m.CastFromZone(t,c))
+                    body.Add(DuelButton("Cast · "+c.Copy.Name+" "+m.Rules(c)?.Cost,()=>{CloseOverlay();Play(c);},true));
+                if(c.Zone==Graveyard && m.Program(c.Copy.Name)?.Has(Op.BackTapped)==true)
+                    body.Add(DuelButton("Activer · "+c.Copy.Name,()=>{CloseOverlay();ExecuteDuel(()=>m.ReturnTapped(c.Id));},true));
+            }
+        }
+        Overlay(body);
     }
     void DuelMenu()
     {

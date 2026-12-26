@@ -22,7 +22,21 @@ public partial class PlayDesk
             if(mode=="precon") other=TrainingLibrary.Included.First(d=>d.Source=="SCD");
             if(mode=="local") other=player;
             if(mode=="60") player=other=TrainingLibrary.Included.First(d=>d.Fits(false));
+            if(mode=="zones")
+                player=player with {Lines=lines.Select(l=>l.Name=="Culling the Weak"?l with {Name="Eternal Scourge",Code="",Number=""}:l).ToArray()};
             var m=new TrainingMatch(player,other,data.Cards,mode=="60"?20:40,false,mode!="rog",52080);
+            if(mode=="zones")
+            {
+                var t=m.You;
+                foreach(var c in t.In(Hand)) t.Move(c.Id,Library,bottom:true);
+                int n=0;
+                foreach(var name in new[]{"Dina, Soul Steeper","Forest","Swamp","Swamp"})
+                    t.Move(t.In(Library).First(c=>c.Copy.Name==name).Id,Field,.09*n++,.5);
+                foreach(var (name,zone) in new[]{("Brawn",Graveyard),("Teacher's Pest",Graveyard),("Bloodghast",Graveyard),
+                    ("Eternal Scourge",Exile),("Bojuka Bog",Hand)})
+                    t.Move(t.In(Library).First(c=>c.Copy.Name==name).Id,zone);
+                m.Advance();
+            }
             if(mode=="pest")
             {
                 var t=m.You;

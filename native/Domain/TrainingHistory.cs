@@ -6,7 +6,7 @@ public sealed partial class TrainingMatch
     sealed record Frame(PracticeTable You,PracticeTable Bot,DuelStep Step,Decision Choice,bool Human,bool Land,bool HumanGain,bool BotGain,
         bool Declaring,bool BotPassed,int Turn,int Seen,int HumanDraws,int BotDraws,int Wins,int Losses,
         string Pool,string BotPool,string Problem,bool Assisted,int Current,HashSet<Guid> Fresh,
-        HashSet<Guid> Used,HashSet<Guid> Attack,HashSet<Guid> Drawn,HashSet<Guid> Blocked,
+        HashSet<Guid> Used,HashSet<Guid> Attack,HashSet<Guid> Drawn,HashSet<Guid> Blocked,HashSet<Guid> FirstStrikers,
         Dictionary<Guid,int> Casts,Dictionary<Guid,int> Damage,Dictionary<Guid,int> Wounds,
         Dictionary<Guid,Guid> Blocks,List<StackItem> Stack,List<Guid> Returning,List<DuelEvent> Log,HashSet<Guid> UntapUsed,HashSet<bool> Blessings);
     sealed record Point(int Id,string Name,Guid? Card,Frame Before);
@@ -14,14 +14,14 @@ public sealed partial class TrainingMatch
     int serial,current;
     Frame Save()=>new(You.Fork(),Bot.Fork(),Step,Choice,HumanTurn,playedLand,humanGain,botGain,declaring,botPassed,turn,exposure,
         humanDraws,botDraws,Wins,Losses,humanPool,botPool,Problem,Assisted,current,[..fresh],[..drewFromSacrifice],
-        [..attack],[..drawn],[..blocked],new(casts),new(damage),new(wounds),new(blocks),[..stack],[..returning],[..log],[..untapUsed],[..blessings]);
+        [..attack],[..drawn],[..blocked],[..firstStrikers],new(casts),new(damage),new(wounds),new(blocks),[..stack],[..returning],[..log],[..untapUsed],[..blessings]);
     void Restore(Frame f)
     {
         You=f.You; Bot=f.Bot; Step=f.Step; Choice=f.Choice; HumanTurn=f.Human; playedLand=f.Land;humanGain=f.HumanGain;botGain=f.BotGain;
         declaring=f.Declaring; botPassed=f.BotPassed; turn=f.Turn; exposure=f.Seen; humanDraws=f.HumanDraws;
         botDraws=f.BotDraws; Wins=f.Wins; Losses=f.Losses; humanPool=f.Pool; botPool=f.BotPool;
         Problem=f.Problem; current=f.Current; Assisted=f.Assisted; fresh=f.Fresh; drewFromSacrifice=f.Used;
-        attack=f.Attack; drawn=f.Drawn; blocked=f.Blocked; casts=f.Casts; damage=f.Damage; wounds=f.Wounds;
+        attack=f.Attack; drawn=f.Drawn; blocked=f.Blocked; firstStrikers=f.FirstStrikers; casts=f.Casts; damage=f.Damage; wounds=f.Wounds;
         blocks=f.Blocks; stack=f.Stack; returning=f.Returning; log=f.Log;untapUsed=f.UntapUsed;blessings=f.Blessings; LastReason="";
     }
     void Remember(string name,Guid? card=null)

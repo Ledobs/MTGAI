@@ -6,6 +6,7 @@ public sealed partial class TrainingMatch
 {
     public bool Ready(PlayCard c)=>c.Zone==Field && Creature(c) && !c.Tapped && !Sick(c) && !Has(c,"Defender");
     bool CanBlock(PlayCard d,PlayCard a)=>d.Zone==Field && Creature(d) && !d.Tapped && !Can(d,Op.NoBlock) &&
+        (!Has(a,"Swampwalk") || !ControlsType(Controller(d),"Swamp")) &&
         (!Has(a,"Flying") || Has(d,"Flying") || Has(d,"Reach")) &&
         Rules(a)?.Text.Contains("can't be blocked.")!=true;
     public string ToggleAttack(PlayCard c)
@@ -95,7 +96,11 @@ public sealed partial class TrainingMatch
     {
         var other=Side(!HumanTurn);
         HashSet<Guid> lethal=[];
-        bool Strikes(PlayCard c)=>Has(c,"Double strike") || Has(c,"First strike")==first;
+        // CR 510.4 remembers who had first/double strike as the first damage step began.
+        // Losing Valor between the two steps must not let that creature hit twice.
+        if(first) firstStrikers=attack.Concat(blocks.Keys)
+            .Where(id=>Find(id) is {Zone:Field} card && (Has(card,"First strike") || Has(card,"Double strike"))).ToHashSet();
+        bool Strikes(PlayCard c)=>first?firstStrikers.Contains(c.Id):!firstStrikers.Contains(c.Id) || Has(c,"Double strike");
         void Hit(PlayCard source,PlayCard target,int n)
         {
             if(n<=0) return;
@@ -120,6 +125,8 @@ public sealed partial class TrainingMatch
             }
             int face=!blocked.Contains(id) || Has(a,"Trample")?remaining:0;
             if(Has(a,"Lifelink")) Gain(Active,face+dealt);
+            if(face>0 && blocked.Contains(id) && Has(a,"Trample"))
+                Trace(a.Copy.Name+" · Trample → "+face+" blessures","702.19b · 611.3a",GrantDetail(a,"Trample"));
             if(a.Commander) damage[id]=CommanderDamage(a)+face;
             total+=face;
         }

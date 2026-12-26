@@ -7,12 +7,14 @@ public enum Op
     Unknown, Keyword, Mana, Tapped, Library, Draw, SacrificeDraw, Grow, Drain, Death,
     Artist, UpkeepDraw, UpkeepDamage, Faerie, Destroy, Exile, Bolt, Counter, LimitDraw, NoBlock, Feeder, SkipDraw, Shock, Ritual, Tribute, Discount, FreeCommander, Petal,
     Create, PestDeath, ExtraLife, DrainAmount, Warden, FriendlyWarden, LandLife, Recover, ReturnEnchantment,
-    Steep, ForestTrample, UntapLands, Ascend, SaprolingBoost, OpponentLoss, CastDrain, BlackDiscount, Market, Slime, Saproling, BlackEntry, Devotion, Life, CounterAbility, CankerArtifact, CankerEnchant, Proliferate, BlackDraw
+    Steep, GraveGrant, AllForest, AllSwamp, UntapLands, Ascend, SaprolingBoost, OpponentLoss, CastDrain, BlackDiscount, Market, Slime, Saproling, BlackEntry, Devotion, Life, CounterAbility, CankerArtifact, CankerEnchant, Proliferate, BlackDraw,
+    CastExiled, CastBoth, CastWithZombie, BackTapped, LandReturn, UpkeepReturn, LowLifeHaste, EvadeTarget,
+    ExileGrave, Crypt, PullExiled
 }
 public enum Timing { Spell, EachUpkeep, OwnUpkeep, Enters, Dies, Attacks, End, EachEnd }
 public enum TokenKind { None, Pest, Saproling, Faerie, Soldier, HumanSoldier }
 public record Instruction(Op Code,string Clause,int Amount=0,TokenKind Token=TokenKind.None,
-    Timing Timing=Timing.Spell,bool UnlessPest=false);
+    Timing Timing=Timing.Spell,bool UnlessPest=false,string Need="",string Grant="",string Activation="");
 public record Script(string Identity,string Face,string Version,Instruction[] Instructions)
 {
     public bool Has(Op code)=>Instructions.Any(i=>i.Code==code);
@@ -40,14 +42,14 @@ public static class TrainingOracle
     }
 
     public static bool IsSpellEffect(Instruction i)=>i.Timing==Timing.Spell &&
-        i.Code is Op.Create or Op.Draw or Op.Ritual or Op.Destroy or Op.Exile or Op.Counter or Op.CounterAbility or Op.Bolt or Op.Life;
+        i.Code is Op.Create or Op.Draw or Op.Ritual or Op.Destroy or Op.Exile or Op.Counter or Op.CounterAbility or Op.Bolt or Op.Life or Op.PullExiled;
 
     static Instruction Parse(string line,OracleCard c)
     {
         var body=Regex.Replace(line,@" \([^()]*\)$","");
         if(c.Land) body=body.Trim('(',')');
         if(body.Split(", ").All(w=>w.ToLowerInvariant() is "first strike" or "flying" or "haste" or "partner"
-            or "double strike" or "trample" or "menace" or "deathtouch" or "indestructible" or "vigilance"
+            or "double strike" or "trample" or "swampwalk" or "menace" or "deathtouch" or "indestructible" or "vigilance"
             or "lifelink" or "reach" or "flash" or "defender")) return new(Op.Keyword,line);
         if(Regex.IsMatch(body,@"^\{T\}: Add (?:\{[WUBRGC]\}|\{C\}\{C\}|\{[WUBRGC]\} or \{[WUBRGC]\}|one mana of any color(?: in your commander's color identity)?)\.$"))
             return new(Op.Mana,line);
@@ -55,6 +57,13 @@ public static class TrainingOracle
             return new(Op.Draw,line,draw.Groups[1].Value switch {"two"=>2,"three"=>3,_=>1});
         if(c.Spell && Regex.Match(body,@"^.+ deals (\d+) damage to any target\.$") is {Success:true} dmg)
             return new(Op.Bolt,line,int.Parse(dmg.Groups[1].Value));
+        if(Regex.Match(body,@"^As long as this card is in your graveyard and you control an? (Forest|Swamp|Plains|Mountain|Island), creatures you control have (trample|swampwalk|first strike|haste|flying)\.$") is {Success:true} grant)
+        {
+            var keyword=grant.Groups[2].Value;
+            return new(Op.GraveGrant,line,Need:grant.Groups[1].Value,Grant:char.ToUpperInvariant(keyword[0])+keyword[1..]);
+        }
+        if(Regex.Match(body,@"^((?:\{(?:\d+|[WUBRGC])\})+): Return this card from your graveyard to the battlefield tapped\.$") is {Success:true} back)
+            return new(Op.BackTapped,line,Activation:back.Groups[1].Value);
         if(!c.Spell && SimpleTrigger(body,line) is {} trigger) return trigger;
         if(TokenInstruction(body,line,c.Spell) is {} create) return create;
         if(c.Spell && Regex.Match(body,@"^You gain (\d+) life\.$") is {Success:true} life)
@@ -85,7 +94,18 @@ public static class TrainingOracle
             "When this land enters, you gain 1 life."=>Op.LandLife,
             "Whenever a creature you control dies, each opponent loses 1 life and you gain 1 life."=>Op.Death,
             "{1}, Sacrifice another creature: Dina gets +X/+0 until end of turn, where X is the sacrificed creature's power."=>Op.Steep,
-            "As long as this card is in your graveyard and you control a Forest, creatures you control have trample."=>Op.ForestTrample,
+            "Each land is a Forest in addition to its other land types."=>Op.AllForest,
+            "Each land is a Swamp in addition to its other land types."=>Op.AllSwamp,
+            "You may cast this card from exile."=>Op.CastExiled,
+            "You may cast this card from your graveyard or from exile."=>Op.CastBoth,
+            "You may cast this card from your graveyard as long as you control a Zombie."=>Op.CastWithZombie,
+            "Landfall — Whenever a land you control enters, you may return this card from your graveyard to the battlefield."=>Op.LandReturn,
+            "This creature has haste as long as an opponent has 10 or less life."=>Op.LowLifeHaste,
+            "At the beginning of your upkeep, you may return this card from your graveyard to your hand."=>Op.UpkeepReturn,
+            "When this creature becomes the target of a spell or ability an opponent controls, exile this creature."=>Op.EvadeTarget,
+            "When this land enters, exile target player's graveyard."=>Op.ExileGrave,
+            "{T}, Sacrifice this artifact: Exile target player's graveyard."=>Op.Crypt,
+            "Put target face-up exiled card into its owner's graveyard."=>Op.PullExiled,
             "Pay 10 life: Untap all lands you control. Activate only once each turn."=>Op.UntapLands,
             "Ascend" when !c.Spell=>Op.Ascend,
             "Saprolings you control get +2/+2 as long as you have the city's blessing."=>Op.SaprolingBoost,

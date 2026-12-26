@@ -57,6 +57,17 @@ public partial class PlayDesk
                     panel.Add(button);
                 }
                 Option("Confirmer",()=>m.Proliferate(picked.ToArray()),true);break;
+            case Decision.GraveTarget:
+                panel.Add(Line("Bojuka Bog · Target player","#FFCB91",22));
+                panel.Add(Line("Choisis le joueur dont le Graveyard sera exilé à la résolution. Il est possible de répondre au trigger."));
+                Option("IA · "+m.Bot.In(Graveyard).Length+" carte(s)",()=>m.ChooseGraveyard(false),true);
+                Option("Moi · "+game.In(Graveyard).Length+" carte(s)",()=>m.ChooseGraveyard(true));break;
+            case Decision.MayReturn:
+                var back=m.StackItems[^1];
+                panel.Add(Line(back.Source.Copy.Name+" · Graveyard","#FFCB91",22));
+                panel.Add(Line(back.Effect.Clause));
+                Option(back.Effect.Code==Op.UpkeepReturn?"Remettre en Hand":"Remettre sur le Battlefield",()=>m.MayReturn(true),true);
+                Option("Laisser au Graveyard",()=>m.MayReturn(false));break;
             case Decision.Review:
                 panel.Add(Line("Oracle · vérification manuelle","#FFCB91",22));
                 panel.Add(Line(m.Problem));

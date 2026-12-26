@@ -58,7 +58,7 @@ public partial class PlayDesk
             if(duel!=null)
             {
                 if(duel.Step==DuelStep.Result) return;
-                if(zone==Field && c.Zone is Hand or PlayZone.Command)
+                if(zone==Field && duel.CastFromZone(game,c))
                 {
                     TryPlay(c,position.X,position.Y);return;
                 }

@@ -46,7 +46,7 @@ public sealed partial class TrainingMatch
     double Threat(PlayCard c)=>Power(c)*2+Health(c)+(Rules(c)?.Value??0)*.4+(c.Commander?2:0)+(Has(c,"Flying")?1:0);
     IEnumerable<TrainingAgent.Line> BotLines()
     {
-        var hand=Bot.In(Hand).Concat(Bot.In(Command)).ToArray();
+        var hand=CastCandidates(Bot).ToArray();
         string colors=string.Concat(Bot.In(Field).Select(c=>Mana(Bot,c)));
         string need=string.Concat(hand.Select(c=>Rules(c)?.Cost));
         foreach(var c in hand)
@@ -115,6 +115,9 @@ public sealed partial class TrainingMatch
     bool BotAction()
     {
         if(stack.LastOrDefault() is {Human:false}) return false;
+        if(Bot.In(Field).FirstOrDefault(p=>Can(p,Op.Crypt) && !p.Tapped && !Sick(p)) is {} crypt &&
+            (GraveGrants(You).Any() || stack.Any(i=>i.Human && i.Effect.Code is Op.BackTapped or Op.LandReturn or Op.UpkeepReturn or Op.Recover)))
+            return ExileGraveyard(Bot,crypt.Id,true)=="";
         if(TrainingAgent.Choose(BotLines()) is {} best && Bot.Find(best.Card) is {} c)
         {
             var result=Play(Bot,c,0,0,best.Target,null,Can(c,Op.Shock) && Bot.Life>8,best.Reason,FreeCast(Bot,c),best.Sacrifice);
@@ -134,6 +137,9 @@ public sealed partial class TrainingMatch
                 !HumanTurn && Step==DuelStep.Main && stack.Count==0 && p.Kind==TokenKind.Pest && army.Any(r=>Can(r,Op.ExtraLife)))) is {} victim)
             return Activate(Bot,victim.Id,null,steep.Id)=="";
         if(HumanTurn || stack.Count>0 || Step!=DuelStep.Main) return false;
+        foreach(var cInGrave in Bot.In(Graveyard))
+            if(Abilities(cInGrave).Any(a=>a.Code==Op.BackTapped && Payment(Bot,cInGrave,ability:true,activation:a.Activation)!=null))
+                return ReturnTapped(Bot,cInGrave.Id)=="";
         if(army.FirstOrDefault(p=>Can(p,Op.Grow) && !p.Tapped && !Sick(p)) is {} dina &&
             army.Where(p=>p.Id!=dina.Id && !p.Commander && (p.Token || Bot.Life<10)).MaxBy(Power) is {} food &&
             Payment(Bot,dina,ability:true)!=null)

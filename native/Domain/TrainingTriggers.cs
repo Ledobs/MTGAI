@@ -14,6 +14,7 @@ public sealed partial class TrainingMatch
         !owner.In(Field).Any(c=>c.Token && Creature(c) && (c.Kind==TokenKind.Pest || Rules(c)?.Type.Split(' ').Contains("Pest")==true));
     void Upkeep()
     {
+        GraveTrigger(Active,Op.UpkeepReturn);
         foreach(var c in Observers())
         {
             var owner=Controller(c);
@@ -43,12 +44,6 @@ public sealed partial class TrainingMatch
         var t=Controller(c);
         return blessings.Contains(t==You)?2*t.In(Field).Count(p=>Can(p,Op.SaprolingBoost)):0;
     }
-    bool GrantsTrample(PlayCard c)
-    {
-        var owner=Controller(c);
-        return owner.In(Graveyard).Any(p=>Can(p,Op.ForestTrample)) &&
-            owner.In(Field).Any(p=>IsLand(p) && Rules(p)!.Type.Split(' ').Contains("Forest"));
-    }
     public bool Black(PlayCard c)=>c.Kind is TokenKind.Faerie or TokenKind.Pest || Rules(c)?.Cost.Contains('B')==true;
     void Lose(PracticeTable t,int amount)
     {
@@ -62,13 +57,14 @@ public sealed partial class TrainingMatch
     {
         fresh.Add(permanent.Id);
         Bless(owner);
+        if(IsLand(permanent)) GraveTrigger(owner,Op.LandReturn);
         foreach(var observer in Observers())
         {
             var t=Controller(observer);
             foreach(var op in Abilities(observer))
             {
                 bool self=observer.Id==permanent.Id;
-                if(self && (op.Timing==Timing.Enters || op.Code is Op.LandLife or Op.Devotion) ||
+                if(self && (op.Timing==Timing.Enters || op.Code is Op.LandLife or Op.Devotion or Op.ExileGrave) ||
                     owner==t && op.Code==Op.BlackEntry && Creature(permanent) && Black(permanent) ||
                     !self && Creature(permanent) && (op.Code==Op.Warden || op.Code==Op.FriendlyWarden && owner==t))
                     Push(new(t==You,observer,op));
@@ -77,17 +73,21 @@ public sealed partial class TrainingMatch
     }
     public static string TokenName(TokenKind kind)=>kind switch {
         TokenKind.HumanSoldier=>"Human Soldier",TokenKind.Faerie=>"Faerie Rogue",_=>kind.ToString()};
+    static (double X,double Y) OpenSpot(PracticeTable owner)
+    {
+        var occupied=owner.In(Field);
+        // Prefer an entirely clear column, including on short windows where rows overlap.
+        var columns=Enumerable.Range(0,12).Select(n=>n/11d).ToArray();
+        return columns.Select(x=>(X:x,Y:.5)).FirstOrDefault(p=>occupied.All(c=>Math.Abs(c.X-p.X)>.09),
+            columns.SelectMany(x=>new[]{(X:x,Y:0d),(X:x,Y:1d)})
+                .MaxBy(p=>occupied.Select(c=>Math.Abs(c.X-p.X)*8+Math.Abs(c.Y-p.Y)).DefaultIfEmpty().Min()));
+    }
     void CreateTokens(PracticeTable owner,TokenKind kind,int count,PlayCard source)
     {
         string name=TokenName(kind)+" 1/1";
         for(int i=0;i<count;i++)
         {
-            var occupied=owner.In(Field);
-            // Prefer an entirely clear column, including on short windows where rows overlap.
-            var columns=Enumerable.Range(0,12).Select(n=>n/11d).ToArray();
-            var spot=columns.Select(x=>(X:x,Y:.5)).FirstOrDefault(p=>occupied.All(c=>Math.Abs(c.X-p.X)>.09),
-                columns.SelectMany(x=>new[]{(X:x,Y:0d),(X:x,Y:1d)})
-                    .MaxBy(p=>occupied.Select(c=>Math.Abs(c.X-p.X)*8+Math.Abs(c.Y-p.Y)).DefaultIfEmpty().Min()));
+            var spot=OpenSpot(owner);
             owner.CreateToken(name,spot.X,spot.Y,kind:kind);
             Entered(owner,owner.In(Field)[^1]);
         }
@@ -95,6 +95,9 @@ public sealed partial class TrainingMatch
             kind==TokenKind.Pest?"Black / green · "+PestDeath.Clause:"Battlefield · "+name);
     }
     public static string EffectLabel(StackItem item)=>item.Effect.Code switch {
+        Op.ExileGrave or Op.Crypt=>"Exile target player’s Graveyard",
+        Op.BackTapped=>"Graveyard → Battlefield tapped",Op.LandReturn=>"Landfall · retour optionnel",
+        Op.UpkeepReturn=>"Graveyard → Hand · optionnel",Op.EvadeTarget=>"Exile",Op.PullExiled=>"Exile → Graveyard",
         Op.CankerArtifact=>"Destroy target artifact",Op.CankerEnchant=>"Destroy target enchantment",
         Op.Proliferate=>"Proliferate",Op.Draw=>$"Draw {item.Effect.Amount}",Op.BlackDraw=>"Draw 1",
         Op.Create=>$"Create {(item.Effect.Amount<0?item.Amount:item.Effect.Amount)} × {TokenName(item.Effect.Token)} 1/1",
@@ -130,6 +133,7 @@ public sealed partial class TrainingMatch
         foreach(var i in order)
         {
             var item=i with {Waiting=false};
+            if(!item.Human && item.Effect.Code==Op.ExileGrave) item=item with {Target=Self};
             if(!item.Human && item.Effect.Code==Op.Recover)
             {
                 if(Bot.In(Graveyard).Where(Creature).MaxBy(Threat) is not {} target) continue;
@@ -153,7 +157,8 @@ public sealed partial class TrainingMatch
             {Choice=Decision.Order;return;}
             FinishBatch(human);
         }
-        if(stack.Any(i=>i.Human && i.Effect.Code==Op.Artist && i.Target==null)) Choice=Decision.Artist;
+        if(stack.Any(i=>i.Human && i.Effect.Code==Op.ExileGrave && i.Target==null)) Choice=Decision.GraveTarget;
+        else if(stack.Any(i=>i.Human && i.Effect.Code==Op.Artist && i.Target==null)) Choice=Decision.Artist;
         else if(stack.Any(i=>i.Human && i.Effect.Code==Op.Recover && i.Target==null))
         {
             if(You.In(Graveyard).Any(Creature)) Choice=Decision.RecoverTarget;

@@ -97,7 +97,7 @@ public sealed partial class TrainingMatch
                 break;
             case DuelStep.FirstStrike: CombatDamage(true);break;
             case DuelStep.Damage: CombatDamage(false);break;
-            case DuelStep.EndCombat: attack.Clear();blocks.Clear();blocked.Clear();break;
+            case DuelStep.EndCombat: attack.Clear();blocks.Clear();blocked.Clear();firstStrikers.Clear();break;
             case DuelStep.End:
                 foreach(var c in Observers())
                     foreach(var op in Abilities(c))

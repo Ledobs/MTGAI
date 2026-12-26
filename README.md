@@ -1,4 +1,4 @@
-# Replenish · Windows 0.12.0 et Android 0.5.1
+# Replenish · Windows 0.13.0 et Android 0.5.1
 
 Replenish permet de gérer une collection de Magic: The Gathering, de classer les cartes dans des cartables, de suivre leur valeur en dollars canadiens et d’analyser des decks. La version Windows propose aussi un plateau manuel et des duels d’entraînement contre une IA.
 
@@ -28,6 +28,15 @@ Quand le bouton indique **N · Pass Priority**, tu laisses l’autre joueur rép
 Pour essayer **Pest Rescuer**, coche **Upkeep** dans **Arrêts**, puis lance la carte pendant ta First Main Phase. Elle vérifie au début de chaque Upkeep si tu contrôles déjà un Pest creature token. Si tu n’en contrôles pas, son trigger rejoint la Stack et vérifie la condition de nouveau à la résolution. Tu peux répondre avec un instant. Le Pest 1/1 est créé automatiquement si la condition est toujours remplie.
 
 Sacrifie le Pest avec **Culling the Weak**. Son trigger va au-dessus du spell. Si Pest Rescuer est toujours présent à la résolution du trigger, tu gagnes 2 PV en une fois. Avec **Dina, Soul Steeper** et **Enduring Tenacity**, choisis quel trigger doit se résoudre en premier. Si **Veinwitch Coven** a une cible légale, choisis-la au placement du trigger et décide à la résolution si tu paies {B}. Un passage direct en Exile ne déclenche pas Dies.
+
+### Capacités du Graveyard et de l’Exile
+
+Clique sur **Effets** à côté des arrêts de Priority. Le panneau indique les capacités reconnues dans les deux zones de chaque joueur et les conditions manquantes. Il permet aussi de lancer une carte ou d’activer une capacité quand son texte l’autorise. Le moteur vérifie à nouveau le timing, les cibles et le coût au moment de ton action.
+
+* **Brawn** au Graveyard donne Trample à tes créatures, y compris les tokens, tant que tu contrôles une Forest. Une Forest tapped ou un land ayant le sous-type Forest suffit. Une source de mana vert sans ce sous-type ne suffit pas. Les indicateurs et le calcul de combat suivent immédiatement les changements de zone. **Wonder**, **Anger**, **Filth** et **Valor** utilisent le même mécanisme avec leur propre condition.
+* **Bloodghast** au Graveyard crée un trigger de Landfall. Tu choisis à la résolution si tu le remets sur le Battlefield. Pour **Teacher’s Pest**, active la capacité depuis le Graveyard en payant {B}{G}. Une réponse qui exile la carte empêche le retour, même si la même carte physique revient au Graveyard avant la résolution.
+* **Bojuka Bog** cible un joueur au placement du trigger sur la Stack. Les cartes présentes dans son Graveyard au moment de la résolution passent en Exile. **Tormod’s Crypt** offre un effet comparable avec un coût d’activation.
+* **Misthollow Griffin**, **Eternal Scourge** et **Squee, the Immortal** peuvent être lancés depuis l’Exile. Une telle permission laisse en vigueur les autres règles de lancement. Les cartes en Exile face cachée et les permissions temporaires générales ne sont pas simulées.
 
 ### Tester Sylvan Library
 

@@ -26,6 +26,7 @@ public sealed partial class TrainingMatch
         stack.Add(item);botPassed=false;
         Trace(source.Copy.Name+" · "+EffectLabel(item)+" → Stack","602.2",cost.Explanation,item.Effect.Clause);
         Leave(owner,source,sacrifice:true);
+        BecameTarget(owner,target);
         if(owner==You) PendingTriggers();
         return "";
     }

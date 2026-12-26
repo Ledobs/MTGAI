@@ -67,10 +67,10 @@ public partial class PlayDesk : ContentView
         var face=new Grid();
         if(c.Kind==TokenKind.Pest)
         {
-            var text=new VerticalStackLayout{Spacing=4,Padding=new Thickness(4,4,4,14),VerticalOptions=LayoutOptions.Center};
+            var text=new VerticalStackLayout{Spacing=2,Padding=new Thickness(4,2,4,36),VerticalOptions=LayoutOptions.Center};
             text.Add(TextLine("PEST",17,"#E7FBD8"));
             text.Add(TextLine("Black / Green",10,"#B5DFAA"));
-            var ability=TextLine("Dies → Gain 1 life",11,"#FFE4AE");
+            var ability=TextLine("Dies → Gain 1 life",10,"#FFE4AE");
             ability.LineBreakMode=LineBreakMode.WordWrap;ability.MaxLines=2;text.Add(ability);
             face.Add(Panel(text,"#93C89C","#112D28"));
         }

@@ -8,10 +8,12 @@ public sealed partial class TrainingMatch
     public static readonly Guid Rival=new("00000000-0000-0000-0000-000000000002");
     public record TargetOption(Guid Id,string Name);
     Instruction SpellEffect(PlayCard c)=>Program(c.Copy.Name)?.Instructions.FirstOrDefault(TrainingOracle.IsSpellEffect)??new(Op.Keyword,Rules(c)?.Text??"");
-    public bool NeedsTarget(PlayCard c)=>SpellEffect(c).Code is Op.Destroy or Op.Exile or Op.Counter or Op.CounterAbility or Op.Bolt;
+    public bool NeedsTarget(PlayCard c)=>SpellEffect(c).Code is Op.Destroy or Op.Exile or Op.Counter or Op.CounterAbility or Op.Bolt or Op.PullExiled;
     public TargetOption[] Targets(PlayCard c)
     {
         var op=SpellEffect(c);
+        if(op.Code==Op.PullExiled) return You.In(Exile).Concat(Bot.In(Exile))
+            .Select(p=>new TargetOption(p.Id,Who(Controller(p)==You)+" · "+p.Copy.Name)).ToArray();
         if(op.Code==Op.CounterAbility) return stack.AsEnumerable().Reverse().Where(i=>!i.Spell)
             .Select(i=>new TargetOption(i.Key,i.Source.Copy.Name+" · "+EffectLabel(i))).ToArray();
         if(op.Code==Op.Counter) return stack.Where(i=>i.Spell && (!op.Clause.Contains("noncreature") || !Creature(i.Source))).Select(i=>new TargetOption(i.Source.Id,i.Source.Copy.Name)).ToArray();
@@ -32,7 +34,7 @@ public sealed partial class TrainingMatch
     string Validate(PracticeTable t,PlayCard c,out PaymentPlan? plan,Guid[]? selected=null,bool alternative=false)
     {
         plan=null;
-        if(!Priority || c.Zone is not (Hand or Command) || Rules(c) is not {} r) return "MainOnly";
+        if(!Priority || !CastFromZone(t,c) || Rules(c) is not {} r) return "MainOnly";
         if(!Instant(c) && (Active!=t || Step is not (DuelStep.Main or DuelStep.Second) || stack.Count!=0)) return "MainOnly";
         if(alternative && !FreeCast(t,c)) return "Cannot";
         if(IsLand(c)) return c.Zone!=Hand?"Cannot":playedLand?"LandUsed":"";
@@ -41,9 +43,10 @@ public sealed partial class TrainingMatch
         plan=Payment(t,c,selected,alternative:alternative);
         return plan==null?"NeedMana":"";
     }
-    bool CanRespond()=>You.In(Hand).Concat(You.In(Command)).Any(c=>Instant(c) && Validate(You,c,out _,alternative:FreeCast(You,c))==""
+    bool CanRespond()=>CastCandidates(You).Any(c=>Instant(c) && Validate(You,c,out _,alternative:FreeCast(You,c))==""
         && (!NeedsTarget(c) || Targets(c).Length>0)) ||
-        You.In(Field).Any(c=>Can(c,Op.Feeder) || Can(c,Op.Proliferate) && Resources(true)>0 ||
+        You.In(Graveyard).Any(c=>Abilities(c).Any(a=>a.Code==Op.BackTapped && Payment(You,c,ability:true,activation:a.Activation)!=null)) ||
+        You.In(Field).Any(c=>Can(c,Op.Crypt) && !c.Tapped || Can(c,Op.Feeder) || Can(c,Op.Proliferate) && Resources(true)>0 ||
             Can(c,Op.BlackDraw) && !c.Tapped && !Sick(c) && You.In(Field).Any(p=>p.Id!=c.Id && Creature(p) && Black(p)) || Can(c,Op.Market) && !c.Tapped && You.In(Field).Any(Creature) ||
             Can(c,Op.Saproling) && Resources(true)>=4 || Can(c,Op.UntapLands) && You.Life>=10 && !untapUsed.Contains(c.Id) ||
             Can(c,Op.Steep) && You.In(Field).Count(Creature)>1 && Payment(You,c,ability:true,activation:"{1}")!=null ||
@@ -63,7 +66,7 @@ public sealed partial class TrainingMatch
         string rule=c.Zone==Command?"903.8 · 702.124d · 601.2f · 601.2h":IsLand(c)?"305.1":"601.2f · 601.2h";
         if(issue!="") return Refuse(issue,issue=="NoCost"?"118.6":issue=="MainOnly"?"117.1a · 117.3":rule,
             c.Copy.Name+" · "+Price(c)+" · "+Resources(human)+" mana disponible(s)");
-        if(NeedsTarget(c) && !Targets(c).Any(t=>t.Id==target)) return Refuse("Cannot","601.2c","Cible illégale ou manquante.");
+        if(NeedsTarget(c) ? !Targets(c).Any(t=>t.Id==target) : target!=null) return Refuse("Cannot","601.2c","Cible illégale ou manquante.");
         if(Can(c,Op.Tribute) && (sacrifice is not Guid sid || owner.Find(sid) is not {Zone:Field} food || !Creature(food)))
             return Refuse("Cannot","601.2h","Une créature doit être sacrifiée.");
         if(shock && (!Can(c,Op.Shock) || owner.Life<2)) return Refuse("Cannot","119.4");
@@ -97,7 +100,7 @@ public sealed partial class TrainingMatch
             if(c.Zone==Command) casts[c.Id]=casts.GetValueOrDefault(c.Id)+1;
             var targetName=target==null?"":" → "+Targets(c).First(t=>t.Id==target).Name;
             Trace(Who(human)+" · "+c.Copy.Name+" "+plan!.Cost+targetName,
-                rule+(alternative?" · coût alternatif":plan.Cost=="{0}"?" · 107.4d · 118.5a":""),(c.Zone==Command?"Command Zone":"Hand")+" → Stack · "+plan.Explanation,script.Version,tactic);
+                rule+(alternative?" · coût alternatif":plan.Cost=="{0}"?" · 107.4d · 118.5a":""),(c.Zone==Command?"Command Zone":c.Zone.ToString())+" → Stack · "+plan.Explanation,script.Version,tactic);
             owner.Move(c.Id,PlayZone.Stack);
             stack.Add(new(human,c,SpellEffect(c),target,true,x,y,
                 Amount:Can(c,Op.Tribute)?Power(owner.Find(sacrifice!.Value)!):0,
@@ -106,6 +109,7 @@ public sealed partial class TrainingMatch
             {
                 Leave(owner,owner.Find(sacrifice!.Value)!,sacrifice:true);
             }
+            BecameTarget(owner,target);
             if(Creature(c)) Trigger(owner,Op.CastDrain);
             if(human) PendingTriggers();
         }
@@ -133,6 +137,7 @@ public sealed partial class TrainingMatch
         var c=item.Source;
         var t=Side(item.Human);
         var other=Side(!item.Human);
+        if(ResolveZoneAction(item)) return;
         if(!Condition(t,item.Effect))
         {
             stack.RemoveAt(stack.Count-1);
@@ -199,6 +204,7 @@ public sealed partial class TrainingMatch
         var id=item.Target??Guid.Empty;
         switch(item.Effect.Code)
         {
+            case Op.PullExiled: ToGrave(Controller(Find(id)!),Find(id)!);break;
             case Op.Ritual:
                 string mana=string.Concat(item.Effect.Clause.Where(k=>k is 'B' or 'R'));
                 if(item.Human) humanPool+=mana;else botPool+=mana;
