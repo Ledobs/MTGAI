@@ -5,13 +5,13 @@ namespace DeckLab.Domain;
 public sealed partial class TrainingMatch
 {
     // Check the battlefield before the incoming permanent can count towards its own condition.
-    bool EntersTapped(PracticeTable owner,PlayCard card,bool paidLife=false)
+    bool EntersTapped(PracticeTable owner,PlayCard card,bool paidLife=false,bool record=true)
     {
         if(Can(card,Op.Shock) && !paidLife) return true;
         foreach(var a in Abilities(card))
             if(a.Plan is {Event:Signal.AsEnter} p && (p.Condition==null || !Satisfies(owner,card,p.Condition)))
             {
-                Trace(card.Copy.Name+" · Enter tapped","614.12",oracle:a.Clause);
+                if(record) Trace(card.Copy.Name+" · Enter tapped","614.12",oracle:a.Clause);
                 return true;
             }
         return false;

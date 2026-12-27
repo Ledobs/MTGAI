@@ -75,7 +75,7 @@ public partial class PlayDesk
         var archive=TrainingLibrary.Included.Where(d=>d.Source=="Moxfield").OrderBy(d=>d.Name).ToArray();
         sources[2]="Moxfield · adversaire aléatoire";
         var source=PickOne(sources.ToArray(),commander?2:0);
-        var brain=PickOne(LocalOpponent.Available?["Qwen local · choix tactiques assistés","Tactique rapide · sans modèle de langue"]:["Tactique rapide · modèle local absent"]);
+        var brain=PickOne(LocalOpponent.Available?["Autojeu · stratégie locale","Autojeu + Qwen local","Tactique classique"]:["Autojeu · stratégie locale","Tactique classique"]);
         var mode=PickOne(["Entraînement · reprises permises","Simulation stricte · validation locale","Test assisté · compléter les effets manuellement"]);
         var seed=new Entry{Placeholder="Graine facultative · 52080 pour reproduire le duel",TextColor=Colors.White};
         var choice=PickOne(precons.Select(d=>d.Name).ToArray());
@@ -96,7 +96,7 @@ public partial class PlayDesk
         setup.Add(Line(M("Rival"),"#AEBDD3",13));
         setup.Add(source);setup.Add(choice);setup.Add(note);
         setup.Add(brain);
-        setup.Add(Line("Qwen compare les coups et les groupes d’attaquants proposés. Les blocages et certains choix restent automatiques.","#D2CFE7",14));
+        setup.Add(Line("Autojeu utilise la stratégie apprise sur les listes Moxfield. Qwen peut revoir les choix de sorts et d’attaquants. Les blocages restent automatiques.","#D2CFE7",14));
         setup.Add(warning);setup.Add(run);
         setup.Add(DuelButton("Interpréter une carte",()=>OracleDesk(()=>Overlay(setup))));
         void RefreshChoice()
@@ -182,7 +182,8 @@ public partial class PlayDesk
                 {
                     duel=new(player,other,index,commander && format.SelectedIndex==0?40:20,
                         series.SelectedIndex==1,coin.SelectedIndex switch {1=>true,2=>false,_=>Random.Shared.Next(2)==0},
-                        shuffle,mode.SelectedIndex==1,profile,practice:true){LanguageOpponent=LocalOpponent.Available && brain.SelectedIndex==0};
+                        shuffle,mode.SelectedIndex==1,profile,practice:true){LearnedOpponent=brain.SelectedIndex<brain.Items.Count-1,LanguageOpponent=LocalOpponent.Available && brain.SelectedIndex==1};
+                    duel.GuideTurns();
                     if(mode.SelectedIndex==2) duel.Assist();
                     SyncDesk();
                 },()=>Overlay(setup));
@@ -273,6 +274,9 @@ public partial class PlayDesk
         body.Add(DuelButton(T("Return"),CloseOverlay));
         body.Add(Line(duel.Status+" · "+TrainingMatch.RulesEdition,"#FFCB91",19));
         body.Add(Line((duel.Format==""?"Construit libre":duel.Format)+" · "+duel.Strategy.Description));
+        if(duel.LearnedOpponent) body.Add(Line($"Stratégie par autojeu · {duel.PolicyDecisions} comparaisons de coups","#91ECD6"));
+        if(duel.LearnedOpponent && duel.CommanderShare>=.5)
+            body.Add(Line("Autojeu · les blessures de commandant sont une piste de victoire pour cette liste.","#91ECD6"));
         if(duel.LanguageOpponent) body.Add(Line($"Qwen local · {duel.ModelDecisions} décision(s) · {duel.ModelFallbacks} relais tactique(s)","#91ECD6"));
         if(duel.Step==DuelStep.Result) body.Add(Line("Graine de la série · "+duel.Seed));
         DeckLinks(body,duel.Opponent,Journal);

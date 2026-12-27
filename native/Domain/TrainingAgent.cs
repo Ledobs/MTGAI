@@ -38,41 +38,47 @@ public static class TrainingAgent
 public sealed partial class TrainingMatch
 {
     public TrainingAgent.Profile Strategy {get;}
-    bool RedrawBot()
+    bool RedrawBot()=>RedrawSeat(Bot,Strategy);
+    bool RedrawSeat(PracticeTable side,TrainingAgent.Profile profile)
     {
-        var hand=Bot.In(Hand);
+        var hand=side.In(Hand);
         int lands=hand.Count(IsLand);
         if(lands is 0 or >5) return true;
         bool early=hand.Any(c=>!IsLand(c) && Rules(c)?.Value<=2 && Program(c.Copy.Name)?.Has(Op.Unknown)==false);
-        return lands==1 && !(early && Strategy.Average<2.4) || lands==5 && !early && Bot.Mulligans==0;
+        return lands==1 && !(early && profile.Average<2.4) || lands==5 && !early && side.Mulligans==0;
     }
     bool Listens(PlayCard c,Signal signal)=>Abilities(c).Any(i=>i.Plan?.Event==signal);
     bool HasEffect(PlayCard c,EffectKind kind)=>Abilities(c).Any(i=>i.Plan?.Steps.Any(e=>e.Kind==kind)==true);
     double Threat(PlayCard c)=>Power(c)*2+Health(c)+(Rules(c)?.Value??0)*.4+(c.Commander?2:0)+(Has(c,"Flying")?1:0);
-    CastExtras? ExtraCosts(PlayCard c)
+    CastExtras? ExtraCosts(PracticeTable side,PlayCard c)
     {
         int life=DiscardOrLife(c);
         if(life>0)
         {
-            var card=Bot.In(Hand).Where(p=>p.Id!=c.Id).MinBy(Threat);
-            if(card!=null && (Bot.Life<=life+8 || IsLand(card) && Bot.In(Field).Count(IsLand)>=5)) return new(Discard:card.Id);
+            var card=side.In(Hand).Where(p=>p.Id!=c.Id).MinBy(Threat);
+            if(card!=null && (side.Life<=life+8 || IsLand(card) && side.In(Field).Count(IsLand)>=5)) return new(Discard:card.Id);
             return new(PayLife:true);
         }
-        if(OffspringCost(c)!=null && SpellPayment(Bot,c,null,false,0,null,new(Offspring:true)) is {} plan && plan.LifeLoss<Bot.Life)
+        if(OffspringCost(c)!=null && SpellPayment(side,c,null,false,0,null,new(Offspring:true)) is {} plan && plan.LifeLoss<side.Life)
             return new(Offspring:true);
         return null;
     }
-    IEnumerable<TrainingAgent.Line> BotLines()
+    IEnumerable<TrainingAgent.Line> BotLines()=>LinesFor(Bot);
+    IEnumerable<TrainingAgent.Line> LinesFor(PracticeTable side)
     {
-        var hand=CastCandidates(Bot).ToArray();
-        string colors=string.Concat(Bot.In(Field).Select(c=>Mana(Bot,c)));
+        bool human=side==You;
+        var enemy=Side(!human);
+        var foe=human?Rival:Self;
+        bool opposingTurn=Active!=side;
+        var hand=CastCandidates(side).ToArray();
+        string colors=string.Concat(side.In(Field).Select(c=>Mana(side,c)));
         string need=string.Concat(hand.Select(c=>Rules(c)?.Cost));
         foreach(var c in hand)
         {
             var script=Program(c.Copy.Name);
             if(script==null || script.Has(Op.Unknown) && (!Assisted || Rules(c)?.Spell==true)) continue;
-            if(Validate(Bot,c,out var payment,alternative:FreeCast(Bot,c))!="" || payment?.LifeLoss>=Bot.Life) continue;
-            if(DiscardOrLife(c)>0 && ExtraCosts(c)?.PayLife==true && payment!.LifeLoss+DiscardOrLife(c)>=Bot.Life) continue;
+            if(Validate(side,c,out var payment,alternative:FreeCast(side,c))!="" || payment?.LifeLoss>=side.Life) continue;
+            if(DiscardOrLife(c)>0 && ExtraCosts(side,c)?.PayLife==true && payment!.LifeLoss+DiscardOrLife(c)>=side.Life) continue;
             var r=Rules(c)!;
             if(IsLand(c))
             {
@@ -84,23 +90,23 @@ public sealed partial class TrainingMatch
             {
                 if(script.Instructions.Any(a=>a.Plan?.Steps.Any(e=>e.Scale==Measure.Variable)==true))
                 {
-                    if(HumanTurn || stack.Count>0) continue;
-                    var targets=GroupTargets(Bot,c).Where(p=>You.Find(p.Id)!=null && !Has(p,"Indestructible")).OrderByDescending(Threat).ToArray();
-                    for(int x=Resources(false);x>0;x--)
+                    if(opposingTurn || stack.Count>0) continue;
+                    var targets=GroupTargets(side,c).Where(p=>enemy.Find(p.Id)!=null && !Has(p,"Indestructible")).OrderByDescending(Threat).ToArray();
+                    for(int x=Resources(human);x>0;x--)
                     {
-                        if(SpellPayment(Bot,c,null,false,x,null) is not {} cost || cost.LifeLoss>=Bot.Life) continue;
+                        if(SpellPayment(side,c,null,false,x,null) is not {} cost || cost.LifeLoss>=side.Life) continue;
                         yield return new(c.Id,17+x,"Effet variable · X = "+x,Variable:x,Targets:targets.Take(x).Select(p=>p.Id).ToArray());
                         break;
                     }
                     continue;
                 }
                 // Evaluate public casualties and the actual payment, including any life cost.
-                if(!HumanTurn && stack.Count==0)
-                foreach(int x in You.In(Field).Where(Creature).Select(Health).Where(n=>n>0).Distinct())
+                if(!opposingTurn && stack.Count==0)
+                foreach(int x in enemy.In(Field).Where(Creature).Select(Health).Where(n=>n>0).Distinct())
                 {
-                    if(SpellPayment(Bot,c,null,false,x,null) is not {} cost || cost.LifeLoss+(Can(c,Op.LifeX)?x:0)>=Bot.Life) continue;
+                    if(SpellPayment(side,c,null,false,x,null) is not {} cost || cost.LifeLoss+(Can(c,Op.LifeX)?x:0)>=side.Life) continue;
                     double loss(PracticeTable t)=>t.In(Field).Where(p=>Creature(p) && Health(p)<=x).Sum(Threat);
-                    double advantage=loss(You)-loss(Bot);
+                    double advantage=loss(enemy)-loss(side);
                     if(advantage>0) yield return new(c.Id,25+advantage-x*.1,"Affaiblir les créatures · X = "+x,Variable:x);
                 }
                 continue;
@@ -109,79 +115,79 @@ public sealed partial class TrainingMatch
             Instruction? mode=null;
             if(op.Plan is {Modal:true})
             {
-                mode=Variants(op).Where(m=>LegalMode(false,m)).MaxBy(m=>ModeValue(m.Plan!));
+                mode=Variants(op).Where(m=>LegalMode(human,m)).MaxBy(m=>ModeValue(m.Plan!,human));
                 if(mode==null || script.Has(Op.Tribute)) continue;
                 op=mode;
             }
             if(script.Has(Op.Tribute))
             {
-                var food=Sacrifices(Bot,c).Where(p=>!p.Commander && (op.Plan?.Steps[0].Search!=null || !p.Token && Power(p)>=2))
-                    .OrderByDescending(p=>stack.Any(i=>i.Human && i.Target==p.Id)).ThenBy(Threat).FirstOrDefault();
-                if(op.Plan?.Steps[0].Search!=null && food!=null && !HumanTurn && stack.Count==0)
+                var food=Sacrifices(side,c).Where(p=>!p.Commander && (op.Plan?.Steps[0].Search!=null || !p.Token && Power(p)>=2))
+                    .OrderByDescending(p=>stack.Any(i=>i.Human!=human && i.Target==p.Id)).ThenBy(Threat).FirstOrDefault();
+                if(op.Plan?.Steps[0].Search!=null && food!=null && !opposingTurn && stack.Count==0)
                     yield return new(c.Id,21,"Sacrifier une créature pour chercher un permanent.",Sacrifice:food.Id);
-                if(op.Plan?.Steps.Any(e=>e.Kind==EffectKind.Create)==true && food!=null && (stack.Any(i=>i.Human && i.Target==food.Id) ||
-                    !HumanTurn && Step==DuelStep.Main && stack.Count==0 && !HasEffect(food,EffectKind.ExtraLife) && !Listens(food,Signal.Gain)))
+                if(op.Plan?.Steps.Any(e=>e.Kind==EffectKind.Create)==true && food!=null && (stack.Any(i=>i.Human!=human && i.Target==food.Id) ||
+                    !opposingTurn && Step==DuelStep.Main && stack.Count==0 && !HasEffect(food,EffectKind.ExtraLife) && !Listens(food,Signal.Gain)))
                     yield return new(c.Id,18,"Convertir la force d’une créature en tokens.",Sacrifice:food.Id);
                 continue;
             }
             if(op.Code==Op.CounterAbility)
             {
-                if(stack.LastOrDefault() is {Spell:false,Human:true} ability)
+                if(stack.LastOrDefault() is {Spell:false} ability && ability.Human!=human)
                     yield return new(c.Id,62,"Répondre au trigger ou à l’activation.",ability.Key);
                 continue;
             }
             if(op.Code==Op.Counter)
             {
-                if(stack.LastOrDefault() is {Spell:true,Human:true} s && Targets(c).Any(t=>t.Id==s.Source.Id))
+                if(stack.LastOrDefault() is {Spell:true} s && s.Human!=human && Targets(c).Any(t=>t.Id==s.Source.Id))
                     yield return new(c.Id,65,"Empêcher la résolution du sort adverse.",s.Source.Id);
                 continue;
             }
             if(op.Plan is {} plan)
             {
-                if(plan.Steps.Where(e=>e.Kind==EffectKind.Lose && !e.Opposing).Sum(e=>e.Amount)+(payment?.LifeLoss??0)>=Bot.Life ||
-                    plan.Steps.Where(e=>e.Kind==EffectKind.Draw && !e.Opposing).Sum(e=>e.Amount)>Bot.Remaining) continue;
-                if(plan.Steps.Any(e=>e.Search is {LifeLoss:>0} search && search.LifeLoss+(payment?.LifeLoss??0)>=Bot.Life)) continue;
+                if(plan.Steps.Where(e=>e.Kind==EffectKind.Lose && !e.Opposing).Sum(e=>e.Amount)+(payment?.LifeLoss??0)>=side.Life ||
+                    plan.Steps.Where(e=>e.Kind==EffectKind.Draw && !e.Opposing).Sum(e=>e.Amount)>side.Remaining) continue;
+                if(plan.Steps.Any(e=>e.Search is {LifeLoss:>0} search && search.LifeLoss+(payment?.LifeLoss??0)>=side.Life)) continue;
                 Guid? target=null;
                 if(plan.Target!=Aim.None)
                 {
-                    var legal=ProgramTargets(false,plan,c);
+                    var legal=ProgramTargets(human,plan,c);
                     if(legal.Length==0) continue;
-                    var pick=PreferredTarget(plan,legal);
-                    if(pick.Id!=Self && (Bot.Find(pick.Id)!=null)!=Beneficial(plan.Steps.First(e=>e.Target!=Aim.None))) continue;
+                    var pick=PreferredTarget(plan,legal,human);
+                    if(pick.Id!=foe && (side.Find(pick.Id)!=null)!=Beneficial(plan.Steps.First(e=>e.Target!=Aim.None))) continue;
                     target=pick.Id;
                 }
-                else if(HumanTurn || stack.Count>0) continue;
-                double value=PlanValue(plan);
+                else if(opposingTurn || stack.Count>0) continue;
+                double value=PlanValue(plan,human:human);
                 if(value>0) yield return new(c.Id,16+value,"Effets et triggers attendus · "+plan.Summary(),target,Mode:mode);
                 continue;
             }
             if(op.Code==Op.AuraMana)
             {
-                if(Targets(c).FirstOrDefault(o=>Bot.Find(o.Id)!=null) is {} forest)
+                if(Targets(c).FirstOrDefault(o=>side.Find(o.Id)!=null) is {} forest)
                     yield return new(c.Id,23,"Enchanter une Forest pour produire davantage de mana.",forest.Id);
                 continue;
             }
             if(op.Code==Op.Suppress)
             {
-                if(attack.Count>0 && Step is DuelStep.Attack or DuelStep.Block && You.In(Field).Any(Creature))
-                    yield return new(c.Id,30,"Neutraliser les créatures adverses au combat.",Self);
+                if(attack.Count>0 && Step is DuelStep.Attack or DuelStep.Block && enemy.In(Field).Any(Creature))
+                    yield return new(c.Id,30,"Neutraliser les créatures adverses au combat.",foe);
                 continue;
             }
             if(NeedsTarget(c))
             {
                 foreach(var target in Targets(c))
                 {
-                    if(You.Find(target.Id) is not {Zone:Field} unit ||
+                    if(enemy.Find(target.Id) is not {Zone:Field} unit ||
                         op.Code!=Op.Exile && Has(unit,"Indestructible")) continue;
                     yield return new(c.Id,30+Threat(unit),"Retirer une menace visible avant le combat.",unit.Id);
                 }
                 continue;
             }
-            if(HumanTurn || stack.Count!=0) continue;
+            if(opposingTurn || stack.Count!=0) continue;
             if(script.Instructions.Any(i=>i.Plan!=null))
-                yield return new(c.Id,12+Threat(c)+script.Instructions.Where(i=>i.Plan!=null).Sum(i=>PlanValue(i.Plan!)),
+                yield return new(c.Id,12+Threat(c)+script.Instructions.Where(i=>i.Plan!=null).Sum(i=>PlanValue(i.Plan!,human:human)),
                     "Déployer les capacités reconnues et leurs synergies.");
-            else if(Strategy.Sacrifice && (Can(c,Op.Grow) || Listens(c,Signal.Sacrifice) || Can(c,Op.Feeder)))
+            else if((human?trainingProfile!:Strategy).Sacrifice && (Can(c,Op.Grow) || Listens(c,Signal.Sacrifice) || Can(c,Op.Feeder)))
                 yield return new(c.Id,27,"Associer un sacrifice à la pioche ou aux counters.");
             else if(Can(c,Op.Recover))
                 yield return new(c.Id,24,"Développer les options de jeu.");
@@ -190,7 +196,39 @@ public sealed partial class TrainingMatch
             else if(!r.Spell) yield return new(c.Id,2,"Déployer un permanent.");
         }
     }
-    public string? ForecastBot()=>TrainingAgent.Choose(BotLines()) is {} line?PlayableBy(Bot,line.Card)?.Copy.Name:null;
+    public string? ForecastBot()
+    {
+        var legal=BotLines().Take(256).OrderByDescending(l=>l.Score).ToArray();
+        var line=LearnedOpponent?PickFor(Bot,DuelPolicy.Trained(),legal):legal.FirstOrDefault();
+        return line==null?null:PlayableBy(Bot,line.Card)?.Copy.Name;
+    }
+    bool PlayLine(PracticeTable side,TrainingAgent.Line best)
+    {
+        if(PlayableBy(side,best.Card) is {} c)
+        {
+            var extras=best.Targets==null?ExtraCosts(side,c):new CastExtras(Targets:best.Targets);
+            if(Can(c,Op.ChooseBasic))
+            {
+                var colors=string.Concat(side.In(Field).Select(p=>Rules(p)?.Produces));
+                var need=string.Concat(CastCandidates(side).Select(p=>Rules(p)?.Cost));
+                var color="WUBRG".MaxBy(k=>need.Count(n=>n==k)*(colors.Contains(k)?1:4));
+                extras=new(BasicType:BasicTypes["WUBRG".IndexOf(color)]);
+            }
+            if(Can(c,Op.CopyCost))
+            {
+                var steps=SpellEffect(c).Plan!.Steps;
+                int loss=steps.Where(e=>e.Kind==EffectKind.Lose && !e.Opposing).Sum(e=>e.Amount);
+                int draw=steps.Where(e=>e.Kind==EffectKind.Draw && !e.Opposing).Sum(e=>e.Amount);
+                int budget=Math.Min(loss>0?(side.Life-1)/loss-1:int.MaxValue,draw>0?side.Remaining/draw-1:int.MaxValue);
+                var fodder=side.In(Field).Where(p=>Creature(p) && !p.Commander &&
+                    (p.Token || stack.Any(i=>i.Human!=(side==You) && i.Target==p.Id))).Take(Math.Max(0,budget)).Select(p=>p.Id).ToArray();
+                if(SpellPayment(side,c,null,false,0,null,new(Sacrifices:fodder))!=null) extras=new(Sacrifices:fodder);
+            }
+            var result=Play(side,c,0,0,best.Target,null,Can(c,Op.Shock) && side.Life>8,best.Reason,FreeCast(side,c),best.Sacrifice,best.Mode,best.Variable,extras);
+            return result=="" || Choice==Decision.Assistance;
+        }
+        return false;
+    }
     bool BotAction()
     {
         if(SplitLocked || stack.LastOrDefault() is {Human:false}) return false;
@@ -241,29 +279,7 @@ public sealed partial class TrainingMatch
             (ZoneGrants(You).Any(g=>g.Source.Zone==Graveyard) || stack.Any(i=>i.Human && i.Effect.Code is Op.BackTapped or Op.LandReturn or Op.UpkeepReturn or Op.Recover)))
             return ExileGraveyard(Bot,crypt.Id,true)=="";
         if(ChoosePlay(out var best)) return true;
-        if(best!=null && PlayableBy(Bot,best.Card) is {} c)
-        {
-            var extras=best.Targets==null?ExtraCosts(c):new CastExtras(Targets:best.Targets);
-            if(Can(c,Op.ChooseBasic))
-            {
-                var colors=string.Concat(Bot.In(Field).Select(p=>Rules(p)?.Produces));
-                var need=string.Concat(CastCandidates(Bot).Select(p=>Rules(p)?.Cost));
-                var color="WUBRG".MaxBy(k=>need.Count(n=>n==k)*(colors.Contains(k)?1:4));
-                extras=new(BasicType:BasicTypes["WUBRG".IndexOf(color)]);
-            }
-            if(Can(c,Op.CopyCost))
-            {
-                var steps=SpellEffect(c).Plan!.Steps;
-                int loss=steps.Where(e=>e.Kind==EffectKind.Lose && !e.Opposing).Sum(e=>e.Amount);
-                int draw=steps.Where(e=>e.Kind==EffectKind.Draw && !e.Opposing).Sum(e=>e.Amount);
-                int budget=Math.Min(loss>0?(Bot.Life-1)/loss-1:int.MaxValue,draw>0?Bot.Remaining/draw-1:int.MaxValue);
-                var fodder=Bot.In(Field).Where(p=>Creature(p) && !p.Commander &&
-                    (p.Token || stack.Any(i=>i.Human && i.Target==p.Id))).Take(Math.Max(0,budget)).Select(p=>p.Id).ToArray();
-                if(SpellPayment(Bot,c,null,false,0,null,new(Sacrifices:fodder))!=null) extras=new(Sacrifices:fodder);
-            }
-            var result=Play(Bot,c,0,0,best.Target,null,Can(c,Op.Shock) && Bot.Life>8,best.Reason,FreeCast(Bot,c),best.Sacrifice,best.Mode,best.Variable,extras);
-            return result=="" || Choice==Decision.Assistance;
-        }
+        if(best!=null) return PlayLine(Bot,best);
         var army=Bot.In(Field).Where(Creature).ToArray();
         if(army.FirstOrDefault(p=>Can(p,Op.Steep)) is {} steep && Payment(Bot,steep,ability:true,activation:"{1}")!=null &&
             army.FirstOrDefault(p=>p.Id!=steep.Id && !p.Commander &&

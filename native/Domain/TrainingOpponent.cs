@@ -9,6 +9,10 @@ public sealed record OpponentRequest(string Position,string[] Plays);
 public sealed partial class TrainingMatch
 {
     public bool LanguageOpponent {get;init;}
+    public bool LearnedOpponent {get;init;}
+    DuelPolicy? learned;
+    DuelPolicy? Ranking=>Simulation?secondPolicy:LearnedOpponent?learned??=DuelPolicy.Trained():null;
+    public int PolicyDecisions=>learned?.Decisions??0;
     public OpponentRequest? Thinking {get;private set;}
     TrainingAgent.Line[] candidates=[];
     Guid[][] attackOptions=[];
@@ -44,7 +48,13 @@ public sealed partial class TrainingMatch
             return false;
         }
         var legal=BotLines().Take(256).OrderByDescending(l=>l.Score).ToArray();
-        play=legal.FirstOrDefault();
+        play=Ranking is {} policy?PickFor(Bot,policy,legal):legal.FirstOrDefault();
+        if(!Simulation && LearnedOpponent && play!=null && legal.Length>1)
+        {
+            int pick=Array.IndexOf(legal,play);
+            (legal[0],legal[pick])=(legal[pick],legal[0]);
+            play=play with {Reason="Autojeu · "+play.Reason};
+        }
         if(!LanguageOpponent || legal.Length<2 || ModelFallbacks>=3) return false;
         // Equivalent copies of one basic land must not crowd other actions out.
         var choices=legal
@@ -59,7 +69,8 @@ public sealed partial class TrainingMatch
     string Position()
     {
         string hand=string.Join(", ",Bot.In(Hand).Select(c=>c.Copy.Name+" "+Rules(c)?.Cost));
-        return $"Turn {turn} {Phase}, {(HumanTurn?"opponent":"your")} turn. Your mana {Resources(false)}.\n"+
+        string strategy=LearnedOpponent && CommanderShare>=.5?"Prioritize supported commander attacks and evasion. ":"";
+        return strategy+$"Turn {turn} {Phase}, {(HumanTurn?"opponent":"your")} turn. Your mana {Resources(false)}.\n"+
             $"You: {View(Bot)}\nYour hand: {Clip(hand,400)}\nOpponent: {View(You)}\n"+
             $"Stack: {Clip(string.Join(", ",stack.Select(s=>s.Source.Copy.Name)),180)}";
     }
@@ -135,7 +146,7 @@ public sealed partial class TrainingMatch
         {
             ModelFallbacks++;
             Trace("IA locale · relais tactique",detail:ModelFallbacks>=3?"Modèle suspendu pour cette manche.":"Réponse absente ou non valide.");
-            chosenLine=TrainingAgent.Choose(legal);
+            chosenLine=Ranking is {} policy?PickFor(Bot,policy,legal.OrderByDescending(l=>l.Score).ToArray()):TrainingAgent.Choose(legal);
         }
         bool acted=chosenLine!=null && BotAction();
         chosenLine=null;

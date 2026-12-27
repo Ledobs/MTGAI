@@ -4,6 +4,7 @@ namespace DeckLab.Domain;
 
 public enum DuelStep { Opening, Untap, Upkeep, Draw, Main, Combat, Attack, Block, FirstStrike, Damage, EndCombat, Second, End, Cleanup, Result }
 public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn, ProgramMode, ProgramTarget, ProgramOption, Search, Inspect, OptionalSacrifice, SearchOffer, CounterPayment, PlayerSacrifice, AuraColor, LoyaltySacrifice, PrepareTarget, CopyGrave, CopyTarget, Thinking }
+public record DrawEvent(int Turn,bool ActiveHuman,bool RecipientHuman,bool TurnDraw,string Source);
 public record DuelEvent(string Key,params object[] Args)
 {
     public int DecisionId {get;init;}
@@ -12,6 +13,7 @@ public record DuelEvent(string Key,params object[] Args)
     public string Oracle {get;init;}="";
     public string Tactic {get;init;}="";
     public string Context {get;init;}="";
+    public DrawEvent? Draw {get;init;}
     public DuelFacts? Facts {get;init;}
 }
 public record StackItem(bool Human,PlayCard Source,Instruction Effect,Guid? Target=null,bool Spell=false,
@@ -56,6 +58,13 @@ public sealed partial class TrainingMatch
     public HashSet<DuelStep> Stops {get;}=[];
     public bool StopAll {get;set;}
     public bool AutoPass {get;set;}=true;
+    public bool PauseAfterResolution {get;set;}
+    public bool SkipNormalDraw=>turn==1 || PlayerEffects(Active,EffectKind.SkipDrawStep).Any();
+    public void GuideTurns()
+    {
+        Stops.UnionWith([DuelStep.Upkeep,DuelStep.Draw]);
+        PauseAfterResolution=true;
+    }
     public string Problem {get;private set;}="";
     public string LastReason {get;private set;}="";
     public bool FreeCast(PracticeTable owner,PlayCard card)=>Can(card,Op.FreeCommander) && owner.In(Field).Any(c=>c.Commander);
@@ -140,21 +149,26 @@ public sealed partial class TrainingMatch
         DuelStep.Cleanup=>"Cleanup",_=>"Bilan"};
     public string Phase=>StepName(Step);
     public string Status=>$"T{turn} · {Who(HumanTurn)} · {Phase} · {You.Life}/{Bot.Life} PV · Stack {stack.Count(i=>!i.Waiting)} · {Mode}";
-    void Note(string key,params object[] args)=>log.Add(new(key,args){DecisionId=current,Context=Status,Facts=Capture()});
-    void Trace(string text,string rule="",string detail="",string oracle="",string tactic="",StackItem? action=null,bool? payer=null)=>
-        log.Add(new("Trace",text){DecisionId=current,Context=Status,Rule=rule,Detail=detail,Oracle=oracle,Tactic=tactic,
-            Facts=Capture(action,payer)});
+    void Note(string key,params object[] args)
+    {
+        if(!Simulation || Step==DuelStep.Result) log.Add(new(key,args){DecisionId=current,Context=Status,Facts=Simulation?null:Capture()});
+    }
+    void Trace(string text,string rule="",string detail="",string oracle="",string tactic="",StackItem? action=null,bool? payer=null,DrawEvent? draw=null)
+    {
+        if(!Simulation || Step==DuelStep.Result) log.Add(new("Trace",text){DecisionId=current,Context=Status,Rule=rule,Detail=detail,Oracle=oracle,Tactic=tactic,
+            Draw=draw,Facts=Simulation?null:Capture(action,payer)});
+    }
     string Refuse(string reason,string rule,string detail="")
     {
         LastReason=detail;
-        log.Add(new("Refused",reason){Rule=rule,Detail=detail,Context=Status,DecisionId=current,Facts=Capture()});
+        log.Add(new("Refused",reason){Rule=rule,Detail=detail,Context=Status,DecisionId=current,Facts=Simulation?null:Capture()});
         return reason;
     }
     void Start(bool first)
     {
         humanFirst=HumanTurn=first;
         GameNumber++;
-        ModelDecisions=ModelFallbacks=0;Thinking=null;candidates=[];attackOptions=[];chosenLine=null;
+        learned=null;ModelDecisions=ModelFallbacks=0;Thinking=null;candidates=[];attackOptions=[];chosenLine=null;
         Bot=opponent.Deal(index,Life,unchecked(Seed+GameNumber-1));
         You=player.Deal(index,Life,unchecked(Seed+GameNumber-1+100003));
         flashTurn.Clear();untapUsed.Clear();blessings.Clear();emblems.Clear();delayed.Clear();attackedWalkers.Clear();

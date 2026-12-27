@@ -39,9 +39,13 @@ public partial class PlayDesk
             if(mode=="60") player=other=TrainingLibrary.Included.First(d=>d.Fits(false));
             if(mode=="zones")
                 player=player with {Lines=lines.Select(l=>l.Name=="Culling the Weak"?l with {Name="Eternal Scourge",Code="",Number=""}:l).ToArray()};
+            if(mode=="draw24") other=new TrainingDeck("Étape de pioche · test","Commander",[
+                new DeckLine("Commercial District",99,"","","nonfoil",DeckZone.Main),
+                lines[0] with {Name="Etali, Primal Conqueror",Code="",Number=""}]);
             bool randomAI=mode=="random-ai";
             if(randomAI) other=TrainingLibrary.RandomPublic(TrainingLibrary.Included,d=>d.Fits(true) && d.Missing(data.Cards).Length==0,1)!;
-            var m=new TrainingMatch(player,other,data.Cards,mode=="60"?20:40,false,!randomAI && mode is not ("rog" or "draw"),randomAI?1:52080){LanguageOpponent=randomAI};
+            var m=new TrainingMatch(player,other,data.Cards,mode=="60"?20:40,false,!randomAI && mode is not ("rog" or "draw" or "draw24"),randomAI?1:52080){LanguageOpponent=randomAI,LearnedOpponent=randomAI || mode=="draw24"};
+            if(mode=="draw24") m.GuideTurns();
             if(mode=="zones")
             {
                 var t=m.You;

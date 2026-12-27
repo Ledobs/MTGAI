@@ -42,33 +42,36 @@ public sealed partial class TrainingMatch
     bool Lethal(PlayCard from,PlayCard to)=>!ProtectedFrom(to,from) && Power(from)>0 && (Has(from,"Deathtouch") || Power(from)>=Health(to));
     void AutoAttack()
     {
-        var army=Bot.In(Field).Where(c=>Ready(c) && Power(c)>0).OrderByDescending(Threat).ToArray();
-        var defense=You.In(Field).Where(c=>Creature(c) && !c.Tapped).ToArray();
+        var army=Active.In(Field).Where(c=>Ready(c) && Power(c)>0).OrderByDescending(Threat).ToArray();
+        var defense=Side(!HumanTurn).In(Field).Where(c=>Creature(c) && !c.Tapped).ToArray();
         foreach(var c in army)
         {
             bool bad=defense.Any(d=>CanBlock(d,c) && Lethal(d,c) && !Lethal(c,d));
-            if(bad && army.Length<=defense.Length && You.Life>Power(c)) continue;
-            if(!Has(c,"Vigilance") && Bot.Life<=defense.Sum(Power) && attack.Count==army.Length-1 &&
-                army.Sum(Power)<You.Life && defense.Length>0) continue;
+            if(bad && army.Length<=defense.Length && Side(!HumanTurn).Life>Power(c)) continue;
+            if(!Has(c,"Vigilance") && Active.Life<=defense.Sum(Power) && attack.Count==army.Length-1 &&
+                army.Sum(Power)<Side(!HumanTurn).Life && defense.Length>0) continue;
             attack.Add(c.Id);
-            if(You.Life>army.Sum(Power) && DefendingWalkers.OrderByDescending(w=>w.Loyalty).FirstOrDefault(w=>
-                w.Loyalty>attackedWalkers.Where(k=>k.Value.Id==w.Id).Sum(k=>Power(Bot.Find(k.Key)!))) is {} walker)
+            if(Side(!HumanTurn).Life>army.Sum(Power) && DefendingWalkers.OrderByDescending(w=>w.Loyalty).FirstOrDefault(w=>
+                w.Loyalty>attackedWalkers.Where(k=>k.Value.Id==w.Id).Sum(k=>Power(Active.Find(k.Key)!))) is {} walker)
                 attackedWalkers[c.Id]=(walker.Id,walker.Instance);
         }
+        if(army.Length>0 && attackedWalkers.Count==0 && !Side(!HumanTurn).In(Field).Any(p=>Can(p,Op.AttackTax)) &&
+            (HumanTurn?firstPolicy:Ranking) is {} policy)
+            RankAttack(army,defense,policy);
     }
     void AutoBlock()
     {
-        var defenders=Bot.In(Field).Where(c=>Creature(c) && !c.Tapped).ToList();
-        foreach(var a in You.In(Field).Where(c=>attack.Contains(c.Id)).OrderByDescending(Threat))
+        var defenders=Side(!HumanTurn).In(Field).Where(c=>Creature(c) && !c.Tapped).ToList();
+        foreach(var a in Active.In(Field).Where(c=>attack.Contains(c.Id)).OrderByDescending(Threat))
         {
             var options=defenders.Where(d=>CanBlock(d,a)).OrderByDescending(d=>!Lethal(a,d))
                 .ThenByDescending(d=>Lethal(d,a)).ThenBy(Threat).ToArray();
             int count=Has(a,"Menace")?2:1;
             if(options.Length<count) continue;
-            bool lethal=attack.Sum(id=>Power(You.Find(id)!))>=Bot.Life || CommanderDamage(a)+Power(a)>=21;
+            bool lethal=attack.Sum(id=>Power(Active.Find(id)!))>=Side(!HumanTurn).Life || CommanderDamage(a)+Power(a)>=21;
             if(count==1 && !Lethal(options[0],a) && options.Length>1 && Power(options[0])+Power(options[1])>=Health(a))
                 count=2;
-            if(count==1 && Lethal(a,options[0]) && !Lethal(options[0],a) && Bot.Life>Power(a)+6 && !lethal) continue;
+            if(count==1 && Lethal(a,options[0]) && !Lethal(options[0],a) && Side(!HumanTurn).Life>Power(a)+6 && !lethal) continue;
             foreach(var d in options.Take(count)){blocks[d.Id]=a.Id;defenders.Remove(d);}
         }
     }

@@ -80,7 +80,7 @@ public sealed partial class TrainingMatch
         if(victim!=null)
         {
             Leave(owner,victim,sacrifice:true);
-            Gain(owner,1);DrawOne(owner);
+            Gain(owner,1);DrawOne(owner,item);
         }
         Trace(item.Source.Copy.Name+(victim==null?" · aucun sacrifice":" · Gain 1 life · Draw 1"),"608.2c",oracle:item.Effect.Clause,action:item);
     }

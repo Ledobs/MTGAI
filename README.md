@@ -1,4 +1,4 @@
-# Replenish · Windows 0.23.0 et Android 0.5.1
+# Replenish · Windows 0.24.0 et Android 0.5.1
 
 Replenish permet de gérer une collection de Magic: The Gathering, de classer les cartes dans des cartables, de suivre leur valeur en dollars canadiens et d’analyser des decks. La version Windows propose aussi un plateau manuel et des duels d’entraînement contre une IA.
 
@@ -13,7 +13,11 @@ pwsh -NoProfile -File .\native\DeckLab.ps1 windows
 
 En Commander, **Moxfield · adversaire aléatoire** tire une liste compatible dans les résultats directs autorisés ou les archives publiques. L’aperçu identifie la provenance et le nombre de clauses interprétées. Une graine reproduit le tirage si le groupe de listes reste identique.
 
-**Qwen local** compare les coups proposés par le moteur. Le journal indique le nombre de décisions et de relais tactiques. Le modèle reçoit sa main, des éléments publics du plateau et jusqu’à huit propositions. Le moteur vérifie à nouveau le coup choisi. Les combats, les actions forcées et une partie des choix utilisent la stratégie existante. **Tactique rapide** reste disponible sans téléchargement.
+**Autojeu · stratégie locale** est le choix par défaut. Les deux camps utilisent le même classement des coups pendant les simulations. Les poids issus des parties sont intégrés à la version Windows. Le [bilan de l’entraînement](native/Tools/SelfPlay/README.md) présente les résultats et les limites. **Tactique classique** conserve les choix du moteur sans ce modèle.
+
+**Autojeu + Qwen local** permet au modèle de langue de comparer les propositions. Le journal distingue les comparaisons de coups, les décisions de Qwen et les relais tactiques. Qwen reçoit sa main, des éléments publics et jusqu’à huit propositions. Le moteur vérifie à nouveau le coup choisi.
+
+Par défaut, le duel s’arrête à l’entretien, à l’étape de pioche et après la résolution du sommet de la pile. **Arrêts** permet d’ajuster ces pauses. Le journal distingue la pioche du joueur actif et les effets qui font piocher, même pendant le tour adverse.
 
 Pour installer le modèle sur un autre PC Windows x64, lance `pwsh -File .\native\Tools\Semantics\Install-Opponent.ps1`. Le téléchargement initial fait environ 1,14 Go. Le [guide des modèles](native/Tools/Semantics/README.md) décrit l’entraînement, les limites et les tests.
 

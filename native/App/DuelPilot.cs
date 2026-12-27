@@ -11,7 +11,8 @@ internal sealed class DuelPilot(TrainingMatch m)
     public int Actions {get;private set;}
     public void Step()
     {
-        if(++Actions>800) throw new InvalidOperationException("Limite de décisions · "+m.Status);
+        if(++Actions>(m.Simulation?1800:800)) throw new InvalidOperationException("Limite de décisions · "+m.Status);
+        if(m.SimulateSeat()) return;
         var you=m.You;
         var field=you.In(Field);
         static void Check(string error)
@@ -21,6 +22,8 @@ internal sealed class DuelPilot(TrainingMatch m)
         switch(m.Choice)
         {
             case Decision.None: break;
+            case Decision.Thinking:throw new InvalidOperationException("Wait for the opponent.");
+            case Decision.CopyGrave: m.ChooseGraveCopy(m.GraveModels.Where(m.CanCopyModel).MaxBy(m.Power)?.Id);return;
             case Decision.CopyTarget: Check(m.RetargetCopy());return;
             case Decision.Commander: m.ReturnCommander(true);return;
             case Decision.Artist: m.ArtistTarget(false);return;

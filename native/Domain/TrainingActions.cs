@@ -275,7 +275,7 @@ public sealed partial class TrainingMatch
                 if(item.Human) humanPool+=mana;else botPool+=mana;
                 Trace(Who(item.Human)+" · Mana Pool +"+mana,"106.4",oracle:item.Effect.Clause);
                 break;
-            case Op.BlackDraw: DrawOne(t);break;
+            case Op.BlackDraw: DrawOne(t,item);break;
             case Op.UpkeepDamage: Lose(other,1);Gain(t,1);break;
             case Op.Steep:
                 if(t.Find(c.Id) is {Zone:Field} current && current.Instance==c.Instance) t.Boost(c.Id,item.Amount);

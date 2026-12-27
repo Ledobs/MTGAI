@@ -32,9 +32,11 @@ public partial class PlayDesk
             m.Step==DuelStep.Opening?"Garder cette main":
             m.Declaring && m.Step==DuelStep.Attack?$"Confirmer {m.Attackers.Count} attaquant(s)":
             m.Declaring?m.Blocks.Count==0?"Ne pas bloquer":"Confirmer les blocs":
-            m.StackItems.Count>0?"Pass Priority":m.HumanTurn && m.Step==DuelStep.Second?"To End Step":
+            m.StackItems.Count>0?"Pass Priority":
+            m.Step==DuelStep.Upkeep?(m.SkipNormalDraw?"Vers la phase principale":m.HumanTurn?"Vers ta pioche":"Vers la pioche IA"):
+            m.Step==DuelStep.Draw?"Vers la phase principale":m.HumanTurn && m.Step==DuelStep.Second?"To End Step":
             m.HumanTurn && m.Step==DuelStep.Main?"To Combat":"Pass Priority");
-        Title.Text=$"{m.Mode} · T{m.Turn} · {(m.HumanTurn?"Toi":"IA")}   |   Priority · {(m.Priority?"toi":"—")}   |   {m.Wins} – {m.Losses}";
+        Title.Text=$"{m.Mode} · T{m.Turn} · {(m.HumanTurn?"Ton tour":"Tour IA")}   |   Priorité · {(m.Priority?"toi":"—")}   |   {m.Wins} – {m.Losses}";
         ToolTipProperties.SetText(Advance,m.Priority?
             "Pass Priority · tu ne réponds pas. Si les deux joueurs passent, seul le sommet de la Stack se résout. Si elle est vide, le jeu avance.":Advance.Text);
         Timeline.Clear();Timeline.ColumnDefinitions.Clear();
@@ -167,6 +169,10 @@ public partial class PlayDesk
             _ when match.StackItems.LastOrDefault() is {} head=>"Stack · "+(head.Human?"Toi":"IA")+" · "+head.Source.Copy.Name+" · "+TrainingMatch.EffectLabel(head)+
                 (match.BotPassed?"   |   L’IA a passé. Réponds ou appuie sur N pour résoudre ce seul élément.":"   |   Réponds ou appuie sur N. Si l’IA passe aussi, seul cet élément se résout."),
             _ when match.Declaring=>match.Step==DuelStep.Attack?"Clique sur les attaquants, puis confirme.":"Choisis un attaquant puis un ou plusieurs bloqueurs.",
+            DuelStep.Upkeep=>$"Tour {match.Turn} · "+(match.HumanTurn?"Ton entretien":"Entretien de l’IA")+
+                (match.SkipNormalDraw?" · Étape de pioche sautée.":match.HumanTurn?" · Après les passes, tu piocheras sauf effet contraire.":" · La prochaine pioche normale est celle de l’IA."),
+            DuelStep.Draw=>$"Tour {match.Turn} · "+(match.HumanTurn?"Ton étape de pioche":"Étape de pioche de l’IA")+
+                (match.Log.Any(e=>e.Draw is {TurnDraw:true} d && d.Turn==match.Turn)?" · Pioche normale effectuée.":" · Pioche empêchée ou remplacée."),
             DuelStep.Main or DuelStep.Second when match.HumanTurn=>M("Hint"+match.Step),
             _=>match.Phase+" · Stack vide · N pour laisser le jeu avancer si l’IA passe aussi." };
         var prompt=TextLine(message.Length>0?message:hint,14,message.Length>0?"#FFBA8C":"#91EFD7");
@@ -197,8 +203,11 @@ public partial class PlayDesk
         if(match.Step==DuelStep.Result)
         {
             if(match.Complete)
+            {
                 duel=new(match.Player,match.Opponent,analysis.Cards,
-                    match.Life,match.Target==2,Random.Shared.Next(2)==0,strict:match.Strict,format:match.Format,practice:true){LanguageOpponent=match.LanguageOpponent};
+                    match.Life,match.Target==2,Random.Shared.Next(2)==0,strict:match.Strict,format:match.Format,practice:true){LearnedOpponent=match.LearnedOpponent,LanguageOpponent=match.LanguageOpponent,PauseAfterResolution=match.PauseAfterResolution};
+                duel.Stops.UnionWith(match.Stops);
+            }
             else
             {
                 bool first=match.Log.Last().Key=="Loss";

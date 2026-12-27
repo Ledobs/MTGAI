@@ -678,6 +678,7 @@ public partial class PlayDesk
             void Show()=>b.Text=(enabled()?"✓ ":"")+label;
             b.Clicked+=(_,_)=>{change();Show();};Show();body.Add(b);
         }
+        Toggle("Rendre la priorité après la résolution du sommet",()=>m.PauseAfterResolution,()=>m.PauseAfterResolution=!m.PauseAfterResolution);
         Toggle("Arrêter à chaque Priority",()=>m.StopAll,()=>m.StopAll=!m.StopAll);
         foreach(var step in Enum.GetValues<DuelStep>().Where(s=>s>DuelStep.Untap && s<DuelStep.Cleanup))
             Toggle(stages[(int)step],()=>m.Stops.Contains(step),()=>{if(!m.Stops.Remove(step))m.Stops.Add(step);});

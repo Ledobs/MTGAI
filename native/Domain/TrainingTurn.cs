@@ -15,6 +15,7 @@ public sealed partial class TrainingMatch
         // Passing on one's own cast and its automatic consequences belong to that cast.
         if(stack.Count==0 || undo.LastOrDefault()?.Card==null || !stack.Any(i=>i.Human && i.Source.Id==undo[^1].Card))
             Remember(Step==DuelStep.Opening?"la main de départ":declaring?"la déclaration · "+Phase:"le passage · "+Phase);
+        bool resolved=false;
         if(Step==DuelStep.Opening)
         {
             Trace("Main gardée · "+You.Hand.Count+" cartes","103.5");
@@ -25,25 +26,29 @@ public sealed partial class TrainingMatch
             declaring=false;
             if(Step==DuelStep.Attack) Declare();else ConfirmBlocks();
         }
-        else Pass();
-        Pump();
+        else resolved=Pass();
+        Pump(resolved && PauseAfterResolution);
         return "";
     }
-    void Pass()
+    bool Pass()
     {
-        if(!botPassed && BotAction()) return;
+        if(!botPassed && BotAction()) return false;
         botPassed=false;
         if(stack.Count>0)
         {
+            if(stack[^1].Waiting || resume!=null || Choice!=Decision.None)
+                throw new InvalidOperationException("Stack has an unresolved selection.");
+            if(Simulation) SimulatedResolutions++;
             resolving=true;
             try { ResolveTop(); }
             finally { resolving=false; }
+            return true;
         }
-        else NextStep();
+        NextStep();return false;
     }
     // At every return the human has a decision, priority or a result. The agent has passed
     // when it received priority first. No async continuation can outlive an undo.
-    void Pump()
+    void Pump(bool stopAfterResolution=false)
     {
         while(Step!=DuelStep.Result && Choice==Decision.None)
         {
@@ -58,7 +63,7 @@ public sealed partial class TrainingMatch
                 if(BotAction()) continue;
                 botPassed=true;
             }
-            if(stack.Count>0 || StopAll || Stops.Contains(Step) || !AutoPass ||
+            if(stopAfterResolution || stack.Count>0 || StopAll || Stops.Contains(Step) || !AutoPass ||
                 HumanTurn && Step is DuelStep.Main or DuelStep.Second || CanRespond()) return;
             Pass();
         }
@@ -76,6 +81,8 @@ public sealed partial class TrainingMatch
     }
     void NextStep()
     {
+        if(stack.Count!=0 || resume!=null || Choice!=Decision.None || resolving || declaring)
+            throw new InvalidOperationException("Pending action at a phase boundary.");
         botPassed=false;humanPool=botPool="";
         if(Step==DuelStep.Cleanup)
         {
@@ -86,7 +93,7 @@ public sealed partial class TrainingMatch
         if(Step==DuelStep.Upkeep && turn==1) Trace(Who(HumanTurn)+" · première Draw Step sautée en duel","103.8a");
         Step=Step switch
         {
-            DuelStep.Upkeep when turn==1 || PlayerEffects(Active,EffectKind.SkipDrawStep).Any()=>DuelStep.Main,
+            DuelStep.Upkeep when SkipNormalDraw=>DuelStep.Main,
             DuelStep.Attack when attack.Count==0=>DuelStep.EndCombat,
             DuelStep.Block when !HasInitiative()=>DuelStep.Damage,
             _=>Step+1
@@ -99,7 +106,8 @@ public sealed partial class TrainingMatch
         {
             case DuelStep.Upkeep: Upkeep();break;
             case DuelStep.Draw:
-                DrawOne(Active);
+                if(Simulation) SimulatedDrawSteps++;
+                DrawOne(Active,null);
                 if(Step!=DuelStep.Result)
                 {
                     Emit(Signal.DrawStep,Active);
@@ -142,8 +150,13 @@ public sealed partial class TrainingMatch
         Trace(Who(item.Human)+" · trigger en attente · "+item.Source.Copy.Name+" · "+EffectLabel(item),"603.3 · 113.7a",oracle:item.Effect.Clause,action:item);
     }
 
-    void DrawOne(PracticeTable owner)
+    // A null source is reserved for the normal turn-based action (CR 504.1).
+    // Every other draw must identify its resolving spell or ability.
+    void DrawOne(PracticeTable owner,StackItem? source)
     {
+        bool turnDraw=source==null;
+        if(turnDraw && (Step!=DuelStep.Draw || owner!=Active || stack.Count!=0 || resolving))
+            throw new InvalidOperationException("Draw step outside active player priority.");
         bool human=owner==You;
         if(PlayerEffects(owner,EffectKind.DrawLimit).Any(e=>(human?humanDraws:botDraws)>=e.Amount))
         {
@@ -157,7 +170,10 @@ public sealed partial class TrainingMatch
         owner.Draw();
         if(human) humanDraws++; else botDraws++;
         exposure++;drawn.Add((card.Id,owner.Find(card.Id)!.Instance));
-        Trace(Who(human)+" · une carte piochée","121.1 · 121.2");
+        string cause=source?.Source.Copy.Name??"étape de pioche";
+        Trace($"T{Turn} · {Who(human)} · une carte piochée · {cause}","121.1 · 121.2",
+            turnDraw?"Pioche normale du joueur actif.":"Effet de "+cause,oracle:source?.Effect.Clause??"",
+            draw:new(Turn,HumanTurn,human,turnDraw,cause));
         Emit(Signal.Draw,owner,amount:human?humanDraws:botDraws);
     }
 }

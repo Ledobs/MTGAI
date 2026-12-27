@@ -77,62 +77,69 @@ public sealed partial class TrainingMatch
 
     static bool Beneficial(Effect e)=>e.Kind is EffectKind.Counter or EffectKind.Untap or EffectKind.Return or EffectKind.Reanimate or EffectKind.Regenerate ||
         e.Kind==EffectKind.GrantTurn && e.Keyword!="can't block" && e.Amount>=0 && e.Toughness>=0;
-    double ModeValue(OraclePlan plan)
+    double ModeValue(OraclePlan plan,bool human=false)
     {
-        if(plan.Target==Aim.None) return PlanValue(plan);
-        var targets=ProgramTargets(false,plan);
+        var side=Side(human);
+        var foe=human?Rival:Self;
+        if(plan.Target==Aim.None) return PlanValue(plan,human:human);
+        var targets=ProgramTargets(human,plan);
         if(targets.Length==0) return double.NegativeInfinity;
-        var pick=PreferredTarget(plan,targets);
+        var pick=PreferredTarget(plan,targets,human);
         var action=plan.Steps.First(e=>e.Target!=Aim.None);
-        return PlanValue(plan)-(pick.Id!=Self && (Bot.Find(pick.Id)!=null)!=Beneficial(action)?100:0);
+        return PlanValue(plan,human:human)-(pick.Id!=foe && (side.Find(pick.Id)!=null)!=Beneficial(action)?100:0);
     }
-    TargetOption PreferredTarget(OraclePlan p,TargetOption[] options)
+    TargetOption PreferredTarget(OraclePlan p,TargetOption[] options,bool human=false)
     {
+        var side=Side(human);
+        var enemy=Side(!human);
+        var foe=human?Rival:Self;
         var action=p.Steps.First(e=>e.Target!=Aim.None);
         double Score(TargetOption option)
         {
             var id=option.Id;
-            if(id==Self) return action.Kind==EffectKind.Damage && action.Amount>=You.Life?1000:4;
-            if(id==Rival) return -100;
+            if(id==foe) return action.Kind==EffectKind.Damage && action.Amount>=enemy.Life?1000:4;
+            if(id==(human?Self:Rival)) return -100;
             var c=Find(id)!;
             double weight=Threat(c)+3;
             if(action.Kind==EffectKind.Destroy && Has(c,"Indestructible")) weight=0;
             if(action.Kind==EffectKind.Damage && action.Amount+wounds.GetValueOrDefault(id)<Health(c)) weight=1;
-            return (Bot.Find(id)!=null)==Beneficial(action)?weight:-weight;
+            return (side.Find(id)!=null)==Beneficial(action)?weight:-weight;
         }
         return options.MaxBy(Score)!;
     }
 
     // Estimate follow-up triggers on the public battlefield. No library order or human hand enters this search.
-    double PlanValue(OraclePlan plan,int depth=0)
+    double PlanValue(OraclePlan plan,int depth=0,bool human=false)
     {
-        if(plan.Modal) return plan.Modes.Max(p=>PlanValue(p,depth));
+        var side=Side(human);
+        var enemy=Side(!human);
+        if(plan.Modal) return plan.Modes.Max(p=>PlanValue(p,depth,human));
         double score=plan.Copy==null?0:8;
         foreach(var e in plan.Steps)
         {
             score+=e.Kind switch {
-                EffectKind.Discard=>e.Opposing?Math.Min(You.Hand.Count,e.Amount)*3:-Math.Min(Bot.Hand.Count,e.Amount)*2,
-                EffectKind.Search=>You.In(Field).Any(c=>HasEffect(c,EffectKind.ExileFound))?-15:7,
+                EffectKind.Discard=>e.Opposing?Math.Min(enemy.Hand.Count,e.Amount)*3:-Math.Min(side.Hand.Count,e.Amount)*2,
+                EffectKind.Search=>enemy.In(Field).Any(c=>HasEffect(c,EffectKind.ExileFound))?-15:7,
                 EffectKind.Scry or EffectKind.Surveil or EffectKind.Reorder=>1+e.Amount,
-                EffectKind.Proliferate=>Bot.In(Field).Count(c=>c.Counters>0)*3,
-                EffectKind.GrantTurn=>e.Target==Aim.None?Bot.In(Field).Count(Creature)*2:3,
-                EffectKind.Gain=>e.Amount*(e.Opposing?-1:Bot.Life<10?2:1),
+                EffectKind.Proliferate=>side.In(Field).Count(c=>c.Counters>0)*3,
+                EffectKind.GrantTurn=>e.Target==Aim.None?side.In(Field).Count(Creature)*2:3,
+                EffectKind.Gain=>e.Amount*(e.Opposing?-1:side.Life<10?2:1),
                 EffectKind.Lose=>e.Opposing?e.Amount*2:-e.Amount,
                 EffectKind.Draw=>e.Amount*(e.Opposing?-4:4),EffectKind.Create=>e.Amount*(e.Token!.CardType=="Artifact"?3:e.Token.Power*2+e.Token.Toughness),
                 EffectKind.Damage=>e.Amount*2,EffectKind.Destroy or EffectKind.Exile=>9,
-                EffectKind.TeamCounters=>Bot.In(Field).Count(Creature)*2,EffectKind.Regenerate=>0,
+                EffectKind.TeamCounters=>side.In(Field).Count(Creature)*2,EffectKind.Regenerate=>0,
                 EffectKind.Counter=>e.Amount*3,EffectKind.Return or EffectKind.Reanimate=>5,EffectKind.Mill=>0,
-                EffectKind.Raise or EffectKind.Grant=>Bot.In(Field).Count(Creature)*2,_=>1};
+                EffectKind.Raise or EffectKind.Grant=>side.In(Field).Count(Creature)*2,_=>1};
             if(depth>=2) continue;
             var next=e.Kind switch {EffectKind.Gain=>Signal.Gain,EffectKind.Draw=>Signal.Draw,
                 EffectKind.Create=>Signal.Enter,EffectKind.Lose=>Signal.Loss,_=>Signal.Static};
             if(next==Signal.Static) continue;
-            foreach(var watcher in Bot.In(Field))
+            foreach(var watcher in side.In(Field))
                 foreach(var a in Abilities(watcher))
                     if(a.Plan is {} child && child.Event==next && child.Filter.Subject!=Subject.Source &&
                         (child.Whose==Relation.Either || (child.Whose==Relation.Opponent)==e.Opposing) &&
-                        Satisfies(Bot,watcher,child))
-                        score+=Math.Min(8,PlanValue(child,depth+1)*.6);
+                        Satisfies(side,watcher,child))
+                        score+=Math.Min(8,PlanValue(child,depth+1,human)*.6);
         }
         return score;
     }

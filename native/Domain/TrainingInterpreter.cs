@@ -274,7 +274,7 @@ public sealed partial class TrainingMatch
                 var loser=e.Opposing?other:owner;
                 Lose(loser,n);Trace(Who(loser==You)+" · −"+n+" PV · "+source.Copy.Name,"119.3");break;
             case EffectKind.Draw:
-                for(int k=0;k<n && Step!=DuelStep.Result;k++) DrawOne(e.Target==Aim.Player?Side(id==Self):e.ActivePlayer?Active:e.Opposing?other:owner);
+                for(int k=0;k<n && Step!=DuelStep.Result;k++) DrawOne(e.Target==Aim.Player?Side(id==Self):e.ActivePlayer?Active:e.Opposing?other:owner,item);
                 break;
             case EffectKind.Mill:
                 var mill=e.Opposing?other:owner;

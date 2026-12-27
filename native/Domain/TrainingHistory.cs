@@ -28,6 +28,7 @@ public sealed partial class TrainingMatch
     }
     void Remember(string name,Guid? card=null)
     {
+        if(Simulation) return;
         redo.Clear();
         undo.Add(new(++serial,name,card,Save()));
         current=serial;
