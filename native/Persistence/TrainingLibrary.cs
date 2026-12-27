@@ -54,8 +54,16 @@ public static class TrainingLibrary
         }
         return pool.ToArray();
     }
+    // Pick after filtering so every eligible public list has an equal chance.
+    public static TrainingDeck? RandomPublic(IEnumerable<TrainingDeck> pool,Func<TrainingDeck,bool> eligible,int? seed=null)
+    {
+        var items=pool.Where(d=>d.Source is "Moxfield" or "Moxfield API" && eligible(d))
+            .DistinctBy(d=>d.PublicId??d.Name).OrderBy(d=>d.PublicId??d.Name,StringComparer.Ordinal).ToArray();
+        return items.Length==0?null:items[(seed is int n?new Random(n):Random.Shared).Next(items.Length)];
+    }
+
     // An assigned read-only agent is optional. Never use the player's browser session.
-    public static async Task<TrainingDeck?> Live(string agent,string format,CancellationToken ct)
+    public static async Task<TrainingDeck?> Live(string agent,string format,CancellationToken ct,Func<TrainingDeck,bool>? eligible=null,int? seed=null)
     {
         using var http=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}) {
             BaseAddress=new Uri("https://api2.moxfield.com/"),Timeout=TimeSpan.FromSeconds(12),
@@ -68,9 +76,14 @@ public static class TrainingLibrary
             .Select(x=>x.GetProperty("publicId").GetString()).Where(id=>id is {Length:>0 and <80}
                 && id.All(c=>char.IsAsciiLetterOrDigit(c) || c is '_' or '-')).ToArray();
         if(ids.Length==0) return null;
-        var selected=ids[Random.Shared.Next(ids.Length)];
-        using var deck=JsonDocument.Parse(await http.GetByteArrayAsync("v3/decks/all/"+selected,ct));
-        return FromPublic(deck.RootElement,format,selected);
+        var random=seed is int n?new Random(n):Random.Shared;
+        random.Shuffle(ids);
+        foreach(var selected in ids.Distinct().Take(4))
+        {
+            using var deck=JsonDocument.Parse(await http.GetByteArrayAsync("v3/decks/all/"+selected,ct));
+            if(FromPublic(deck.RootElement,format,selected) is {} item && (eligible==null || eligible(item))) return item;
+        }
+        return null;
     }
     public static TrainingDeck? FromPublic(JsonElement deck,string format,string? selected=null)
     {

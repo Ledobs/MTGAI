@@ -17,6 +17,8 @@ public class OracleAuditTests(Xunit.Abstractions.ITestOutputHelper output)
         if(Environment.GetEnvironmentVariable("REPLENISH_AUDIT") is {} destination)
             await File.WriteAllLinesAsync(destination,cards.Select(c=>System.Text.Json.JsonSerializer.Serialize(
                 new {c.Face,Complete=!c.Has(Op.Unknown),Missing=c.Instructions.Where(i=>i.Code==Op.Unknown).Select(i=>i.Clause)})));
+        var learned=cards.SelectMany(s=>s.Instructions).Where(i=>i.Interpretation!=null).ToArray();
+        output.WriteLine($"SEMANTIC {learned.Length} clauses · {cards.Count(s=>s.Instructions.Any(i=>i.Interpretation!=null))} cartes · {learned.Select(i=>i.Clause).Distinct().Count()} textes");
         Assert.True(cards.Length>10000);
         output.WriteLine($"CATALOGUE {cards.Length} complete {cards.Count(s=>!s.Has(Op.Unknown))} partial {cards.Count(s=>s.Status=="Partiel")} unknown {cards.Count(s=>s.Status=="Inconnu")}");
     }

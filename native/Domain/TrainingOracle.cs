@@ -4,8 +4,8 @@ namespace DeckLab.Domain;
 
 public enum Op
 {
-    AuraMana, SplitSecond, Suppress, CopyCost, CopyTrigger, DrawLose, LoyaltyOffer, LoyaltyDestroy, LoyaltyEmblem, EmblemLoss, AttackPrepare, Prepare, DrainX,
-    AttackTax, OpposingMana, Flurry, SpellDiscount, ExileGain, ChooseBasic, CopyGrave, ExileModel, Plan, Unknown, Keyword, Mana, Grow, Protection,
+    AuraMana, SplitSecond, Suppress, CopyCost, CopyTrigger, LoyaltyOffer, LoyaltyDestroy, LoyaltyEmblem, EmblemLoss, AttackPrepare, Prepare, DrainX,
+    AttackTax, OpposingMana, SpellDiscount, ExileGain, ChooseBasic, CopyGrave, ExileModel, Plan, Unknown, Keyword, Mana, Grow, Protection,
     Artist, UpkeepDamage, Destroy, Exile, Counter, Feeder, Shock, Ritual, Tribute, Discount, FreeCommander, Petal,
     Recover, ReturnEnchantment,
     Steep, AllForest, AllSwamp, UntapLands, Ascend, BlackDiscount, Market, Devotion, CounterAbility, BlackDraw,
@@ -13,7 +13,10 @@ public enum Op
     ExileGrave, Crypt, PullExiled, DecayedAttack, DecayedSacrifice, LifeX, DiscardOrLife, Offspring
 }
 public enum TokenKind { None, Pest, Saproling, Faerie, Soldier, HumanSoldier }
-public record Instruction(Op Code,string Clause,string Activation="",OraclePlan? Plan=null,ManaMode? Mana=null,MatchObject? Sacrifice=null,CounterRule? Counter=null,ManaRecipe? Recipe=null,int LoyaltyDelta=0,int Limit=0);
+public record Instruction(Op Code,string Clause,string Activation="",OraclePlan? Plan=null,ManaMode? Mana=null,MatchObject? Sacrifice=null,CounterRule? Counter=null,ManaRecipe? Recipe=null,int LoyaltyDelta=0,int Limit=0)
+{
+    public Interpretation? Interpretation {get;init;}
+}
 public record Script(string Identity,string Face,string Version,System.Collections.Immutable.ImmutableArray<Instruction> Instructions)
 {
     public bool Has(Op code)=>Instructions.Any(i=>i.Code==code);
@@ -24,7 +27,7 @@ public record Script(string Identity,string Face,string Version,System.Collectio
 // Compile whole clauses, never an arbitrary prefix of a spell. A changed Oracle text gets a new program.
 public static class TrainingOracle
 {
-    public const string Version="0.22";
+    public const string Version="0.23";
     // Immutable card snapshots are replaced on an Oracle update. Keep compiled programs only while their snapshot lives.
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<OracleCard,Script> Cache=new();
     public static Script Compile(OracleCard card)=>Cache.GetValue(card,Build);
@@ -51,7 +54,8 @@ public static class TrainingOracle
         }
         if(card.FrontText!=null && !(card.Prepare is {Type:"Sorcery",Cost:"{X}{B}{B}",
             Text:"Each opponent loses X life. You gain life equal to the life lost this way."} && ops.Any(o=>o.Code==Op.AttackPrepare))) ops.Add(new(Op.Unknown,"Plusieurs faces · "+card.Text));
-        if(ops.Any(o=>o.Code==Op.CopyCost) && (ops.Count!=2 || ops[1].Code!=Op.DrawLose))
+        if(ops.Any(o=>o.Code==Op.CopyCost) && (ops.Count!=2 || ops[1].Plan is not {Event:Signal.Spell,Modal:false,Target:Aim.None} p ||
+            p.Steps.Any(e=>e.Scale!=Measure.Constant || e.Kind is not (EffectKind.Gain or EffectKind.Lose or EffectKind.Draw or EffectKind.Mill or EffectKind.Discard))))
             ops=[new(Op.Unknown,text)];
         bool variable=ops.Any(i=>i.Plan?.Steps.Any(e=>e.Kind==EffectKind.ShrinkAll || e.Scale==Measure.Variable)==true);
         bool life=ops.Any(i=>i.Code==Op.LifeX);
@@ -82,7 +86,7 @@ public static class TrainingOracle
     }
 
     public static bool IsSpellEffect(Instruction i)=>i.Plan?.Event==Signal.Spell ||
-        i.Code is Op.ExileGain or Op.Suppress or Op.DrawLose or Op.AuraMana or Op.Ritual or Op.Destroy or Op.Exile or Op.Counter or Op.CounterAbility or Op.PullExiled;
+        i.Code is Op.ExileGain or Op.Suppress or Op.AuraMana or Op.Ritual or Op.Destroy or Op.Exile or Op.Counter or Op.CounterAbility or Op.PullExiled;
 
     static Instruction ReadModes(string[] lines,OracleCard card)
     {
@@ -97,7 +101,7 @@ public static class TrainingOracle
         {
             string body=line[1..].Trim();
             if(body.Length==0 || body.Contains("This ability triggers only once") ||
-                Parse(prefix+body,card).Plan is not {} p || p.Event is Signal.Static or Signal.AsEnter || p.Modal ||
+                Parse(prefix+body,card).Plan is not {} p || p.Copy!=null || p.Event is Signal.Static or Signal.AsEnter || p.Modal ||
                 p.Steps.Any(e=>e.Scale is Measure.SacrificedPower or Measure.Variable || e.Kind==EffectKind.ChooseDrawn || pair && e.Search!=null))
                 return unknown;
             if(modes.Count>0 && (modes[0] with {Steps=p.Steps})!=p) return unknown;
@@ -123,6 +127,7 @@ public static class TrainingOracle
     static Instruction Parse(string line,OracleCard c)
     {
         var body=Regex.Replace(line,@" \([^()]*\)$","");
+        if(AbilityReader.Read(line,c.Spell) is {} interpreted) return interpreted;
         if(c.Type.Contains("Creature") && body.EndsWith($"You may have {c.Name} enter as a copy of any creature card in a graveyard, except his name is {c.Name} and he's a 4/4 Spider Human Hero in addition to his other types. When you do, exile that card.",StringComparison.Ordinal)
            && (body.StartsWith("You may have ") || Regex.IsMatch(body,@"^[\w ]+ — You may have ")))
             return new(Op.CopyGrave,line);
@@ -133,23 +138,17 @@ public static class TrainingOracle
         if(!c.Spell && body=="Whenever you cast a noncreature spell, create a 1/1 colorless Soldier artifact creature token.")
             return new(Op.Plan,line,Plan:new(Signal.Cast,Relation.You,new("noncreature"),
                 [new(EffectKind.Create,Token:new("Soldier","colorless",1,1,[],[],"Artifact Creature"))]));
-        if(!c.Spell && body=="Flurry — Whenever you cast your second spell each turn, copy that spell if it targets a permanent or player, and you may choose new targets for the copy. If you don't copy a spell this way, draw a card.")
-            return new(Op.Flurry,line);
         if(!c.Spell && body=="Instant and sorcery spells you cast cost {1} less to cast.")
             return new(Op.SpellDiscount,line);
         if(c.Spell && body=="Exile target creature. Its controller gains life equal to its power.")
             return new(Op.ExileGain,line);
         if(c.Spell && body=="You may cast spells this turn as though they had flash.")
             return new(Op.Plan,line,Plan:new(Signal.Spell,Relation.You,new(),[new(EffectKind.FlashTurn)]));
-        if(!c.Spell && body.StartsWith("Magecraft — Whenever you cast or copy an instant or sorcery spell, ") &&
-            OracleGrammar.Read(body.Replace("Magecraft — Whenever you cast or copy","Whenever you cast"),false,c.Name) is {} mage)
-            return new(Op.Plan,line,Plan:mage with {AlsoOnCopy=true});
         if(c.Spell && body=="Split second") return new(Op.SplitSecond,line);
         if(c.Spell && body=="Until end of turn, creatures target player controls lose all abilities and have base power and toughness 0/2.")
             return new(Op.Suppress,line);
         if(c.Spell && body=="As an additional cost to cast this spell, you may sacrifice one or more creatures. When you do, copy this spell for each creature sacrificed this way.")
             return new(Op.CopyCost,line);
-        if(c.Spell && body=="You draw a card and lose 1 life.") return new(Op.DrawLose,line);
         if(c.Prepare!=null && body=="Whenever you attack, target creature gains deathtouch until end of turn. Whenever that creature deals combat damage to a player this combat, this creature becomes prepared.")
             return new(Op.AttackPrepare,line);
         if(c.Loyalty!=null && c.Type.Contains("Planeswalker") &&
@@ -192,6 +191,7 @@ public static class TrainingOracle
                 .Replace("Whenever "+name+" ","Whenever this permanent ").Replace("When "+name+" ","When this permanent ")
                 .Replace(", "+name+" deals ",", this permanent deals ").Replace(": "+name+" gets ",": this creature gets ")
                 .Replace(", "+name+" gets ",", this creature gets ").Replace(": "+name+" gains ",": this creature gains ");
+        if(!c.Spell && AbilityReader.WithEffects(line,c.Name) is {} mixed) return mixed;
         if(OracleGrammar.Read(body,c.Spell,c.Name) is {} plan) return new(Op.Plan,line,Plan:plan);
         if(Regex.Match(body,@"^((?:\{(?:\d+|[WUBRGC]|[WUBRG]/[WUBRG])\})+): Return this card from your graveyard to the battlefield tapped\.$") is {Success:true} back)
             return new(Op.BackTapped,line,Activation:back.Groups[1].Value);

@@ -1,4 +1,5 @@
 using DeckLab.Domain;
+using DeckLab.Persistence;
 using static DeckLab.Domain.PlayZone;
 
 namespace DeckLab.Client;
@@ -27,8 +28,26 @@ public partial class PlayDesk
             foreach(var a in script.Instructions)
             {
                 result.Add(Line(a.Clause,"#D0CBDD",14));
+                result.Add(Line(a.Interpretation is {} ai?$"IA locale · {ai.Model} · score minimal {ai.MinScore:P0} · {ai.Roles}":
+                    a.Code==Op.Unknown?"Interprétation non validée":"Interpréteur historique","#AEBDD3",13));
                 result.Add(Line(a.Plan?.Description??(a.Code==Op.Unknown?"À vérifier manuellement":a.Code.ToString()),
                     a.Code==Op.Unknown?"#FFCB91":"#9AEDD5"));
+            }
+            if(LocalOpponent.Available)
+            {
+                var note=Line("Lecture indicative · sans effet sur la partie.","#AEBDD3",14);
+                var explain=DuelButton("Demander une explication à Qwen",()=>{});
+                explain.Clicked+=async (_,_)=>{
+                    explain.IsEnabled=false;note.Text="Analyse locale…";
+                    try
+                    {
+                        var plan=string.Join("\n",script.Instructions.Select(a=>a.Plan?.Description??a.Code.ToString()));
+                        note.Text="Hypothèse de Qwen · à vérifier\n"+await LocalOpponent.Shared.Explain(probe.Text,plan,default);
+                    }
+                    catch(Exception){note.Text="Explication indisponible. Le plan affiché reste inchangé.";}
+                    finally {explain.IsEnabled=true;}
+                };
+                result.Add(explain);result.Add(note);
             }
             if(script.Has(Op.Unknown)) return;
             result.Add(Line("Essai isolé à 20 PV · coût {0} · créature 2/2 · un Bear 2/2 et trois Forest de chaque côté.","#AEBDD3",14));

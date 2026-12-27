@@ -198,7 +198,7 @@ public partial class PlayDesk
         {
             if(match.Complete)
                 duel=new(match.Player,match.Opponent,analysis.Cards,
-                    match.Life,match.Target==2,Random.Shared.Next(2)==0,strict:match.Strict,format:match.Format);
+                    match.Life,match.Target==2,Random.Shared.Next(2)==0,strict:match.Strict,format:match.Format,practice:true){LanguageOpponent=match.LanguageOpponent};
             else
             {
                 bool first=match.Log.Last().Key=="Loss";

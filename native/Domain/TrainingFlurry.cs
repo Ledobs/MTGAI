@@ -6,25 +6,22 @@ public sealed partial class TrainingMatch
     void CastTriggers(PracticeTable owner,StackItem spell)
     {
         int count=spell.Human?++humanSpells:++botSpells;
-        Emit(Signal.Cast,owner,spell.Source,count);
-        if(count!=2) return;
-        foreach(var permanent in owner.In(Field))
-            foreach(var effect in Abilities(permanent).Where(i=>i.Code==Op.Flurry))
-                Push(new StackItem(spell.Human,permanent,effect){Original=spell});
+        Emit(Signal.Cast,owner,spell.Source,count,spell:spell);
     }
     // Take the spell's choices at cast time. A countered original is still copied from
     // its last known information. A spell or a card in a graveyard isn't a permanent.
-    bool ResolveFlurry(StackItem trigger)
+    bool ResolveSpellCopy(StackItem trigger)
     {
-        if(trigger.Effect.Code!=Op.Flurry || trigger.Original is not {} spell) return false;
-        if(spell.Group.Length==0 && (spell.Target==null || spell.Effect.Code is Op.Counter or Op.CounterAbility or Op.PullExiled ||
-            spell.Effect.Plan?.Target==Aim.YourGrave))
+        if(trigger.Effect.Plan?.Copy is not {} rule || trigger.Original is not {} spell) return false;
+        bool player=spell.Target==Self || spell.Target==Rival;
+        bool permanent=spell.Group.Length>0 || !player && spell.Target!=null &&
+            spell.Effect.Code is not (Op.Counter or Op.CounterAbility or Op.PullExiled) && spell.Effect.Plan?.Target!=Aim.YourGrave;
+        if(rule.Guard!=0 && !(player && rule.Guard.HasFlag(CopyGuard.Player) || permanent && rule.Guard.HasFlag(CopyGuard.Permanent)))
         {
-            stack.Remove(trigger);
-            Trace(trigger.Source.Copy.Name+" · deuxième sort qui ne cible ni permanent ni joueur · Draw 1","603.2 · 121.1",oracle:trigger.Effect.Clause);
-            DrawOne(Side(trigger.Human));
+            Trace(trigger.Source.Copy.Name+" · condition de copie non remplie","603.2",oracle:trigger.Effect.Clause);
+            RunSteps(trigger,0,[]);
         }
-        else if(trigger.Human && RetargetOptions(spell).Length!=0) Choice=Decision.CopyTarget;
+        else if(rule.Retarget && trigger.Human && (spell.Group.Length>0 || spell.Target!=null) && RetargetOptions(spell).Length!=0) Choice=Decision.CopyTarget;
         else CopySpell(trigger,spell);
         return true;
     }

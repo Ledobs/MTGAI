@@ -73,7 +73,9 @@ public partial class PlayDesk
         var sources=new List<string>{M("Precon"),M("Collection"),M("Public"),M("Files")};
         if(commander) sources.Add("Archive cEDH hors ligne · choisir une liste");
         var archive=TrainingLibrary.Included.Where(d=>d.Source=="Moxfield").OrderBy(d=>d.Name).ToArray();
-        var source=PickOne(sources.ToArray());
+        sources[2]="Moxfield · adversaire aléatoire";
+        var source=PickOne(sources.ToArray(),commander?2:0);
+        var brain=PickOne(LocalOpponent.Available?["Qwen local · choix tactiques assistés","Tactique rapide · sans modèle de langue"]:["Tactique rapide · modèle local absent"]);
         var mode=PickOne(["Entraînement · reprises permises","Simulation stricte · validation locale","Test assisté · compléter les effets manuellement"]);
         var seed=new Entry{Placeholder="Graine facultative · 52080 pour reproduire le duel",TextColor=Colors.White};
         var choice=PickOne(precons.Select(d=>d.Name).ToArray());
@@ -93,7 +95,8 @@ public partial class PlayDesk
         setup.Add(section);
         setup.Add(Line(M("Rival"),"#AEBDD3",13));
         setup.Add(source);setup.Add(choice);setup.Add(note);
-        setup.Add(Line(M("Model"),"#D2CFE7",14));
+        setup.Add(brain);
+        setup.Add(Line("Qwen compare les coups et les groupes d’attaquants proposés. Les blocages et certains choix restent automatiques.","#D2CFE7",14));
         setup.Add(warning);setup.Add(run);
         setup.Add(DuelButton("Interpréter une carte",()=>OracleDesk(()=>Overlay(setup))));
         void RefreshChoice()
@@ -104,7 +107,7 @@ public partial class PlayDesk
                 local.Select(x=>x.Name+"   ·   "+(commander?x.Commanders:(x.Main+x.Leaders).ToString())).ToArray();
             choice.SelectedIndex=choice.Items.Count==0?-1:0;
             note.Text=kind switch {
-                0=>M("PreNote"),1=>M("LocalNote"),2=>M(commander?"PublicNote":"SixtyNote"),4=>"Copie cEDH du 25 décembre 2026",_=>M("FileNote") };
+                0=>M("PreNote"),1=>M("LocalNote"),2=>commander?"Tirage parmi les listes publiques compatibles. Archive locale disponible hors connexion.":M("SixtyNote"),4=>"Copie cEDH du 25 décembre 2026",_=>M("FileNote") };
             warning.Text="";
             run.Text=kind==3?M("ChooseFiles"):M("Start");
         }
@@ -127,6 +130,8 @@ public partial class PlayDesk
                 bool Fits(TrainingDeck d)=>(mode.SelectedIndex==1?d.Fits(commander):
                     d.CanPractice && (d.Leaders>0)==commander) && d.Missing(index).Length==0;
 
+                int? shuffle=int.TryParse(seed.Text,out var n)?n:null;
+                if(!string.IsNullOrWhiteSpace(seed.Text) && shuffle==null){warning.Text="Graine entière requise.";return;}
                 TrainingDeck? other=null;
                 if(kind==0) other=precons[i];
                 if(kind==1) other=local[i];
@@ -137,15 +142,14 @@ public partial class PlayDesk
                     string? agent=Environment.GetEnvironmentVariable("REPLENISH_MOXFIELD_AGENT");
                     if(!string.IsNullOrWhiteSpace(agent))
                     {
-                        try { other=await TrainingLibrary.Live(agent,formatKey==""?"standard":formatKey,ct); }
+                        try { other=await TrainingLibrary.Live(agent,formatKey==""?"standard":formatKey,ct,Fits,shuffle); }
                         catch(Exception ex) when(!ct.IsCancellationRequested) {System.Diagnostics.Debug.WriteLine(ex.Message);}
                     }
                     if(other==null && commander)
                     {
                         try {pool=await TrainingLibrary.Latest(ct);}
                         catch(Exception ex) when(!ct.IsCancellationRequested) {System.Diagnostics.Debug.WriteLine(ex.Message);}
-                        if(!pool.Any(Fits)) pool=TrainingLibrary.Included.Where(x=>x.Source=="Moxfield").ToArray();
-                        other=pool.Where(Fits).OrderBy(_=>Random.Shared.Next()).FirstOrDefault();
+                        other=TrainingLibrary.RandomPublic(pool,Fits,shuffle)??TrainingLibrary.RandomPublic(archive,Fits,shuffle);
                     }
                     if(other==null) {warning.Text=M("NoPublic");return;}
                 }
@@ -174,13 +178,11 @@ public partial class PlayDesk
                 if(game.CanUndo && !await Owner.DisplayAlertAsync(M("Finish"),M("Temporary"),T("Ok"),T("Cancel"))) return;
                 if(!IsLoaded) return;
                 string profile=commander && format.SelectedIndex==1?"duel":formatKey;
-                int? shuffle=int.TryParse(seed.Text,out var n)?n:null;
-                if(!string.IsNullOrWhiteSpace(seed.Text) && shuffle==null){warning.Text="Graine entière requise.";return;}
                 Preview(player,other,profile,mode.SelectedIndex==1,()=>
                 {
                     duel=new(player,other,index,commander && format.SelectedIndex==0?40:20,
                         series.SelectedIndex==1,coin.SelectedIndex switch {1=>true,2=>false,_=>Random.Shared.Next(2)==0},
-                        shuffle,mode.SelectedIndex==1,profile,practice:true);
+                        shuffle,mode.SelectedIndex==1,profile,practice:true){LanguageOpponent=LocalOpponent.Available && brain.SelectedIndex==0};
                     if(mode.SelectedIndex==2) duel.Assist();
                     SyncDesk();
                 },()=>Overlay(setup));
@@ -231,7 +233,7 @@ public partial class PlayDesk
     {
         var cards=d.Lines.Where(l=>l.Zone is DeckZone.Main or DeckZone.Commander).Select(l=>ReadProgram(l.Name)).ToArray();
         var clauses=cards.OfType<Script>().SelectMany(s=>s.Instructions).ToArray();
-        return $"{cards.Count(s=>s?.Status=="Pris en charge")}/{cards.Length} lignes reconnues · {cards.Count(s=>s?.Status=="Partiel")} partielles · {cards.Count(s=>s==null || s.Status=="Inconnu")} inconnues · {clauses.Count(o=>o.Code!=Op.Unknown)}/{clauses.Length} clauses";
+        return $"{cards.Count(s=>s?.Status=="Pris en charge")}/{cards.Length} lignes reconnues · {cards.Count(s=>s?.Status=="Partiel")} partielles · {cards.Count(s=>s==null || s.Status=="Inconnu")} inconnues · {clauses.Count(o=>o.Code!=Op.Unknown)}/{clauses.Length} clauses · {clauses.Count(o=>o.Interpretation!=null)} par IA sémantique";
     }
     void LocalDeck(TrainingDeck d,Action back)
     {
@@ -251,6 +253,8 @@ public partial class PlayDesk
         var body=new VerticalStackLayout{Spacing=8};
         body.Add(DuelButton("Retour au choix",back));
         body.Add(Line((profile==""?"Construit libre":profile)+" · Oracle local "+analysis.OracleDate?.ToString("yyyy-MM-dd"),"#FFCB91",20));
+        if(other.Source.StartsWith("Moxfield")) body.Add(Line(other.Source=="Moxfield API"?"Moxfield · accès direct":
+            other.Revision==TrainingLibrary.IncludedRevision?"Moxfield · archive embarquée":"Moxfield · archive publique","#91ECD6"));
         DeckLinks(body,other,()=>Overlay(body));body.Add(Line(Coverage(other)));
         body.Add(DuelButton(player.Name+" · couverture",()=>LocalDeck(player,()=>Overlay(body))));
         body.Add(Line(Coverage(player)));
@@ -269,6 +273,7 @@ public partial class PlayDesk
         body.Add(DuelButton(T("Return"),CloseOverlay));
         body.Add(Line(duel.Status+" · "+TrainingMatch.RulesEdition,"#FFCB91",19));
         body.Add(Line((duel.Format==""?"Construit libre":duel.Format)+" · "+duel.Strategy.Description));
+        if(duel.LanguageOpponent) body.Add(Line($"Qwen local · {duel.ModelDecisions} décision(s) · {duel.ModelFallbacks} relais tactique(s)","#91ECD6"));
         if(duel.Step==DuelStep.Result) body.Add(Line("Graine de la série · "+duel.Seed));
         DeckLinks(body,duel.Opponent,Journal);
         body.Add(DuelButton("Interpréter une carte",()=>OracleDesk(Journal)));

@@ -55,7 +55,7 @@ public sealed partial class TrainingMatch
         p.Event==e.Signal && (p.Filter.EventIndex==0 || p.Filter.EventIndex==e.Amount) &&
         (p.Whose==Relation.Either || (p.Whose==Relation.You)==(e.Actor==t)) &&
         (e.Card==null || Matches(p.Filter,e.Card,source));
-    void Emit(Signal signal,PracticeTable actor,PlayCard? card=null,int amount=0,PlayCard[]? witnesses=null,bool copied=false)
+    void Emit(Signal signal,PracticeTable actor,PlayCard? card=null,int amount=0,PlayCard[]? witnesses=null,bool copied=false,StackItem? spell=null)
     {
         var occurrence=new Occurrence(signal,actor,card,amount);
         var sources=(witnesses??Observers().ToArray()).Concat(OtherZones(Active)).Concat(OtherZones(Side(!HumanTurn)));
@@ -76,7 +76,7 @@ public sealed partial class TrainingMatch
                 // Leave-the-battlefield triggers read the last known characteristics, including tokens.
                 var dead=signal==Signal.Die?card:null;
                 Push(new(owner==You,source,instruction,Amount:amount,LastPower:dead==null?0:Power(dead),
-                    LastToughness:dead==null?0:Health(dead),EventCard:plan.Event is Signal.Enter or Signal.Attack or Signal.AttackAlone or Signal.Block or Signal.Blocked or Signal.Engaged?card:null));
+                    LastToughness:dead==null?0:Health(dead),EventCard:plan.Event is Signal.Enter or Signal.Attack or Signal.AttackAlone or Signal.Block or Signal.Blocked or Signal.Engaged?card:null){Original=plan.Copy==null?null:spell});
             }
         }
     }
@@ -210,7 +210,7 @@ public sealed partial class TrainingMatch
             else BeginSearch(item,reward);
             return;
         }
-        if(legal && condition && accept!=false && p.Steps[0].Search is {} search)
+        if(legal && condition && accept!=false && p.Steps.FirstOrDefault()?.Search is {} search)
         {
             BeginSearch(item,search);
             return;
@@ -269,7 +269,7 @@ public sealed partial class TrainingMatch
                         Granted=string.Join(',',(c.Granted+","+e.Keyword).Split(',',StringSplitOptions.RemoveEmptyEntries).Distinct())});
                 break;
             case EffectKind.FlashTurn:flashTurn.Add(item.Human);break;
-            case EffectKind.Gain:Gain(owner,n);break;
+            case EffectKind.Gain:Gain(e.Opposing?other:owner,n);break;
             case EffectKind.Lose:
                 var loser=e.Opposing?other:owner;
                 Lose(loser,n);Trace(Who(loser==You)+" · −"+n+" PV · "+source.Copy.Name,"119.3");break;
@@ -277,7 +277,8 @@ public sealed partial class TrainingMatch
                 for(int k=0;k<n && Step!=DuelStep.Result;k++) DrawOne(e.Target==Aim.Player?Side(id==Self):e.ActivePlayer?Active:e.Opposing?other:owner);
                 break;
             case EffectKind.Mill:
-                foreach(var c in owner.In(Library).Take(n)) ToGrave(owner,c);
+                var mill=e.Opposing?other:owner;
+                foreach(var c in mill.In(Library).Take(n)) ToGrave(mill,c);
                 break;
             case EffectKind.MinusCounter:
                 if(selected!=null) AddMinusCounters(owner,selected,n);

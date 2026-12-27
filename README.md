@@ -1,4 +1,4 @@
-# Replenish · Windows 0.22.0 et Android 0.5.1
+# Replenish · Windows 0.23.0 et Android 0.5.1
 
 Replenish permet de gérer une collection de Magic: The Gathering, de classer les cartes dans des cartables, de suivre leur valeur en dollars canadiens et d’analyser des decks. La version Windows propose aussi un plateau manuel et des duels d’entraînement contre une IA.
 
@@ -10,6 +10,12 @@ pwsh -NoProfile -File .\native\DeckLab.ps1 windows
 ```
 
 ## Défier l’IA sur PC
+
+En Commander, **Moxfield · adversaire aléatoire** tire une liste compatible dans les résultats directs autorisés ou les archives publiques. L’aperçu identifie la provenance et le nombre de clauses interprétées. Une graine reproduit le tirage si le groupe de listes reste identique.
+
+**Qwen local** compare les coups proposés par le moteur. Le journal indique le nombre de décisions et de relais tactiques. Le modèle reçoit sa main, des éléments publics du plateau et jusqu’à huit propositions. Le moteur vérifie à nouveau le coup choisi. Les combats, les actions forcées et une partie des choix utilisent la stratégie existante. **Tactique rapide** reste disponible sans téléchargement.
+
+Pour installer le modèle sur un autre PC Windows x64, lance `pwsh -File .\native\Tools\Semantics\Install-Opponent.ps1`. Le téléchargement initial fait environ 1,14 Go. Le [guide des modèles](native/Tools/Semantics/README.md) décrit l’entraînement, les limites et les tests.
 
 Ouvre **Tester le deck → Défier l’IA** avec une liste complète. Replenish utilise les données Oracle de Scryfall et deux copies de jeu temporaires. Les choix de réserve et les résultats restent dans le duel. Ta collection et tes listes enregistrées restent intactes.
 

@@ -3,7 +3,7 @@ using static DeckLab.Domain.PlayZone;
 namespace DeckLab.Domain;
 
 public enum DuelStep { Opening, Untap, Upkeep, Draw, Main, Combat, Attack, Block, FirstStrike, Damage, EndCombat, Second, End, Cleanup, Result }
-public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn, ProgramMode, ProgramTarget, ProgramOption, Search, Inspect, OptionalSacrifice, SearchOffer, CounterPayment, PlayerSacrifice, AuraColor, LoyaltySacrifice, PrepareTarget, CopyGrave, CopyTarget }
+public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn, ProgramMode, ProgramTarget, ProgramOption, Search, Inspect, OptionalSacrifice, SearchOffer, CounterPayment, PlayerSacrifice, AuraColor, LoyaltySacrifice, PrepareTarget, CopyGrave, CopyTarget, Thinking }
 public record DuelEvent(string Key,params object[] Args)
 {
     public int DecisionId {get;init;}
@@ -154,6 +154,7 @@ public sealed partial class TrainingMatch
     {
         humanFirst=HumanTurn=first;
         GameNumber++;
+        ModelDecisions=ModelFallbacks=0;Thinking=null;candidates=[];attackOptions=[];chosenLine=null;
         Bot=opponent.Deal(index,Life,unchecked(Seed+GameNumber-1));
         You=player.Deal(index,Life,unchecked(Seed+GameNumber-1+100003));
         flashTurn.Clear();untapUsed.Clear();blessings.Clear();emblems.Clear();delayed.Clear();attackedWalkers.Clear();

@@ -22,7 +22,7 @@ public partial class AbilityLanguageTests
         Assert.Empty(m.Cast(removal,0,0,target:a.Id));
         Assert.Equal(Decision.Order,m.Choice);
         var order=m.OrderOptions;
-        int trigger=Array.FindIndex(order,t=>t.Effect.Code==Op.Flurry);
+        int trigger=Array.FindIndex(order,t=>t.Effect.Plan?.Copy!=null);
         Assert.Empty(m.OrderTriggers(trigger,1-trigger));
         m.Advance();
         Assert.Equal(Decision.CopyTarget,m.Choice);
@@ -49,7 +49,7 @@ public partial class AbilityLanguageTests
             Assert.Empty(m.Cast(Place(m.You,name,Hand),0,0));
             if(name=="Two")
             {
-                Assert.Equal(Op.Flurry,m.StackItems.Last().Effect.Code);
+                Assert.NotNull(m.StackItems.Last().Effect.Plan?.Copy);
                 m.Advance();
             }
             Assert.Single(m.StackItems);

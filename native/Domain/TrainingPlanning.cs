@@ -107,7 +107,7 @@ public sealed partial class TrainingMatch
     double PlanValue(OraclePlan plan,int depth=0)
     {
         if(plan.Modal) return plan.Modes.Max(p=>PlanValue(p,depth));
-        double score=0;
+        double score=plan.Copy==null?0:8;
         foreach(var e in plan.Steps)
         {
             score+=e.Kind switch {
@@ -116,7 +116,7 @@ public sealed partial class TrainingMatch
                 EffectKind.Scry or EffectKind.Surveil or EffectKind.Reorder=>1+e.Amount,
                 EffectKind.Proliferate=>Bot.In(Field).Count(c=>c.Counters>0)*3,
                 EffectKind.GrantTurn=>e.Target==Aim.None?Bot.In(Field).Count(Creature)*2:3,
-                EffectKind.Gain=>e.Amount*(Bot.Life<10?2:1),
+                EffectKind.Gain=>e.Amount*(e.Opposing?-1:Bot.Life<10?2:1),
                 EffectKind.Lose=>e.Opposing?e.Amount*2:-e.Amount,
                 EffectKind.Draw=>e.Amount*(e.Opposing?-4:4),EffectKind.Create=>e.Amount*(e.Token!.CardType=="Artifact"?3:e.Token.Power*2+e.Token.Toughness),
                 EffectKind.Damage=>e.Amount*2,EffectKind.Destroy or EffectKind.Exile=>9,
@@ -125,12 +125,12 @@ public sealed partial class TrainingMatch
                 EffectKind.Raise or EffectKind.Grant=>Bot.In(Field).Count(Creature)*2,_=>1};
             if(depth>=2) continue;
             var next=e.Kind switch {EffectKind.Gain=>Signal.Gain,EffectKind.Draw=>Signal.Draw,
-                EffectKind.Create=>Signal.Enter,EffectKind.Lose when e.Opposing=>Signal.Loss,_=>Signal.Static};
+                EffectKind.Create=>Signal.Enter,EffectKind.Lose=>Signal.Loss,_=>Signal.Static};
             if(next==Signal.Static) continue;
             foreach(var watcher in Bot.In(Field))
                 foreach(var a in Abilities(watcher))
                     if(a.Plan is {} child && child.Event==next && child.Filter.Subject!=Subject.Source &&
-                        (child.Whose==Relation.Either || (child.Whose==Relation.Opponent)==(next==Signal.Loss)) &&
+                        (child.Whose==Relation.Either || (child.Whose==Relation.Opponent)==e.Opposing) &&
                         Satisfies(Bot,watcher,child))
                         score+=Math.Min(8,PlanValue(child,depth+1)*.6);
         }

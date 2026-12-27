@@ -49,7 +49,7 @@ public sealed partial class TrainingMatch
     }
     public bool Undo(int id=0,bool confirmed=false)
     {
-        if(undo.Count==0 || id!=0 && !Available(id) || !confirmed && Warning(id)!=null) return false;
+        if(Choice==Decision.Thinking || undo.Count==0 || id!=0 && !Available(id) || !confirmed && Warning(id)!=null) return false;
         Strict=false;
         Point p;
         do
@@ -63,7 +63,7 @@ public sealed partial class TrainingMatch
     }
     public bool Redo()
     {
-        if(redo.Count==0) return false;
+        if(Choice==Decision.Thinking || redo.Count==0) return false;
         var p=redo[^1];redo.RemoveAt(redo.Count-1);
         undo.Add(p with {Before=Save()});
         Restore(p.Before);

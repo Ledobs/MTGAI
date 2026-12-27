@@ -92,7 +92,7 @@ internal sealed class DuelPilot(TrainingMatch m)
             }
             var spells=you.In(PlayZone.Command).Concat(hand.Where(c=>!m.IsLand(c)).OrderByDescending(c=>m.Rules(c)?.Value)).ToArray();
             // With a second-spell payoff, save a lone cheap card for at most one turn.
-            if(castTurn!=m.Turn && army.Any(c=>m.Program(c.Copy.Name)?.Has(Op.Flurry)==true) &&
+            if(castTurn!=m.Turn && army.Any(c=>m.Program(c.Copy.Name)?.Instructions.Any(i=>i.Plan is {Event:Signal.Cast,Filter.EventIndex:2})==true) &&
                spells.Count(c=>Supported(c) && m.Rules(c)?.Value<=2 && !m.NeedsTarget(c))==1 &&
                !spells.Any(c=>Supported(c) && m.Rules(c)?.Value>2 && m.Proposal(c)!=null) &&
                (heldTurn==m.Turn || heldTurn<m.Turn-2))

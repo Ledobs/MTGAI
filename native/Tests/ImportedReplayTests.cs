@@ -52,14 +52,14 @@ public class ImportedReplayTests(Xunit.Abstractions.ITestOutputHelper output)
         finally
         {
             foreach(var e in m.Log.Where(e=>e.Key is "YouPlay" or "BotPlay" or "Refused" ||
-                e.Args.FirstOrDefault()?.ToString()?.Contains("deuxième sort")==true))
+                e.Args.FirstOrDefault()?.ToString()?.Contains("condition de copie non remplie")==true))
                 output.WriteLine(e.Context+" · "+e.Key+" · "+string.Join(" ",e.Args)+" "+e.Detail);
             output.WriteLine(m.Status+" · "+pilot.Actions);
         }
         var leader=Assert.Single(m.You.In(Field),c=>c.Commander);
         Assert.Equal(24,m.CommanderDamage(leader));
         Assert.Contains("blessures de commandant",m.ResultReason);
-        Assert.Contains(m.Log,e=>e.Args.FirstOrDefault()?.ToString()?.Contains("deuxième sort")==true);
+        Assert.Contains(m.Log,e=>e.Args.FirstOrDefault()?.ToString()?.Contains("condition de copie non remplie")==true);
         Assert.Equal(6,m.You.In(Reserve).Length);
         Assert.False(m.Assisted);
         Assert.Equal(1,m.Wins+m.Losses);

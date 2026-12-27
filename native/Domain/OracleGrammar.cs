@@ -151,28 +151,29 @@ internal static partial class OracleGrammar
         }
         return Continuous(body);
     }
-    public static OraclePlan? Read(string text,bool spell,string name,int depth=0)
+    public static OraclePlan? Read(string text,bool spell,string name,int depth=0,OraclePlan? trigger=null)
     {
         if(text.Length is 0 or >4096 || depth>2) return null;
         string body=text.Replace('’','\'').Replace('“','"').Replace('”','"');
         if(Regex.Match(body,@"^Cycling ((?:\{(?:\d{1,2}|[WUBRGC])\})+)$") is {Success:true} cycle)
             return new(Signal.Activate,Relation.You,new(),[new(EffectKind.Draw)],
                 Cost:new(cycle.Groups[1].Value,false,false,0,true),Zone:PlayZone.Hand);
-        if(!spell && Static(body) is {} ongoing) return ongoing;
+        if(trigger==null && !spell && Static(body) is {} ongoing) return ongoing;
         var ev=Signal.Spell;var who=Relation.You;MatchObject filter=new();
         Activation? cost=null;Requirement? condition=null;
         bool optional=false;PlayZone zone=PlayZone.Field;
         if(!spell || body.StartsWith("When you cycle this card, "))
         {
-            if(body.StartsWith("Landfall — ")) body=body[11..];
-            if(body.StartsWith("When") || body.StartsWith("At the beginning of "))
+            if(trigger==null && body.StartsWith("Landfall — ")) body=body[11..];
+            if(trigger!=null || body.StartsWith("When") || body.StartsWith("At the beginning of "))
             {
                 int comma=body.IndexOf(", ",StringComparison.Ordinal);
                 if(comma<0) return null;
                 string head=char.ToLowerInvariant(body[0])+body[1..comma];
                 if(name.Length>0 && head.StartsWith("when "+name+" ",StringComparison.Ordinal))
                     head="when this permanent"+head[(5+name.Length)..];
-                if(!Header(head,out ev,out who,out filter)) return null;
+                if(trigger!=null) (ev,who,filter)=(trigger.Event,trigger.Whose,trigger.Filter);
+                else if(!Header(head,out ev,out who,out filter)) return null;
                 if(ev==Signal.Cycle && filter.Subject==Subject.Source) zone=PlayZone.Hand;
                 body=body[(comma+2)..];
                 if(ZoneCondition.Match(body) is {Success:true} z && body.StartsWith("if "))

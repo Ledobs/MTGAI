@@ -47,7 +47,7 @@ public sealed record Effect(EffectKind Kind,int Amount=1,Measure Scale=Measure.C
             EffectKind.Scry or EffectKind.Surveil or EffectKind.Reorder=>Kind+" "+n,
             EffectKind.MultiplyCounters=>"Counters × "+n,EffectKind.MultiplyTokens=>"Tokens × "+n,
             EffectKind.Create=>$"Create {n} × {Token!.Name}"+(Token.Keywords.Length>0?" · "+string.Join(", ",Token.Keywords):""),
-            EffectKind.Gain=>$"Gain {n} life", EffectKind.Lose=>(Opposing?"Opponent · ":"")+$"Lose {n} life",
+            EffectKind.Gain=>(Opposing?"Opponent · ":"")+$"Gain {n} life", EffectKind.Lose=>(Opposing?"Opponent · ":"")+$"Lose {n} life",
             EffectKind.MinusCounter=>$"-1/-1 counter × {n}",EffectKind.Counter=>$"+1/+1 counter × {n}",EffectKind.Damage=>$"{n} damage",
             EffectKind.Draw or EffectKind.Mill=>(ActivePlayer?"Active player · ":Opposing?"Opponent · ":"")+$"{Kind} {n}",EffectKind.Raise=>Delta,
             EffectKind.Grant=>Keyword,EffectKind.ExtraLife=>$"Gain +{Amount} life",
@@ -59,16 +59,18 @@ public sealed record OraclePlan(Signal Event,Relation Whose,MatchObject Filter,I
     Requirement? Condition=null,Activation? Cost=null,bool Optional=false,PlayZone Zone=PlayZone.Field,bool Once=false)
 {
     public Aim Target=>Steps.FirstOrDefault(s=>s.Target!=Aim.None)?.Target??Aim.None;
+    public SpellCopy? Copy {get;init;}
     public bool AlsoOnCopy {get;init;}
     public bool OptionalTarget {get;init;}
     public PlayerSacrifice? Players {get;init;}
     public ImmutableArray<OraclePlan> Modes {get;init;}=[];
     public bool Modal=>!Modes.IsDefaultOrEmpty;
     public string Summary(int? amount=null)=>Modal?string.Join(" / ",Modes.Select(m=>m.Summary(amount))):
+        (Copy is {} copy?"Copier le sort"+(copy.Guard==0?"":" si cible · "+copy.Guard)+(copy.Retarget?" · nouvelles cibles possibles":"")+(Steps.Length>0?" · sinon ":""):"")+
         (OptionalTarget?"Cible facultative · ":"")+(Players is {} p?$"0–2 joueurs · −{p.Life} PV et Sacrifice · +{p.Mana} → ":"")+
         string.Join(" → ",Steps.Select(e=>e.Label(e.Scale==Measure.Variable?amount*e.Amount:e.Scale==Measure.Event || e.Scale==Measure.SacrificedPower?amount:null)));
     string EventName=>Event switch {
-        Signal.AsEnter=>"As this enters",Signal.Enter=>"Enters",Signal.Die=>"Dies",Signal.Leave=>"Leaves the Battlefield",Signal.Attack=>"Attacks",
+        Signal.Cast when AlsoOnCopy=>"Cast / Copy",Signal.AsEnter=>"As this enters",Signal.Enter=>"Enters",Signal.Die=>"Dies",Signal.Leave=>"Leaves the Battlefield",Signal.Attack=>"Attacks",
         Signal.DrawStep=>"Draw Step",Signal.EndStep=>"End Step",Signal.Combat=>"Beginning of Combat",
         Signal.Static=>"Effet continu",Signal.Activate=>Cost?.Discard==true?"Cycling":"Activated ability",Signal.Gain=>"Gain life",Signal.Loss=>"Lose life",
         _=>Event.ToString()};

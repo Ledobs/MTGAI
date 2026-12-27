@@ -14,10 +14,13 @@ public static class TrainingAgent
         var cards=deck.Lines.Where(l=>l.Zone is DeckZone.Main or DeckZone.Commander)
             .SelectMany(l=>Enumerable.Repeat(index.GetValueOrDefault(DeckStudy.Canonical(l.Name)),l.Quantity)).OfType<OracleCard>().ToArray();
         var spells=cards.Where(c=>!c.Land).ToArray();
-        bool sacrifice=spells.Count(c=>c.Text.Contains("acrifice",StringComparison.OrdinalIgnoreCase))>=4;
-        bool life=spells.Count(c=>c.Text.Contains("gain life") || c.Text.Contains("gain 1 life"))>=3;
-        string plan=sacrifice && life?"Sacrifices et vie":spells.Any(c=>c.Name=="Thassa's Oracle") &&
-            spells.Any(c=>c.Name=="Demonic Consultation")?"Combo Oracle / Consultation (non simulé)":
+        var skills=spells.Select(c=>TrainingOracle.Compile(c).Instructions).ToArray();
+        bool sacrifice=skills.Count(list=>list.Any(a=>a.Sacrifice!=null || a.Plan?.Cost is {Sacrifice:true} or {Offering:not null}
+            || a.Plan?.Event==Signal.Sacrifice || a.Code is Op.Tribute or Op.CopyCost or Op.Grow or Op.Feeder or Op.Steep))>=4;
+        bool life=skills.Count(list=>list.Any(a=>a.Plan?.Event==Signal.Gain ||
+            a.Plan?.Steps.Any(e=>e.Kind==EffectKind.Gain && !e.Opposing)==true))>=3;
+        bool cast=skills.Count(list=>list.Any(a=>a.Plan is {Event:Signal.Cast,Whose:Relation.You}))>=3;
+        string plan=sacrifice && life?"Sacrifices et vie":cast?"Enchaîner les sorts":
             spells.Count(c=>c.Type.Contains("Creature"))>spells.Length/2?"Créatures":"Sorts et interaction";
         return new(plan,string.Concat(cards.SelectMany(c=>c.Identity).Distinct()),cards.Count(c=>c.Land),
             spells.Select(c=>c.Value??0).DefaultIfEmpty().Average(),sacrifice,life);
@@ -135,6 +138,8 @@ public sealed partial class TrainingMatch
             }
             if(op.Plan is {} plan)
             {
+                if(plan.Steps.Where(e=>e.Kind==EffectKind.Lose && !e.Opposing).Sum(e=>e.Amount)+(payment?.LifeLoss??0)>=Bot.Life ||
+                    plan.Steps.Where(e=>e.Kind==EffectKind.Draw && !e.Opposing).Sum(e=>e.Amount)>Bot.Remaining) continue;
                 if(plan.Steps.Any(e=>e.Search is {LifeLoss:>0} search && search.LifeLoss+(payment?.LifeLoss??0)>=Bot.Life)) continue;
                 Guid? target=null;
                 if(plan.Target!=Aim.None)
@@ -162,11 +167,6 @@ public sealed partial class TrainingMatch
                     yield return new(c.Id,30,"Neutraliser les créatures adverses au combat.",Self);
                 continue;
             }
-            if(op.Code==Op.DrawLose)
-            {
-                if(Bot.Life>2 && Bot.Remaining>0) yield return new(c.Id,10,"Piocher une carte.");
-                continue;
-            }
             if(NeedsTarget(c))
             {
                 foreach(var target in Targets(c))
@@ -178,9 +178,7 @@ public sealed partial class TrainingMatch
                 continue;
             }
             if(HumanTurn || stack.Count!=0) continue;
-            if(Can(c,Op.Flurry))
-                yield return new(c.Id,32,"Déployer le commandant avant le deuxième sort du tour.");
-            else if(script.Instructions.Any(i=>i.Plan!=null))
+            if(script.Instructions.Any(i=>i.Plan!=null))
                 yield return new(c.Id,12+Threat(c)+script.Instructions.Where(i=>i.Plan!=null).Sum(i=>PlanValue(i.Plan!)),
                     "Déployer les capacités reconnues et leurs synergies.");
             else if(Strategy.Sacrifice && (Can(c,Op.Grow) || Listens(c,Signal.Sacrifice) || Can(c,Op.Feeder)))
@@ -242,7 +240,8 @@ public sealed partial class TrainingMatch
         if(Bot.In(Field).FirstOrDefault(p=>Can(p,Op.Crypt) && !p.Tapped && !Sick(p)) is {} crypt &&
             (ZoneGrants(You).Any(g=>g.Source.Zone==Graveyard) || stack.Any(i=>i.Human && i.Effect.Code is Op.BackTapped or Op.LandReturn or Op.UpkeepReturn or Op.Recover)))
             return ExileGraveyard(Bot,crypt.Id,true)=="";
-        if(TrainingAgent.Choose(BotLines()) is {} best && PlayableBy(Bot,best.Card) is {} c)
+        if(ChoosePlay(out var best)) return true;
+        if(best!=null && PlayableBy(Bot,best.Card) is {} c)
         {
             var extras=best.Targets==null?ExtraCosts(c):new CastExtras(Targets:best.Targets);
             if(Can(c,Op.ChooseBasic))
@@ -254,8 +253,12 @@ public sealed partial class TrainingMatch
             }
             if(Can(c,Op.CopyCost))
             {
+                var steps=SpellEffect(c).Plan!.Steps;
+                int loss=steps.Where(e=>e.Kind==EffectKind.Lose && !e.Opposing).Sum(e=>e.Amount);
+                int draw=steps.Where(e=>e.Kind==EffectKind.Draw && !e.Opposing).Sum(e=>e.Amount);
+                int budget=Math.Min(loss>0?(Bot.Life-1)/loss-1:int.MaxValue,draw>0?Bot.Remaining/draw-1:int.MaxValue);
                 var fodder=Bot.In(Field).Where(p=>Creature(p) && !p.Commander &&
-                    (p.Token || stack.Any(i=>i.Human && i.Target==p.Id))).Take(Math.Max(0,Math.Min(Bot.Life-3,Bot.Remaining-1))).Select(p=>p.Id).ToArray();
+                    (p.Token || stack.Any(i=>i.Human && i.Target==p.Id))).Take(Math.Max(0,budget)).Select(p=>p.Id).ToArray();
                 if(SpellPayment(Bot,c,null,false,0,null,new(Sacrifices:fodder))!=null) extras=new(Sacrifices:fodder);
             }
             var result=Play(Bot,c,0,0,best.Target,null,Can(c,Op.Shock) && Bot.Life>8,best.Reason,FreeCast(Bot,c),best.Sacrifice,best.Mode,best.Variable,extras);

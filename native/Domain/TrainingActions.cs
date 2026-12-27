@@ -191,7 +191,7 @@ public sealed partial class TrainingMatch
         var c=item.Source;
         var t=Side(item.Human);
         var other=Side(!item.Human);
-        if(ResolveFlurry(item)) return;
+        if(ResolveSpellCopy(item)) return;
         if(ResolveGraveCopy(item)) return;
         if(ResolveDuelEffect(item)) return;
         if(ResolveZoneAction(item)) return;
@@ -232,8 +232,13 @@ public sealed partial class TrainingMatch
             }
             else
             {
-                t.Move(c.Id,Field,item.X,item.Y,tapped:EntersTapped(t,c));
-                var entered=t.Find(c.Id)!;
+                if(item.IsCopy)
+                {
+                    t.CreateToken(c.Copy.Name,item.X,item.Y,c.Copy);
+                    if(EntersTapped(t,c)) t.Change(t.In(Field)[^1].Id,tap:true);
+                }
+                else t.Move(c.Id,Field,item.X,item.Y,tapped:EntersTapped(t,c));
+                var entered=item.IsCopy?t.In(Field)[^1]:t.Find(c.Id)!;
                 Entered(t,entered,item.Amount);
                 if(item.Offspring) Push(new(item.Human,entered,Abilities(entered).Single(a=>a.Code==Op.Offspring)));
             }

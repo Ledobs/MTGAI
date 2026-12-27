@@ -110,7 +110,7 @@ public sealed partial class TrainingMatch
             case DuelStep.Combat:Emit(Signal.Combat,Active);break;
             case DuelStep.Attack:
                 if(HumanTurn) declaring=true;
-                else {AutoAttack();Declare();}
+                else {AutoAttack();if(!ChooseAttack()) Declare();}
                 break;
             case DuelStep.Block:
                 if(!HumanTurn) declaring=true;

@@ -79,8 +79,7 @@ public sealed partial class TrainingMatch
                 .MaxBy(p=>occupied.Select(c=>Math.Abs(c.X-p.X)*8+Math.Abs(c.Y-p.Y)).DefaultIfEmpty().Min()));
     }
     public static string EffectLabel(StackItem item)=>item.Effect.Plan?.Summary(item.Amount)??(item.Effect.Code switch {
-        Op.Flurry=>"Deuxième sort · "+item.Original?.Source.Copy.Name+" · copie ou pioche",
-        Op.AuraMana=>"Enchant Forest",Op.CopyTrigger=>$"Copy × {item.Amount}",Op.DrawLose=>(item.IsCopy?"Copie · ":"")+"Draw 1 · −1 PV",
+        Op.AuraMana=>"Enchant Forest",Op.CopyTrigger=>$"Copy × {item.Amount}",
         Op.Suppress=>"Split second · 0/2",Op.AttackPrepare=>"Deathtouch · cible",Op.Prepare=>"Prepare",
         Op.DrainX=>$"X = {item.Amount} · perte et gain de vie",Op.EmblemLoss=>"Emblème · défaite",
         Op.LoyaltyDestroy=>"Destroy",Op.LoyaltyOffer=>"Sacrifice facultatif",Op.LoyaltyEmblem=>"Emblème",

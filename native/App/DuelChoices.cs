@@ -1,4 +1,5 @@
 using DeckLab.Domain;
+using DeckLab.Persistence;
 using static DeckLab.Domain.PlayZone;
 
 namespace DeckLab.Client;
@@ -44,6 +45,24 @@ public partial class PlayDesk
         panel.Add(DuelButton("Revenir au plateau",CloseOverlay));
         Overlay(panel);
     }
+    OpponentRequest? pendingOpponent;
+    async void Think(TrainingMatch match,OpponentRequest request)
+    {
+        if(ReferenceEquals(pendingOpponent,request)) return;
+        pendingOpponent=request;
+        var panel=new VerticalStackLayout{Spacing=10};
+        panel.Add(Line("Tour de réflexion · Qwen local","#FFCB91",19));
+        panel.Add(Line("L’adversaire évalue "+request.Plays.Length+" coups sur ce PC."));
+        using var stop=new CancellationTokenSource();
+        panel.Add(DuelButton("Jouer tout de suite avec le moteur tactique",stop.Cancel));
+        Overlay(panel);
+        int? answer=null;
+        try { answer=await LocalOpponent.Shared.Choose(request,stop.Token); }
+        catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex.Message);}
+        if(!ReferenceEquals(pendingOpponent,request)) return;
+        pendingOpponent=null;
+        if(duel==match && match.Answer(request,answer) && IsLoaded) SyncDesk();
+    }
     void Pending()
     {
         var m=duel!;
@@ -51,8 +70,10 @@ public partial class PlayDesk
         void Option(string name,Action act,bool primary=false)=>panel.Add(DuelButton(name,()=>{act();SyncDesk();},primary));
         switch(m.Choice)
         {
+            case Decision.Thinking:
+                Think(m,m.Thinking!);return;
             case Decision.CopyTarget:
-                panel.Add(Line("Copie du deuxième sort · "+m.StackItems.Last().Original!.Source.Copy.Name,"#FFCB91",20));
+                panel.Add(Line("Copie du sort · "+m.StackItems.Last().Original!.Source.Copy.Name,"#FFCB91",20));
                 Option("Conserver les cibles d’origine",()=>m.RetargetCopy(),true);
                 if(m.CopyTargetCount==1)
                 {

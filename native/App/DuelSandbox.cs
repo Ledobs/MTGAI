@@ -39,7 +39,9 @@ public partial class PlayDesk
             if(mode=="60") player=other=TrainingLibrary.Included.First(d=>d.Fits(false));
             if(mode=="zones")
                 player=player with {Lines=lines.Select(l=>l.Name=="Culling the Weak"?l with {Name="Eternal Scourge",Code="",Number=""}:l).ToArray()};
-            var m=new TrainingMatch(player,other,data.Cards,mode=="60"?20:40,false,mode is not ("rog" or "draw"),52080);
+            bool randomAI=mode=="random-ai";
+            if(randomAI) other=TrainingLibrary.RandomPublic(TrainingLibrary.Included,d=>d.Fits(true) && d.Missing(data.Cards).Length==0,1)!;
+            var m=new TrainingMatch(player,other,data.Cards,mode=="60"?20:40,false,!randomAI && mode is not ("rog" or "draw"),randomAI?1:52080){LanguageOpponent=randomAI};
             if(mode=="zones")
             {
                 var t=m.You;
@@ -139,24 +141,26 @@ public partial class PlayDesk
             var id=Guid.NewGuid();
             var view=new Snapshot(Array.Empty<Copy>(),new Deck[]{new(id,player.Name,player.Source)},0,null){Lists=new Dictionary<Guid,DeckLine[]>{{id,player.Lines}}};
             var desk=new PlayDesk(m.You,player.Name,view,id,data,()=>win.Page=new ContentPage(),()=>{},()=>false,(_,_,_)=>{}) {duel=m};
-            if(mode is "superior" or "imported")
+            if(randomAI || mode is "superior" or "imported")
             {
-                var start=new Button {Text="Jouer la partie complète · "+player.Commanders+" contre "+other.Name+" · 52080"};
+                var start=new Button {Text="Jouer la partie complète · "+player.Commanders+" contre "+other.Name+" · "+m.Seed};
                 var content=new Grid {RowDefinitions={new(GridLength.Auto),new(GridLength.Star)}};
                 content.Add(start);content.Add(desk,0,1);
                 page.Content=content;
-                start.Clicked+=async (_,_)=>{
+                async void Run(object? sender,EventArgs args)
+                {
                     start.IsEnabled=false;
                     desk.InputTransparent=true;
                     try
                     {
-                        var path=Path.Combine(dir,"..",$"{(mode=="superior"?"Dina":"Import")}-Superior-{DateTime.Now:yyyyMMdd-HHmmss-fff}.txt");
+                        var path=Path.Combine(dir,"..",$"{(randomAI?"Qwen":mode=="superior"?"Dina":"Import")}-{(randomAI?"Random":"Superior")}-{DateTime.Now:yyyyMMdd-HHmmss-fff}.txt");
                         using var log=new StreamWriter(path,false){AutoFlush=true};
                         log.WriteLine($"{player.Name} / {other.Name} · graine {m.Seed} · {m.Mode}");
                         var pilot=new DuelPilot(m);
                         int cursor=0;
                         while(desk.IsLoaded && m.Step!=DuelStep.Result)
                         {
+                            if(m.Choice==Decision.Thinking){await Task.Delay(120);continue;}
                             var choice=m.Choice;
                             bool drawn=pilot.DrawConfirmed;
                             pilot.Step();
@@ -169,13 +173,15 @@ public partial class PlayDesk
                             if(choice==Decision.Search) log.WriteLine($"Choix de recherche · {pilot.Searched?.Copy.Name} · dessus confirmé = {m.KnownLibraryTop?.Id==pilot.Searched?.Id}");
                             if(!drawn && pilot.DrawConfirmed) log.WriteLine($"Pioche confirmée en main · {pilot.Searched?.Copy.Name}");
                             start.Text=$"{pilot.Actions} décisions · {m.Status}";
-                            if(m.Step!=DuelStep.Result) await Task.Delay(m.Choice==Decision.Search?7000:m.Choice!=Decision.None?800:180);
+                            if(m.Step!=DuelStep.Result) await Task.Delay(randomAI?80:m.Choice==Decision.Search?7000:m.Choice!=Decision.None?800:180);
                         }
-                        log.WriteLine($"{pilot.Actions} décisions · {m.Status} · {m.Wins}–{m.Losses}");
+                        log.WriteLine($"{pilot.Actions} décisions · {m.Status} · {m.Wins}–{m.Losses} · Qwen {m.ModelDecisions} · relais {m.ModelFallbacks}");
                     }
                     catch(Exception error){start.Text="Arrêt du test · "+error.Message;}
                     finally {desk.InputTransparent=false;}
-                };
+                }
+                if(randomAI) desk.Loaded+=Run;
+                else start.Clicked+=Run;
             }
             else page.Content=desk;
             if(mode=="cycle") desk.Loaded+=(_,_)=>desk.OracleDesk(desk.CloseOverlay,

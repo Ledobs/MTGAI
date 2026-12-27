@@ -174,10 +174,6 @@ public sealed partial class TrainingMatch
                 }
                 Trace(c.Copy.Name+" · "+item.Amount+" copie(s) → Stack","707.10","Copies non lancées.",ability.Clause,action:item);
                 break;
-            case Op.DrawLose:
-                DrawOne(t);Lose(t,1);
-                Done((item.IsCopy?"Copie":"Original")+" · Draw 1 · −1 PV","608.2c · 707.10");
-                break;
             case Op.LoyaltyOffer:
                 if(item.Human && Victims(item).Length>0) Choice=Decision.LoyaltySacrifice;
                 else CompleteOffer(item,Victims(item).FirstOrDefault(p=>p.Token && t.Remaining>0));
