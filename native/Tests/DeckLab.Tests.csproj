@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <Compile Include="../App/DuelPilot.cs" Link="DuelPilot.cs" />
     <EmbeddedResource Include="../App/Resources/ons.rpl" LogicalName="ons.rpl" />
     <ProjectReference Include="../Persistence/DeckLab.Persistence.csproj" />
     <ProjectReference Include="../Sync/DeckLab.Sync.csproj" />

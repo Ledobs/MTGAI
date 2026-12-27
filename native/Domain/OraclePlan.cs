@@ -6,13 +6,13 @@ namespace DeckLab.Domain;
 public enum Signal { AsEnter, Spell, Activate, Static, Upkeep, DrawStep, Combat, EndStep, Enter, Die, Leave, Attack, Cast, Sacrifice, Gain, Loss, Draw, Discard, Cycle, AttackAlone, Block, Blocked, Engaged, Scry, Surveil, HitPlayer, MinusPlaced }
 public enum Relation { You, Opponent, Either }
 public enum Subject { Any, Source, Other }
-public enum EffectKind { BlockRestriction, EnterTapped, Gain, Lose, Draw, Mill, Create, Counter, Damage, Destroy, Exile, Tap, Untap, Return, Raise, Grant, ExtraLife, Search, GrantTurn, Discard, ChooseDrawn, HandSize, SkipDrawStep, DrawLimit, ReplaceDraw, ControlSearch, ExileFound, MultiplyTokens, MultiplyCounters, Proliferate, Scry, Surveil, Reorder, Regenerate, Reanimate, TeamCounters, EntryCounters, TapTarget, MinusCounter, ShrinkAll, MaySacrifice, DestroyMany }
+public enum EffectKind { FlashTurn, BlockRestriction, EnterTapped, Gain, Lose, Draw, Mill, Create, Counter, Damage, Destroy, Exile, Tap, Untap, Return, Raise, Grant, ExtraLife, Search, GrantTurn, Discard, ChooseDrawn, HandSize, SkipDrawStep, DrawLimit, ReplaceDraw, ControlSearch, ExileFound, MultiplyTokens, MultiplyCounters, Proliferate, Scry, Surveil, Reorder, Regenerate, Reanimate, TeamCounters, EntryCounters, TapTarget, MinusCounter, ShrinkAll, MaySacrifice, DestroyMany }
 public enum Aim { None, CreatureOrWalker, EnemyPermanent, NonblackCreature, Creature, Friendly, Enemy, Any, Player, Opponent, YourGrave, Artifact, Enchantment }
 public enum Recipient { Group, Source, EventCard }
 public enum Measure { Constant, Event, SacrificedPower, Creatures, CardsInHand, DeadToughness, DeadPower, Variable, GraveCreatures, NontokenEntries }
 public sealed record MatchObject(string Type="",Subject Subject=Subject.Any,bool? Token=null,string Subtype="",string Color="",int EventIndex=0);
 public sealed record Activation(string Mana,bool Tap,bool Sacrifice,int Life,bool Discard=false,MatchObject? Offering=null,bool Sorcery=false,
-    bool DiscardCard=false,int Quantity=1);
+    bool DiscardCard=false,int Quantity=1,int MinimumGraveyard=0);
 public sealed record PlayerSacrifice(int Life,string Mana);
 public enum Metric { Permanents, Life, AnyLife, Hand, Blessing, Opponents, Keyword }
 public sealed record Requirement(MatchObject Filter,bool Absent=false,Metric Metric=Metric.Permanents,
@@ -20,7 +20,7 @@ public sealed record Requirement(MatchObject Filter,bool Absent=false,Metric Met
 public sealed record TokenSpec(string Type,string Colors,int Power,int Toughness,ImmutableArray<string> Keywords,
     ImmutableArray<Instruction> Abilities,string CardType="Creature")
 {
-    public string Name=>CardType=="Creature"?$"{Type} {Power}/{Toughness}":Type;
+    public string Name=>CardType.Contains("Creature")?$"{Type} {Power}/{Toughness}":Type;
 }
 public sealed record Effect(EffectKind Kind,int Amount=1,Measure Scale=Measure.Constant,Aim Target=Aim.None,
     TokenSpec? Token=null,int Toughness=0,string Keyword="",bool Opposing=false,SearchSpec? Search=null,int LifeCost=0,bool ActivePlayer=false,Recipient Recipient=Recipient.Group)
@@ -33,6 +33,7 @@ public sealed record Effect(EffectKind Kind,int Amount=1,Measure Scale=Measure.C
             EffectKind.BlockRestriction=>(Opposing?"Requires blocker with ":"Can block only creatures with ")+Keyword,
             EffectKind.MaySacrifice=>"May sacrifice "+Keyword+" · If you do",
             EffectKind.DestroyMany=>"Destroy up to "+n+" · "+Keyword,
+            EffectKind.FlashTurn=>"Flash · sorts jusqu’à la fin du tour",
             EffectKind.ShrinkAll=>$"All creatures · -{n}/-{n} until end of turn",
             EffectKind.EnterTapped=>"Enter tapped",
             EffectKind.Discard=>(Opposing?"Opponent · ":"")+"Discard "+n,
@@ -58,6 +59,7 @@ public sealed record OraclePlan(Signal Event,Relation Whose,MatchObject Filter,I
     Requirement? Condition=null,Activation? Cost=null,bool Optional=false,PlayZone Zone=PlayZone.Field,bool Once=false)
 {
     public Aim Target=>Steps.FirstOrDefault(s=>s.Target!=Aim.None)?.Target??Aim.None;
+    public bool AlsoOnCopy {get;init;}
     public bool OptionalTarget {get;init;}
     public PlayerSacrifice? Players {get;init;}
     public ImmutableArray<OraclePlan> Modes {get;init;}=[];

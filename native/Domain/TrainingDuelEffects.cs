@@ -29,9 +29,11 @@ public sealed partial class TrainingMatch
         var t=Side(item.Human);
         var land=Find(item.Target!.Value)!;
         stack.Remove(item);
-        t.Move(item.Source.Id,Field,item.X,item.Y);
-        t.Mark(item.Source.Id,c=>c with {Attached=land.Id,AttachedInstance=land.Instance,ExtraMana=color.ToString()});
-        Entered(t,t.Find(item.Source.Id)!);
+        if(item.IsCopy) t.CreateToken(item.Source.Copy.Name,item.X,item.Y,item.Source.Copy);
+        else t.Move(item.Source.Id,Field,item.X,item.Y);
+        var auraId=item.IsCopy?t.In(Field).Last().Id:item.Source.Id;
+        t.Mark(auraId,c=>c with {Attached=land.Id,AttachedInstance=land.Instance,ExtraMana=color.ToString()});
+        Entered(t,t.Find(auraId)!);
         Trace(item.Source.Copy.Name+" → "+land.Copy.Name+" · +{"+color+"}","303.4a · 605.4a",
             "Le contrôleur de la Forest produit aussi ce mana sans passer par le Stack.",item.Effect.Clause,action:item);
     }
@@ -132,7 +134,7 @@ public sealed partial class TrainingMatch
         var spell=new StackItem(human,copy,new(Op.DrainX,face.Text),Spell:true,Amount:x){IsCopy=true};
         stack.Add(spell);
         Trace("Cast · "+face.Name+" · X = "+x+" · Exile → Stack","723.3c · 601.2i",payment.Explanation,face.Text,action:spell,payer:human);
-        Emit(Signal.Cast,t,copy,human?++humanSpells:++botSpells);
+        CastTriggers(t,spell);
         PendingTriggers();return "";
     }
 
@@ -165,8 +167,11 @@ public sealed partial class TrainingMatch
                 stack.Remove(item);
                 // LKI of the spell is sufficient even if the original left the Stack.
                 for(int i=0;i<item.Amount;i++)
+                {
                     stack.Add(new(item.Human,c with {Copy=c.Copy with {Id=Guid.NewGuid()},Zone=PlayZone.Stack,Commander=false},
                         SpellEffect(c),Spell:true){IsCopy=true});
+                    Emit(Signal.Cast,t,c,copied:true);
+                }
                 Trace(c.Copy.Name+" · "+item.Amount+" copie(s) → Stack","707.10","Copies non lancées.",ability.Clause,action:item);
                 break;
             case Op.DrawLose:
@@ -190,7 +195,7 @@ public sealed partial class TrainingMatch
                 Done("Emblème actif","114.1 · 114.4");break;
             case Op.EmblemLoss:
                 Done("Emblème · "+Who(item.Target==Self)+" perd la partie","104.3e");
-                Finish(item.Target==Self?-1:1);break;
+                Finish(item.Target==Self?-1:1,"Emblème · "+c.Copy.Name,"104.3e");break;
             case Op.AttackPrepare:
                 if(chosen==null || !PrepareTargets(item).Any(p=>p.Id==chosen.Id)){Done("cible illégale","608.2b");break;}
                 Controller(chosen).Mark(chosen.Id,p=>p with {Granted=(p.Granted+",Deathtouch").Trim(',')});

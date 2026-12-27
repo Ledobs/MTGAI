@@ -72,8 +72,27 @@ public sealed partial class TrainingMatch
             foreach(var d in options.Take(count)){blocks[d.Id]=a.Id;defenders.Remove(d);}
         }
     }
+    public bool CanAffordAttack=>AttackCost==0 || AttackPayment()!=null;
+    public int AttackCost=>Side(!HumanTurn).In(Field).SelectMany(Abilities)
+        .Where(i=>i.Code==Op.AttackTax).Sum(i=>i.Limit)*attack.Count(id=>!attackedWalkers.ContainsKey(id));
+    PaymentPlan? AttackPayment()
+    {
+        int amount=AttackCost;
+        if(amount==0) return null;
+        // An attacker cannot be tapped to pay its own attack cost.
+        var source=Active.Find(attack.First())!;
+        return DirectPayment(Active,source,ability:true,activation:"{"+amount+"}",omit:attack);
+    }
     void Declare()
     {
+        if(!HumanTurn)
+            while(AttackCost>0 && (AttackPayment() is not {} plan || plan.LifeLoss>=Bot.Life))
+                attack.Remove(attack.Where(id=>!attackedWalkers.ContainsKey(id)).MinBy(id=>Power(Bot.Find(id)!)));
+        if(AttackPayment() is {} cost)
+        {
+            Spend(Active,cost);
+            Trace(Who(HumanTurn)+" · coût d’attaque · "+cost.Explanation,"508.1g · 508.1j");
+        }
         if(attack.Count>0) Trigger(Active,Op.AttackPrepare);
         foreach(var id in attack)
         {
@@ -163,6 +182,7 @@ public sealed partial class TrainingMatch
             Trace(source.Copy.Name+" → "+target.Copy.Name+" · "+n+" blessures","510.1c · 510.4");
         }
         int total=0;
+        bool commanderHit=false;
         foreach(var id in attack)
         {
             if(Active.Find(id) is not {Zone:Field} a) continue;
@@ -192,7 +212,7 @@ public sealed partial class TrainingMatch
             if(Has(a,"Lifelink")) Gain(Active,face+dealt);
             if(face>0 && blocked.Contains(id) && Has(a,"Trample"))
                 Trace(a.Copy.Name+" · Trample → "+face+" blessures","702.19b · 611.3a",GrantDetail(a,"Trample"));
-            if(a.Commander) damage[id]=CommanderDamage(a)+face;
+            if(a.Commander && face>0) {damage[id]=CommanderDamage(a)+face;commanderHit=true;}
             if(face>0)
             {
                 Emit(Signal.HitPlayer,Active,a,face);
@@ -204,7 +224,7 @@ public sealed partial class TrainingMatch
             total+=face;
         }
         Lose(other,total);
-        Trace(Who(!HumanTurn)+" subit "+total+" blessures","510.1 · 702.19b · 903.10a");
+        Trace(Who(!HumanTurn)+" subit "+total+" blessures","510.1 · 510.2"+(commanderHit?" · 903.10a":"")+(other.Life<=0?" · 704.5a":""));
         Deaths(lethal);Check();
     }
 }

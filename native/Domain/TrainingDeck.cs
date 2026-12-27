@@ -18,6 +18,28 @@ public sealed record TrainingDeck(string Name,string Source,DeckLine[] Lines,Pla
     public int Leaders=>Lines.Where(x=>x.Zone==DeckZone.Commander).Sum(x=>x.Quantity);
     public bool Fits(bool commander)=>ListImport.ValidDeck(Lines) && (commander ?
         Leaders is 1 or 2 && Main+Leaders==100 : Leaders==0 && Main>=60);
+    // Some exports contain one undifferentiated hundred-card main deck. Work on
+    // a copy and retain row indices so each selected printing follows its card.
+    public TrainingDeck[] CommanderOptions(IReadOnlyDictionary<string,OracleCard> index)
+    {
+        if(Leaders!=0 || Main!=100) return [];
+        var options=new List<TrainingDeck>();
+        var colors=Lines.Where(l=>l.Zone==DeckZone.Main)
+            .SelectMany(l=>index.GetValueOrDefault(DeckStudy.Canonical(l.Name))?.Identity??"").Distinct().ToArray();
+        foreach(var (i,line) in Lines.Index())
+        {
+            if(line.Zone!=DeckZone.Main || line.Quantity!=1 ||
+                index.GetValueOrDefault(DeckStudy.Canonical(line.Name)) is not {} card ||
+                !(card.Type.Split(" // ")[0].Contains("Legendary") && card.Type.Split(" // ")[0].Contains("Creature") ||
+                  card.Text.Contains("can be your commander")) || !colors.All(card.Identity.Contains)) continue;
+            var rows=Lines.ToArray();
+            rows[i]=line with {Zone=DeckZone.Commander};
+            options.Add(this with {Lines=rows});
+        }
+        return options.ToArray();
+    }
+    public string Commanders=>string.Join(" + ",Lines.Where(l=>l.Zone==DeckZone.Commander).Select(l=>l.Name));
+    public bool CanPractice=>ListImport.ValidDeck(Lines) && Main>=7 && Leaders<=2;
     public static TrainingDeck? From(Snapshot snapshot,Guid id)
     {
         if(snapshot.Decks.FirstOrDefault(x=>x.Id==id) is not {} d) return null;

@@ -9,7 +9,7 @@ public sealed partial class TrainingMatch
     IEnumerable<PlayCard> Observers()=>Active.In(Field).Concat(Side(!HumanTurn).In(Field));
     const string DeathText="When this token dies, you gain 1 life.";
     static readonly Instruction PestDeath=new(Op.Plan,DeathText,Plan:OracleGrammar.Read(DeathText,false,""));
-    IEnumerable<Instruction> Abilities(PlayCard c)=>c.Silenced?[]:c.Definition is {} token?token.Abilities:c.Kind==TokenKind.Pest?[PestDeath]:Program(c.Copy.Name)?.Instructions??[];
+    IEnumerable<Instruction> Abilities(PlayCard c)=>c.Silenced?[]:c.Definition is {} token?token.Abilities:c.Kind==TokenKind.Pest?[PestDeath]:Program(c.CopiedFrom??c.Copy.Name)?.Instructions??[];
     PracticeTable Controller(PlayCard c)=>You.Find(c.Id)!=null?You:Bot;
     void Upkeep()
     {
@@ -68,6 +68,7 @@ public sealed partial class TrainingMatch
                 if(observer.Id==permanent.Id && op.Code is Op.Devotion or Op.ExileGrave)
                     Push(new(owner==You,observer,op));
     }
+    public (double X,double Y) SuggestedSpot()=>OpenSpot(You);
     static (double X,double Y) OpenSpot(PracticeTable owner)
     {
         var occupied=owner.In(Field);
@@ -78,6 +79,7 @@ public sealed partial class TrainingMatch
                 .MaxBy(p=>occupied.Select(c=>Math.Abs(c.X-p.X)*8+Math.Abs(c.Y-p.Y)).DefaultIfEmpty().Min()));
     }
     public static string EffectLabel(StackItem item)=>item.Effect.Plan?.Summary(item.Amount)??(item.Effect.Code switch {
+        Op.Flurry=>"Deuxième sort · "+item.Original?.Source.Copy.Name+" · copie ou pioche",
         Op.AuraMana=>"Enchant Forest",Op.CopyTrigger=>$"Copy × {item.Amount}",Op.DrawLose=>(item.IsCopy?"Copie · ":"")+"Draw 1 · −1 PV",
         Op.Suppress=>"Split second · 0/2",Op.AttackPrepare=>"Deathtouch · cible",Op.Prepare=>"Prepare",
         Op.DrainX=>$"X = {item.Amount} · perte et gain de vie",Op.EmblemLoss=>"Emblème · défaite",
@@ -92,6 +94,7 @@ public sealed partial class TrainingMatch
         Op.CounterAbility=>"Counter ability",Op.Counter=>item.Effect.Counter?.Payment is {} cost?"Counter unless controller pays "+cost:"Counter spell",Op.Unknown=>"Oracle à vérifier",
         Op.Recover=>"Return creature · {B} optionnel",
         Op.ReturnEnchantment=>"Return as enchantment",Op.Steep=>$"+{item.Amount}/+0",
+        Op.ExileModel=>"Exile · "+item.EventCard?.Copy.Name,
         Op.Grow=>"Gain life et +1/+1 counters",
         _=>item.Spell?"Spell":"Ability"});
 

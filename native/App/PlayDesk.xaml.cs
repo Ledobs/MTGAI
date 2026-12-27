@@ -152,7 +152,26 @@ public partial class PlayDesk : ContentView
         if(game.Battlefield.Count==0 && duel==null)
             Place(TextLine(M("Drop"),18),new(0,edge*.50-16,w,36));
         var fieldCards=game.In(Field);
-        foreach(var c in fieldCards)
+        // In short duel windows two rows can occupy almost the same pixels. Spread
+        // colliding permanents in horizontal order, retaining the saved drag coordinates.
+        bool crowded=duel!=null && fieldCards.Any(a=>fieldCards.Any(b=>a.Id!=b.Id &&
+            Math.Abs(a.X-b.X)*field.Width<.85*((a.Tapped?fh:fw)+(b.Tapped?fh:fw))/2 &&
+            Math.Abs(a.Y-b.Y)*field.Height<.85*((a.Tapped?fw:fh)+(b.Tapped?fw:fh))/2));
+        if(crowded)
+        {
+            const double gap=5;
+            double units=fieldCards.Sum(c=>c.Tapped?1.397:1);
+            double size=Math.Max(18,Math.Min(fw,(w-gap*(fieldCards.Length+1))/units));
+            double span=size*units+gap*(fieldCards.Length-1);
+            double scale=Math.Min(1,(w-10)/span),left=(w-span*scale)/2;
+            foreach(var c in fieldCards.OrderBy(c=>c.X).ThenBy(c=>c.Y))
+            {
+                double width=(c.Tapped?size*1.397:size)*scale;
+                Put(c,new(left+(width-size)/2,field.Center.Y-size*1.397/2,size,size*1.397));
+                left+=width+gap*scale;
+            }
+        }
+        else foreach(var c in fieldCards)
             Put(c,new(field.Left+c.X*field.Width-fw/2,field.Top+c.Y*field.Height-fh/2,fw,fh));
 
         var hand=game.In(Hand);

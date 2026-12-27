@@ -6,6 +6,7 @@ public sealed record PlayCard(Copy Copy, PlayZone Zone, bool Commander=false, bo
     bool Tapped=false, bool Reverse=false, int Counters=0, double X=0, double Y=0, bool Frozen=false,TokenKind Kind=TokenKind.None,bool EnchantmentOnly=false,int Instance=0,int BonusPower=0,TokenSpec? Definition=null,bool PlayByOpponent=false,bool Foreign=false,string Granted="",int BonusToughness=0,int Regeneration=0,int MinusCounters=0,bool Offspring=false)
 {
     public Guid Id=>Copy.Id;
+    public string? CopiedFrom {get;init;}
     public OracleCard? SpellFace {get;init;}
     public int Loyalty {get;init;}
     public int LoyaltyTurn {get;init;}=-1;

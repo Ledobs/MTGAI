@@ -24,7 +24,7 @@ public sealed partial class TrainingMatch
     {
         foreach(var c in Observers().Where(c=>c.Silenced || c.Granted!="" || c.BonusPower!=0 || c.BonusToughness!=0 || c.Regeneration>0))
             Controller(c).Mark(c.Id,p=>p with {Silenced=false,Granted="",BonusPower=0,BonusToughness=0,Regeneration=0});
-        wounds.Clear();
+        flashTurn.Clear();wounds.Clear();
         Deaths();
     }
 
@@ -152,7 +152,7 @@ public sealed partial class TrainingMatch
             }
             else if(e.Kind==EffectKind.Discard)
             {
-                var player=e.Opposing?Side(!item.Human):owner;
+                var player=e.Target==Aim.Player?Side(item.Target==Self):e.Opposing?Side(!item.Human):owner;
                 int count=Math.Min(player.Hand.Count,e.Amount);
                 if(count==0) continue;
                 if(player==You)
@@ -175,7 +175,7 @@ public sealed partial class TrainingMatch
             else ExecuteEffect(item,e,owner,lethal);
         }
         stack.Remove(item);
-        if(item.Spell) ToGrave(owner,item.Source);
+        if(item.Spell && !item.IsCopy) ToGrave(owner,item.Source);
         if(Step!=DuelStep.Result) Deaths(lethal);
     }
 }

@@ -33,14 +33,33 @@ public partial class PlayDesk
         BackgroundColor=Color.FromArgb("#252438"),HeightRequest=44
     };
 
-    void OpenLobby(object? sender,EventArgs e)
+    async void OpenLobby(object? sender,EventArgs e)
     {
         if(duel!=null) { Journal();return; }
         if(TrainingDeck.From(collection,playerId) is not {} player) return;
-        bool commander=player.Leaders>0;
-        if(!player.Fits(commander))
+        if(analysis.Cards.Count==0)
         {
-            Info(M("AI"),M("Invalid",player.Main,player.Leaders));return;
+            try { await Task.Run(()=>analysis.Load(false,default,oracleOnly:true)); }
+            catch(Exception ex){Info(M("AI"),ex.Message);return;}
+            if(!IsLoaded) return;
+        }
+        var options=player.CommanderOptions(analysis.Cards);
+        if(options.Length==0){SetupDuel(player);return;}
+        var body=new VerticalStackLayout{Spacing=12};
+        body.Add(DuelButton(T("Return"),CloseOverlay));
+        body.Add(Line(player.Name+" · 100 cartes","#FFCB91",22));
+        body.Add(Line("Aucun commandant indiqué. Choisis une carte pour la Command Zone de ce duel. La liste enregistrée restera intacte."));
+        foreach(var option in options)
+            body.Add(DuelButton("Commander · "+option.Commanders,()=>SetupDuel(option),option==options[0]));
+        body.Add(DuelButton("Jouer en construit · garder les 100 cartes",()=>SetupDuel(player)));
+        Overlay(body);
+    }
+    void SetupDuel(TrainingDeck player)
+    {
+        bool commander=player.Leaders>0;
+        if(!player.CanPractice)
+        {
+            Info(M("AI"),$"Il faut une liste valide, au moins sept cartes principales et au plus deux commandants. Liste actuelle · {player.Main} cartes et {player.Leaders} commandant(s).");return;
         }
         var format=PickOne(commander?["Commander  ·  40 PV · duel · le premier joueur saute sa première Draw Step","Duel Commander historique · 20 PV · maison"]:
             [M("Constructed"),"Standard","Pioneer","Modern","Legacy","Vintage","Pauper"]);
@@ -49,13 +68,13 @@ public partial class PlayDesk
         var series=PickOne([M("One"),M("Three")],commander?0:1);
         var coin=PickOne([M("RandomFirst"),M("MeFirst"),M("AiFirst")]);
         var precons=TrainingLibrary.Included.Where(d=>d.Source!="Moxfield" && d.Fits(commander)).ToArray();
-        var local=collection.Decks.Select(d=>TrainingDeck.From(collection,d.Id)!).Where(d=>d.Fits(commander))
-            .OrderBy(d=>d.Name).ToArray();
+        var local=collection.Decks.Select(d=>TrainingDeck.From(collection,d.Id)!).SelectMany(d=>commander && d.Leaders==0?d.CommanderOptions(analysis.Cards):new[]{d})
+            .Where(d=>d.CanPractice && (d.Leaders>0)==commander).OrderBy(d=>d.Name).ToArray();
         var sources=new List<string>{M("Precon"),M("Collection"),M("Public"),M("Files")};
         if(commander) sources.Add("Archive cEDH hors ligne · choisir une liste");
         var archive=TrainingLibrary.Included.Where(d=>d.Source=="Moxfield").OrderBy(d=>d.Name).ToArray();
         var source=PickOne(sources.ToArray());
-        var mode=PickOne(["Entraînement · reprises permises","Simulation stricte · validation locale"]);
+        var mode=PickOne(["Entraînement · reprises permises","Simulation stricte · validation locale","Test assisté · compléter les effets manuellement"]);
         var seed=new Entry{Placeholder="Graine facultative · 52080 pour reproduire le duel",TextColor=Colors.White};
         var choice=PickOne(precons.Select(d=>d.Name).ToArray());
         var note=Line("","#AABED7",14);
@@ -68,6 +87,7 @@ public partial class PlayDesk
         section.Add(coin,1);
         setup.Add(back);
         setup.Add(Line(M("DuelTitle",deck),"#FFCB91",24));
+        if(commander) setup.Add(Line("Command Zone · "+player.Commanders,"#91ECD6"));
         setup.Add(Line(M("Settings"),"#AEBDD3",13));
         setup.Add(format);setup.Add(mode);setup.Add(seed);
         setup.Add(section);
@@ -81,7 +101,7 @@ public partial class PlayDesk
             int kind=source.SelectedIndex;
             choice.IsVisible=kind is 0 or 1 or 4;
             choice.ItemsSource=kind==4?archive.Select(d=>d.Name).ToArray():kind==0?precons.Select(x=>x.Name+"   ·   "+x.Source).ToArray():
-                local.Select(x=>x.Name+"   ·   "+(x.Main+x.Leaders)).ToArray();
+                local.Select(x=>x.Name+"   ·   "+(commander?x.Commanders:(x.Main+x.Leaders).ToString())).ToArray();
             choice.SelectedIndex=choice.Items.Count==0?-1:0;
             note.Text=kind switch {
                 0=>M("PreNote"),1=>M("LocalNote"),2=>M(commander?"PublicNote":"SixtyNote"),4=>"Copie cEDH du 25 décembre 2026",_=>M("FileNote") };
@@ -104,7 +124,8 @@ public partial class PlayDesk
                 if(analysis.Cards.Count==0) await Task.Run(()=>analysis.Load(false,ct,oracleOnly:true),ct);
                 var index=analysis.Cards;
                 if(index.Count==0) {warning.Text=M("NoOracle");return;}
-                bool Fits(TrainingDeck d)=>d.Fits(commander) && d.Missing(index).Length==0;
+                bool Fits(TrainingDeck d)=>(mode.SelectedIndex==1?d.Fits(commander):
+                    d.CanPractice && (d.Leaders>0)==commander) && d.Missing(index).Length==0;
 
                 TrainingDeck? other=null;
                 if(kind==0) other=precons[i];
@@ -140,11 +161,9 @@ public partial class PlayDesk
                         var parsed=ListImport.Parse(await File.ReadAllTextAsync(f.FullName,ct));
                         if(!parsed.Valid) continue;
                         var lines=parsed.Lines;
-                        if(commander && !lines.Any(l=>l.Zone==DeckZone.Commander) &&
-                            lines[0] is {Zone:DeckZone.Main,Quantity:1} first &&
-                            index.GetValueOrDefault(first.Name)?.Type.Contains("Legendary Creature")==true)
-                            lines[0]=first with {Zone=DeckZone.Commander};
                         TrainingDeck item=new(System.IO.Path.GetFileNameWithoutExtension(f.Name),"TXT",lines);
+                        if(commander && item.Leaders==0)
+                            item=item.CommanderOptions(index).FirstOrDefault()??item;
                         if(Fits(item)) pool.Add(item);
                     }
                     other=pool.OrderBy(_=>Random.Shared.Next()).FirstOrDefault();
@@ -161,7 +180,8 @@ public partial class PlayDesk
                 {
                     duel=new(player,other,index,commander && format.SelectedIndex==0?40:20,
                         series.SelectedIndex==1,coin.SelectedIndex switch {1=>true,2=>false,_=>Random.Shared.Next(2)==0},
-                        shuffle,mode.SelectedIndex==1,profile);
+                        shuffle,mode.SelectedIndex==1,profile,practice:true);
+                    if(mode.SelectedIndex==2) duel.Assist();
                     SyncDesk();
                 },()=>Overlay(setup));
             }
@@ -236,7 +256,9 @@ public partial class PlayDesk
         body.Add(Line(Coverage(player)));
         var issues=new[]{player,other}.SelectMany(d=>TrainingOracle.Verify(d,analysis.Cards,profile).Select(i=>d.Name+" · "+i)).ToArray();
         if(issues.Length>0) body.Add(Line("Profil non validé · "+string.Join(" / ",issues.Take(8)),"#FFC589"));
-        body.Add(Line("Les clauses inconnues demandent une intervention. Le mode strict ne certifie pas la légalité en tournoi."));
+        if(!player.Fits(player.Leaders>0) || !other.Fits(player.Leaders>0))
+            body.Add(Line("Taille libre · test hors format. La liste reste inchangée.","#FFCC91"));
+        body.Add(Line("L’IA privilégie les capacités reconnues. Le mode assisté permet de compléter manuellement les effets signalés. Le mode strict ne certifie pas la légalité en tournoi."));
         if(!strict || issues.Length==0) body.Add(DuelButton(strict?"Commencer en simulation stricte":"Commencer l’entraînement",start,true));
         Overlay(body);
     }

@@ -8,6 +8,8 @@ public sealed partial class TrainingMatch
     {
         if(Step==DuelStep.Result || Choice!=Decision.None) return Refuse("Cannot","117.4");
         if(Owed>0) return Refuse("MustBottom","103.5");
+        if(declaring && Step==DuelStep.Attack && !CanAffordAttack)
+            return Refuse("NeedMana","508.1g · 508.1j","Coût d’attaque · {"+AttackCost+"}. Retire un attaquant ou produis le mana avant la déclaration.");
         if(declaring && Step==DuelStep.Block && attack.Any(a=>Find(a) is {} c && Has(c,"Menace") && blocks.Values.Count(v=>v==a)==1))
             return Refuse("BadBlock","702.111b","La menace exige au moins deux bloqueurs.");
         // Passing on one's own cast and its automatic consequences belong to that cast.
@@ -151,7 +153,7 @@ public sealed partial class TrainingMatch
         {
             Trace(Who(human)+" · pioche remplacée","614.1b · 614.11a");return;
         }
-        if(owner.In(Library).FirstOrDefault() is not {} card) {Finish(human?-1:1);return;}
+        if(owner.In(Library).FirstOrDefault() is not {} card) {Finish(human?-1:1,Who(human)+" · pioche sur Library vide","704.5b");return;}
         owner.Draw();
         if(human) humanDraws++; else botDraws++;
         exposure++;drawn.Add((card.Id,owner.Find(card.Id)!.Instance));

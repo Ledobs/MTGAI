@@ -63,7 +63,8 @@ public static class DuelAnswers
         string summary=DuelRulings.Explain(e with {Rule=string.Join(" · ",exact.Where(r=>hits.Any(h=>h.Kind=="CR" && h.Id==r)))});
         if(summary.StartsWith("Aucune interprétation")) summary="";
         var decision=e.Key=="Refused"?"Action refusée":e.Key=="Trace"?e.Args.FirstOrDefault()?.ToString():"Événement consigné";
-        string next=facts.Choice!="None"?"Terminer le choix · "+facts.Choice:
+        string next=e.Rule.Contains("704.5a") && e.Rule.Contains("510.2")?"Blessures létales · fin de partie avant la prochaine Priority.":
+            facts.Choice!="None"?"Terminer le choix · "+facts.Choice:
             e.Rule.Contains("701.24")?"Après les triggers éventuels, le joueur actif reçoit la Priority.":
             facts.Step==DuelStep.Result?"Manche terminée.":facts.Priority=="aucune"?
             "Attendre la fin de la résolution et les triggers.":"À ta prochaine Priority, répondre ou utiliser N · Pass Priority.";

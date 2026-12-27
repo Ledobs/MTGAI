@@ -81,6 +81,7 @@ internal static partial class OracleGrammar
             {
                 if(!s.EndsWith(" spell")) return false;
                 if(s=="a spell") return true;
+                if(s=="an instant or sorcery spell"){filter=new("instant or sorcery");return true;}
                 s=s[..^6];
             }
             if(Selector(s) is not {} a) return false;

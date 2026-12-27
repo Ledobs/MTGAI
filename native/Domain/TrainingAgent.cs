@@ -66,17 +66,17 @@ public sealed partial class TrainingMatch
         string need=string.Concat(hand.Select(c=>Rules(c)?.Cost));
         foreach(var c in hand)
         {
+            var script=Program(c.Copy.Name);
+            if(script==null || script.Has(Op.Unknown) && (!Assisted || Rules(c)?.Spell==true)) continue;
             if(Validate(Bot,c,out var payment,alternative:FreeCast(Bot,c))!="" || payment?.LifeLoss>=Bot.Life) continue;
             if(DiscardOrLife(c)>0 && ExtraCosts(c)?.PayLife==true && payment!.LifeLoss+DiscardOrLife(c)>=Bot.Life) continue;
             var r=Rules(c)!;
-            var script=Program(c.Copy.Name)!;
             if(IsLand(c))
             {
                 var fit=r.Produces.Sum(k=>(colors.Contains(k)?0:4)+need.Count(n=>n==k));
                 yield return new(c.Id,100+fit-(script.Has(Op.Unknown)?30:0),"Terrain disponible pour les couleurs du deck.");
                 continue;
             }
-            if(script.Has(Op.Unknown) && (!Assisted || r.Spell)) continue;
             if(Variable(c))
             {
                 if(script.Instructions.Any(a=>a.Plan?.Steps.Any(e=>e.Scale==Measure.Variable)==true))
@@ -178,14 +178,16 @@ public sealed partial class TrainingMatch
                 continue;
             }
             if(HumanTurn || stack.Count!=0) continue;
-            if(script.Instructions.Any(i=>i.Plan!=null))
+            if(Can(c,Op.Flurry))
+                yield return new(c.Id,32,"Déployer le commandant avant le deuxième sort du tour.");
+            else if(script.Instructions.Any(i=>i.Plan!=null))
                 yield return new(c.Id,12+Threat(c)+script.Instructions.Where(i=>i.Plan!=null).Sum(i=>PlanValue(i.Plan!)),
                     "Déployer les capacités reconnues et leurs synergies.");
             else if(Strategy.Sacrifice && (Can(c,Op.Grow) || Listens(c,Signal.Sacrifice) || Can(c,Op.Feeder)))
                 yield return new(c.Id,27,"Associer un sacrifice à la pioche ou aux counters.");
             else if(Can(c,Op.Recover))
                 yield return new(c.Id,24,"Développer les options de jeu.");
-            else if(Can(c,Op.Mana) || Can(c,Op.Petal)) yield return new(c.Id,22,"Développer le mana disponible.");
+            else if(Can(c,Op.Mana) || Can(c,Op.Petal) || Can(c,Op.OpposingMana)) yield return new(c.Id,22,"Développer le mana disponible.");
             else if(Creature(c)) yield return new(c.Id,5+Threat(c)+(Has(c,"Haste")?3:0),"Développer le champ de bataille.");
             else if(!r.Spell) yield return new(c.Id,2,"Déployer un permanent.");
         }
@@ -243,6 +245,13 @@ public sealed partial class TrainingMatch
         if(TrainingAgent.Choose(BotLines()) is {} best && PlayableBy(Bot,best.Card) is {} c)
         {
             var extras=best.Targets==null?ExtraCosts(c):new CastExtras(Targets:best.Targets);
+            if(Can(c,Op.ChooseBasic))
+            {
+                var colors=string.Concat(Bot.In(Field).Select(p=>Rules(p)?.Produces));
+                var need=string.Concat(CastCandidates(Bot).Select(p=>Rules(p)?.Cost));
+                var color="WUBRG".MaxBy(k=>need.Count(n=>n==k)*(colors.Contains(k)?1:4));
+                extras=new(BasicType:BasicTypes["WUBRG".IndexOf(color)]);
+            }
             if(Can(c,Op.CopyCost))
             {
                 var fodder=Bot.In(Field).Where(p=>Creature(p) && !p.Commander &&

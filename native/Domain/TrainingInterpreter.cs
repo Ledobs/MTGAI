@@ -29,6 +29,7 @@ public sealed partial class TrainingMatch
         }
         return f.Type switch {
             "" or "card" or "token" or "permanent" or "spell"=>true,"creature"=>Creature(subject),
+            "instant or sorcery"=>Rules(subject)?.Spell==true,
             "basic land"=>Rules(subject)?.Basic==true,"noncreature"=>!Creature(subject),_=>type.Split(' ').Contains(f.Type,StringComparer.OrdinalIgnoreCase)};
     }
     bool Satisfies(PracticeTable t,PlayCard source,OraclePlan plan)
@@ -54,7 +55,7 @@ public sealed partial class TrainingMatch
         p.Event==e.Signal && (p.Filter.EventIndex==0 || p.Filter.EventIndex==e.Amount) &&
         (p.Whose==Relation.Either || (p.Whose==Relation.You)==(e.Actor==t)) &&
         (e.Card==null || Matches(p.Filter,e.Card,source));
-    void Emit(Signal signal,PracticeTable actor,PlayCard? card=null,int amount=0,PlayCard[]? witnesses=null)
+    void Emit(Signal signal,PracticeTable actor,PlayCard? card=null,int amount=0,PlayCard[]? witnesses=null,bool copied=false)
     {
         var occurrence=new Occurrence(signal,actor,card,amount);
         var sources=(witnesses??Observers().ToArray()).Concat(OtherZones(Active)).Concat(OtherZones(Side(!HumanTurn)));
@@ -63,7 +64,7 @@ public sealed partial class TrainingMatch
         {
             foreach(var instruction in Abilities(source))
             {
-                if(instruction.Plan is not {} plan || plan.Event!=signal || plan.Zone!=source.Zone) continue;
+                if(instruction.Plan is not {} plan || plan.Event!=signal || plan.Zone!=source.Zone || copied && !plan.AlsoOnCopy) continue;
                 var owner=source.Id==card?.Id?actor:Controller(source);
                 if(!MatchesEvent(occurrence,owner,source,plan)) continue;
                 if(!Satisfies(owner,source,plan))
@@ -217,7 +218,7 @@ public sealed partial class TrainingMatch
         if(!legal || !condition || accept==false)
         {
             stack.Remove(item);
-            if(item.Spell) ToGrave(owner,source);
+            if(item.Spell && !item.IsCopy) ToGrave(owner,source);
             Trace(source.Copy.Name+(!legal?" · cible devenue illégale":!condition?" · condition non remplie à la résolution":" · choix refusé"),
                 !legal?"608.2b":!condition?"603.4 · 608.2a":"608.2",p.Description,item.Effect.Clause,action:item);
         }
@@ -267,12 +268,13 @@ public sealed partial class TrainingMatch
                         BonusPower=c.BonusPower+e.Amount,BonusToughness=c.BonusToughness+e.Toughness,
                         Granted=string.Join(',',(c.Granted+","+e.Keyword).Split(',',StringSplitOptions.RemoveEmptyEntries).Distinct())});
                 break;
+            case EffectKind.FlashTurn:flashTurn.Add(item.Human);break;
             case EffectKind.Gain:Gain(owner,n);break;
             case EffectKind.Lose:
                 var loser=e.Opposing?other:owner;
                 Lose(loser,n);Trace(Who(loser==You)+" · −"+n+" PV · "+source.Copy.Name,"119.3");break;
             case EffectKind.Draw:
-                for(int k=0;k<n && Step!=DuelStep.Result;k++) DrawOne(e.ActivePlayer?Active:e.Opposing?other:owner);
+                for(int k=0;k<n && Step!=DuelStep.Result;k++) DrawOne(e.Target==Aim.Player?Side(id==Self):e.ActivePlayer?Active:e.Opposing?other:owner);
                 break;
             case EffectKind.Mill:
                 foreach(var c in owner.In(Library).Take(n)) ToGrave(owner,c);

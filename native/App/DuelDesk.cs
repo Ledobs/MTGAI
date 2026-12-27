@@ -63,8 +63,8 @@ public partial class PlayDesk
             Place(flag,new(r.X-2,r.Y-2,r.Width+4,r.Height+4),1000);
         }
         if(c.EnchantmentOnly) Place(Panel(TextLine("Enchantment",11),"#C19CE6","#311D49"),new(r.X,r.Bottom-20,r.Width,20),1001);
-        string mark=c.Silenced?"0/2 · base":c.Prepared?"Prepared":c.Loyalty>0?"Loyalty "+c.Loyalty:
-            c.Attached!=null?"Aura · +"+c.ExtraMana:match.AdditionalMana(c) is {Length:>0} mana?"Tap · +"+mana:
+        string mark=c.Silenced?"0/2 · base":c.CopiedFrom!=null?"Copie · "+c.CopiedFrom:c.Prepared?"Prepared":c.Loyalty>0?"Loyalty "+c.Loyalty:
+            match.IsLand(c) && c.SpellFace!=null?c.SpellFace.Type:c.Attached!=null?"Aura · +"+c.ExtraMana:match.AdditionalMana(c) is {Length:>0} mana?"Tap · +"+mana:
             c.Granted.Contains("Deathtouch")?"Deathtouch":"";
         if(mark!="") Place(Panel(TextLine(mark,11),"#F7CF8E","#EB432A27"),new(r.Left,r.Top,r.Width,20),1002);
         if(!match.Creature(c)) return;
@@ -154,8 +154,10 @@ public partial class PlayDesk
         string hint=match.Step switch {
             DuelStep.Opening when match.Owed>0=>M("BottomOwed",match.Owed),
             DuelStep.Opening=>M(match.Starts?"First":"SecondPlayer"),
+            DuelStep.Attack when match.Declaring && match.AttackCost>0=>
+                "Coût d’attaque · {"+match.AttackCost+"} · "+(match.CanAffordAttack?"Confirme pour payer.":"Mana insuffisant. Retire des attaquants."),
             DuelStep.Block when selectedAttacker is Guid id=>M("SelectBlock",bot.Find(id)?.Copy.Name??""),
-            DuelStep.Result=>match.Mode+" · "+EventText(match.Log.Last()),
+            DuelStep.Result=>match.Mode+" · "+EventText(match.Log.Last())+" · "+match.ResultReason,
             _ when match.Choice==Decision.Discard=>match.DiscardPrompt,
             _ when match.PendingSearch!=null=>"Search Library · clique sur ta Library ou appuie sur N pour reprendre le choix.",
             _ when match.Choice!=Decision.None=>"Choix en attente · N pour revenir",
@@ -170,7 +172,7 @@ public partial class PlayDesk
         var prompt=TextLine(message.Length>0?message:hint,14,message.Length>0?"#FFBA8C":"#91EFD7");
         prompt.BackgroundColor=Color.FromArgb("#F0191E2B");
         Place(prompt,new(0,top,w,27));
-        var recent=match.Attackers.Count>0 && match.Step is not (DuelStep.Damage or DuelStep.FirstStrike)?"Prévision par frappe · "+match.Forecast:string.Join("   ·   ",match.Log.TakeLast(3).Select(EventText));
+        var recent=match.Attackers.Count>0 && match.Step is not (DuelStep.Damage or DuelStep.FirstStrike or DuelStep.Result)?"Prévision par frappe · "+match.Forecast:string.Join("   ·   ",match.Log.TakeLast(3).Select(EventText));
         if(match.HasEmblem(true) || match.HasEmblem(false))
             recent="Emblème · "+(match.HasEmblem(true)?"Toi ":"")+(match.HasEmblem(false)?"IA ":"")+" · "+recent;
         Place(TextLine(recent,12,"#DFCDEB"),new(0,top+27,w,23));
@@ -184,7 +186,7 @@ public partial class PlayDesk
         message=issue==""?"":Issue(issue)+" "+duel!.LastReason;
         game=duel!.You;
         Render();
-        if(issue=="Unsupported") OfferAssist();
+        if(issue=="Unsupported") OfferAssist(operation);
         else if(issue=="") Pending();
     }
     async void AdvanceMatch()

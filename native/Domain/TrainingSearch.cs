@@ -22,7 +22,7 @@ public sealed partial class TrainingMatch
     void SkipSearch(StackItem item)
     {
         stack.Remove(item);
-        if(item.Spell) ToGrave(Side(item.Human),item.Source);
+        if(item.Spell && !item.IsCopy) ToGrave(Side(item.Human),item.Source);
         Trace(Who(HumanLibrary(item))+" · Search décliné","608.2");
     }
     public string AcceptSearch(bool yes)
@@ -56,8 +56,14 @@ public sealed partial class TrainingMatch
         }
         var cards=EligibleCards(item,spec);
         // A search is the only point at which the agent may inspect these candidates.
-        var pick=cards.MaxBy(c=>(Program(c.Copy.Name)?.Has(Op.Unknown)==false?6:0)+
-            (IsLand(c) && Bot.In(Field).Count(IsLand)<3?7:0)+Threat(c));
+        var library=Side(HumanLibrary(item));
+        bool own=library==Bot;
+        var playable=cards.Where(c=>Program(c.Copy.Name)?.Has(Op.Unknown)==false).ToArray();
+        // When searching our library prefer a usable card. With control of the
+        // opposing search the priorities are reversed, unless we can play the hit.
+        bool take=own || Replacement(item)!=null;
+        double Score(PlayCard c)=>(IsLand(c) && Bot.In(Field).Count(IsLand)<3?7:0)+Threat(c);
+        var pick=take?(playable.Length>0?playable:cards).MaxBy(Score):spec.Restricted?null:cards.MinBy(Score);
         FinishSearch(item,spec,pick);
     }
     public string ChooseSearch(Guid? id,bool graveyard=false)
@@ -103,7 +109,7 @@ public sealed partial class TrainingMatch
         t.ShuffleExcept(top?selected:null,t==You && (spec.Reveal || !Bot.In(Field).Any(c=>HasEffect(c,EffectKind.ControlSearch))));
         if(spec.LifeLoss>0) Lose(t,spec.LifeLoss);
         stack.Remove(item);
-        if(item.Spell) ToGrave(Side(item.Human),item.Source);
+        if(item.Spell && !item.IsCopy) ToGrave(Side(item.Human),item.Source);
         string result=selected==null?"Aucune carte trouvée · Shuffle":
             replacement!=null?"Exile à la place · Shuffle":
             top?"Shuffle · "+(spec.Reveal?selected.Copy.Name:"Une carte")+" → Top of Library":

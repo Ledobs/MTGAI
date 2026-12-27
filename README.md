@@ -1,4 +1,4 @@
-# Replenish · Windows 0.21.0 et Android 0.5.1
+# Replenish · Windows 0.22.0 et Android 0.5.1
 
 Replenish permet de gérer une collection de Magic: The Gathering, de classer les cartes dans des cartables, de suivre leur valeur en dollars canadiens et d’analyser des decks. La version Windows propose aussi un plateau manuel et des duels d’entraînement contre une IA.
 
@@ -35,6 +35,21 @@ Le [compilateur local](native/Domain/TrainingOracle.cs) décompose les clauses e
 La grammaire couvre une partie du vocabulaire Oracle. Un programme générique peut combiner jusqu’à douze effets avec une seule cible explicite. Certains mécanismes complexes gardent un traitement spécialisé. Les lignes inconnues sont signalées et empêchent l’essai automatique. Un spell dont une partie est inconnue ne joue pas automatiquement le début de son texte. La couverture indique ce que le moteur reconnaît, sans certifier toutes les interactions possibles.
 
 Les [tests de l’interpréteur](native/Tests/InterpreterTests.cs) utilisent des textes indépendants du catalogue. Les tests de catalogue et de replay exploitent aussi les données locales quand la variable `REPLENISH_FIXTURES` pointe vers le dossier contenant `oracle.gz` et la liste Moxfield de test.
+
+### Duels Windows 0.22.0
+
+Dans **Face à l’IA**, une liste de 100 cartes sans commandant déclaré propose les commandants individuels compatibles avec les couleurs de la liste. Choisir une carte réserve sa place en Command Zone uniquement pour la partie. On peut aussi conserver les 100 cartes en construit. Les listes locales de l’IA bénéficient du même choix. Le deck enregistré, ses impressions et la réserve restent inchangés.
+
+En entraînement, les listes hors format sont acceptées à partir de sept cartes principales, avec au plus deux commandants déclarés. Il faut les données Oracle des cartes du duel. Le mode **Test assisté** permet de compléter les effets signalés à la main. Pendant un entraînement, on peut également passer en mode assisté et rejouer l’action en un clic. La simulation stricte garde ses contrôles de format. La couverture Oracle indique les clauses reconnues et ne garantit ni le jeu optimal ni le traitement de toutes les interactions.
+
+Les duels de contrôle utilisent la graine 52080, 40 PV et le joueur en premier. L’adversaire est la liste intégrée [Superior Spiderman](https://moxfield.com/decks/Mt8wIwcy0kie4A1o6pQHog). Le pilote Windows joue les cartes prises en charge et utilise les commandes du duel, sans modifier les bibliothèques ni la main adverse. Les modes d’essai restent isolés des parties enregistrées.
+
+| Duel | Vérifications |
+| --- | --- |
+| Dina, Essence Brewer | Fierce Guardianship contre Cauldron of Essence. Superior copie Bloodghast, puis une capacité distincte exile la carte. Hapatra ramène la copie à 3/3. Vampiric Tutor place Blood Artist au-dessus de la bibliothèque et Ayara le pioche. |
+| Shiko and Narset, Unified | Boros Signet et Skycloud Expanse paient le commandant. Au deuxième sort, Azorius Signet déclenche Third Path Iconoclast et Flurry. Le Soldier arrive et le joueur pioche avant la résolution du sort. Le bilan indique les blessures de commandant. |
+
+Pour rejouer ces scénarios, définir `REPLENISH_FIXTURES` sur le dossier de test contenant Oracle et la liste Dina, puis `REPLENISH_DUEL_TEST` sur `superior` ou `imported`. Dans le second cas, `REPLENISH_IMPORTED` désigne une copie locale JSON des lignes de la liste de test. Le mode `import-lobby` ouvre le choix du commandant. Laisser ces variables absentes pour le jeu normal.
 
 ### Duels Windows 0.21.0
 
@@ -320,7 +335,7 @@ Depuis la racine du dépôt, dans PowerShell 7.
 
 ```powershell
 # Version Windows autonome déjà publiée. Garder les fichiers voisins avec l’exécutable.
-& "$env:LOCALAPPDATA\DeckLabDev\windows-0.21.0\DeckLab.App.exe"
+& "$env:LOCALAPPDATA\DeckLabDev\windows-0.22.0\DeckLab.App.exe"
 
 # Localiser l’APK de démonstration, signé avec la clé de développement du poste.
 Get-Item "$env:LOCALAPPDATA\DeckLabDev\out\bin\DeckLab.App\debug_net11.0-android\ca.decklab.personal-Signed.apk"

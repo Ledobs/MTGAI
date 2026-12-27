@@ -28,14 +28,19 @@ public partial class PlayDesk
         }
         finally {dialog=false;}
     }
-    void OfferAssist()
+    void OfferAssist()=>OfferAssist(null);
+    void OfferAssist(Func<string>? retry)
     {
         var m=duel!;
         var panel=new VerticalStackLayout{Spacing=14};
         panel.Add(Line("Mode assisté","#FFCB91",24));
         panel.Add(Line(m.Problem));
-        panel.Add(Line("Les clauses manquantes restent à traiter à la main. La manche sera marquée assistée. Rejoue la carte si elle est restée en main."));
-        panel.Add(DuelButton("Continuer en mode assisté",()=>{m.Assist();SyncDesk();},true));
+        panel.Add(Line("Les clauses manquantes restent à traiter à la main. La manche sera marquée assistée."));
+        panel.Add(DuelButton(retry==null?"Continuer en mode assisté":"Jouer cette carte en mode assisté",()=>{
+            m.Assist();
+            if(retry==null) SyncDesk();
+            else {CloseOverlay();ExecuteDuel(retry);}
+        },true));
         panel.Add(DuelButton("Revenir au plateau",CloseOverlay));
         Overlay(panel);
     }
@@ -46,6 +51,41 @@ public partial class PlayDesk
         void Option(string name,Action act,bool primary=false)=>panel.Add(DuelButton(name,()=>{act();SyncDesk();},primary));
         switch(m.Choice)
         {
+            case Decision.CopyTarget:
+                panel.Add(Line("Copie du deuxième sort · "+m.StackItems.Last().Original!.Source.Copy.Name,"#FFCB91",20));
+                Option("Conserver les cibles d’origine",()=>m.RetargetCopy(),true);
+                if(m.CopyTargetCount==1)
+                {
+                    foreach(var candidate in m.CopyTargets)
+                        Option("Nouvelle cible · "+candidate.Name,()=>m.RetargetCopy(candidate.Id));
+                }
+                else
+                {
+                    var selected=new HashSet<Guid>();
+                    var applyCopy=DuelButton("Confirmer "+m.CopyTargetCount+" cibles",()=>{m.RetargetCopy(selected.ToArray());SyncDesk();});
+                    applyCopy.IsEnabled=false;
+                    foreach(var candidate in m.CopyTargets)
+                    {
+                        var check=new CheckBox();
+                        check.CheckedChanged+=(_,e)=>{
+                            if(e.Value) selected.Add(candidate.Id);else selected.Remove(candidate.Id);
+                            applyCopy.IsEnabled=selected.Count==m.CopyTargetCount;
+                        };
+                        panel.Add(new HorizontalStackLayout{Children={check,Line(candidate.Name)}});
+                    }
+                    panel.Add(applyCopy);
+                }
+                break;
+            case Decision.CopyGrave:
+                panel.Add(Line("Copier une créature à l’entrée · 4/4","#FFCB91",21));
+                Option("Entrer sans copier",()=>m.ChooseGraveCopy(null));
+                foreach(var model in m.GraveModels)
+                {
+                    string label=(m.You.Find(model.Id)!=null?"Ton Graveyard":"Graveyard IA")+" · "+model.Copy.Name;
+                    if(m.CanCopyModel(model)) Option(label,()=>m.ChooseGraveCopy(model.Id));
+                    else panel.Add(Line(label+" · copie non prise en charge"));
+                }
+                break;
             case Decision.AuraColor:
                 panel.Add(Line("Enchant Forest · Choisis la couleur du mana supplémentaire","#FFCB91",21));
                 foreach(var (symbol,label) in new[]{('W',"Blanc"),('U',"Bleu"),('B',"Noir"),('R',"Rouge"),('G',"Vert")})
@@ -478,8 +518,14 @@ public partial class PlayDesk
         }
         if(m.Program(c.Copy.Name)?.Has(Op.Shock)==true)
         {
+            string? basic=null;
+            if(m.Program(c.Copy.Name)!.Has(Op.ChooseBasic))
+            {
+                basic=await Select("Choisis un type de terrain de base",new[]{"Plains","Island","Swamp","Mountain","Forest"});
+                if(string.IsNullOrEmpty(basic)) return;
+            }
             var choice=await Select(c.Copy.Name,game.Life>=2?new[]{"Enter tapped","Payer 2 PV"}:new[]{"Enter tapped"});
-            if(choice is "Enter tapped" or "Payer 2 PV") ExecuteDuel(()=>m.Cast(c,x,y,shock:choice=="Payer 2 PV"));
+            if(choice is "Enter tapped" or "Payer 2 PV") ExecuteDuel(()=>m.Cast(c,x,y,shock:choice=="Payer 2 PV",extras:new(BasicType:basic)));
             return;
         }
         CastExtras? extras=null;

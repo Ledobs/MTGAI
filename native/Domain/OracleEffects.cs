@@ -84,6 +84,8 @@ internal static partial class OracleGrammar
             return new(EffectKind.MinusCounter,Count(minus.Groups[1].Value),Target:Target(minus.Groups[2].Value));
         if(CounterText.Match(text) is {Success:true} counter)
             return new(EffectKind.Counter,Count(counter.Groups[1].Value),Target:Target(counter.Groups[2].Value));
+        if(Regex.Match(text,@"^this (?:creature|permanent) deals ([1-9]) damage to each opponent$") is {Success:true} all)
+            return new(EffectKind.Damage,Count(all.Groups[1].Value),Opposing:true);
         if(DamageText.Match(text) is {Success:true} hit)
             return new(EffectKind.Damage,Count(hit.Groups[1].Value),Target:Target(hit.Groups[2].Value));
         if(Regex.Match(text,"^(that player|each opponent) draws ("+Words+") (?:additional )?cards?$") is {Success:true} extra)
@@ -138,6 +140,7 @@ internal static partial class OracleGrammar
             }
             else foreach(var word in Regex.Split(traits,@",? and |, "))
             {
+                if(word=="prowess" && KeywordLine(word) is {} expanded){abilities.AddRange(expanded);continue;}
                 if(!KeywordText.IsMatch(word) && word!="decayed") return null;
                 keywords.Add(word);
             }

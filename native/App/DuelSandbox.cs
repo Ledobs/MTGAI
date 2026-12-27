@@ -19,8 +19,17 @@ public partial class PlayDesk
             lines[0]=lines[0] with {Zone=DeckZone.Commander};
             var player=new TrainingDeck("Dina-blood-massacre","Commander",lines);
             var other=TrainingLibrary.Included.First(d=>d.Name.Contains("Rograkh Silas Storm Combo"));
+            if(mode is "imported" or "import-lobby")
+            {
+                var pathToList=Environment.GetEnvironmentVariable("REPLENISH_IMPORTED");
+                if(!File.Exists(pathToList)){page.Content=new Label {Text="Liste d’essai absente"};return;}
+                var imported=System.Text.Json.JsonSerializer.Deserialize<DeckLine[]>(File.ReadAllText(pathToList))!;
+                var raw=new TrainingDeck("Jetskaï · essai local","Commander",imported);
+                player=mode=="import-lobby"?raw:raw.CommanderOptions(data.Cards).First();
+            }
+            if(mode is "superior" or "imported") other=TrainingLibrary.Included.Single(d=>d.PublicId=="Mt8wIwcy0kie4A1o6pQHog");
             if(mode=="precon") other=TrainingLibrary.Included.First(d=>d.Source=="SCD");
-            if(mode=="local") other=player;
+            if(mode is "local" or "import-lobby") other=player;
             if(mode is "draw" or "tutors") other=new TrainingDeck("Témoin","",[new DeckLine("Forest",99,"","","nonfoil",DeckZone.Main),lines[0]]);
             if(mode is "dina21" or "combat21" or "walker21" or "prepared21")
                 other=new TrainingDeck("Entraînement · Forest","Commander",[
@@ -130,13 +139,51 @@ public partial class PlayDesk
             var id=Guid.NewGuid();
             var view=new Snapshot(Array.Empty<Copy>(),new Deck[]{new(id,player.Name,player.Source)},0,null){Lists=new Dictionary<Guid,DeckLine[]>{{id,player.Lines}}};
             var desk=new PlayDesk(m.You,player.Name,view,id,data,()=>win.Page=new ContentPage(),()=>{},()=>false,(_,_,_)=>{}) {duel=m};
-            page.Content=desk;
+            if(mode is "superior" or "imported")
+            {
+                var start=new Button {Text="Jouer la partie complète · "+player.Commanders+" contre "+other.Name+" · 52080"};
+                var content=new Grid {RowDefinitions={new(GridLength.Auto),new(GridLength.Star)}};
+                content.Add(start);content.Add(desk,0,1);
+                page.Content=content;
+                start.Clicked+=async (_,_)=>{
+                    start.IsEnabled=false;
+                    desk.InputTransparent=true;
+                    try
+                    {
+                        var path=Path.Combine(dir,"..",$"{(mode=="superior"?"Dina":"Import")}-Superior-{DateTime.Now:yyyyMMdd-HHmmss-fff}.txt");
+                        using var log=new StreamWriter(path,false){AutoFlush=true};
+                        log.WriteLine($"{player.Name} / {other.Name} · graine {m.Seed} · {m.Mode}");
+                        var pilot=new DuelPilot(m);
+                        int cursor=0;
+                        while(desk.IsLoaded && m.Step!=DuelStep.Result)
+                        {
+                            var choice=m.Choice;
+                            bool drawn=pilot.DrawConfirmed;
+                            pilot.Step();
+                            desk.SyncDesk();
+                            while(cursor<m.Log.Count)
+                            {
+                                var e=m.Log[cursor++];
+                                log.WriteLine($"{e.Context} · {e.Key} · {string.Join(" ",e.Args)} · {e.Detail} · {e.Rule}");
+                            }
+                            if(choice==Decision.Search) log.WriteLine($"Choix de recherche · {pilot.Searched?.Copy.Name} · dessus confirmé = {m.KnownLibraryTop?.Id==pilot.Searched?.Id}");
+                            if(!drawn && pilot.DrawConfirmed) log.WriteLine($"Pioche confirmée en main · {pilot.Searched?.Copy.Name}");
+                            start.Text=$"{pilot.Actions} décisions · {m.Status}";
+                            if(m.Step!=DuelStep.Result) await Task.Delay(m.Choice==Decision.Search?7000:m.Choice!=Decision.None?800:180);
+                        }
+                        log.WriteLine($"{pilot.Actions} décisions · {m.Status} · {m.Wins}–{m.Losses}");
+                    }
+                    catch(Exception error){start.Text="Arrêt du test · "+error.Message;}
+                    finally {desk.InputTransparent=false;}
+                };
+            }
+            else page.Content=desk;
             if(mode=="cycle") desk.Loaded+=(_,_)=>desk.OracleDesk(desk.CloseOverlay,
                 "Cycling {1}\nWhen you cycle this card, surveil 2.\nProwess");
             if(mode=="modes") desk.Loaded+=(_,_)=>desk.OracleDesk(desk.CloseOverlay,
                 "When this creature enters, choose one —\n• Create a 1/1 green Wolf creature token.\n• Target creature gets +2/+1 and gains flying until end of turn.\nIf one or more tokens would be created under your control, twice that many of those tokens are created instead.");
             if(mode=="oracle") desk.Loaded+=(_,_)=>desk.OracleDesk(desk.CloseOverlay);
-            if(mode=="lobby")
+            if(mode is "lobby" or "import-lobby")
             {
                 desk.duel=null;
                 desk.Loaded+=(_,_)=>desk.OpenLobby(null,EventArgs.Empty);

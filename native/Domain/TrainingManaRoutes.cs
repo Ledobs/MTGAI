@@ -15,6 +15,8 @@ public sealed record ManaRecipe(string Input,string Output="",string Land="",boo
         var m=Regex.Match(text,@"^((?:\{(?:[1-9]\d?|[WUBRGC]|[WUBRG]/[WUBRG])\})+), \{T\}: (.+)$");
         if(!m.Success) return null;
         string input=m.Groups[1].Value,body=m.Groups[2].Value;
+        if(Regex.IsMatch(body,@"^Add (?:\{[WUBRGC]\}){2}\.$"))
+            return new(input,string.Concat(body.Where("WUBRGC".Contains)));
         if(body=="Choose a color. Add an amount of mana of that color equal to your devotion to that color.")
             return new(input,Devotion:true);
         if(Regex.Match(body,@"^Add \{([WUBRGC])\} for each (Swamp|Plains|Mountain|Forest|Island) you control\.$") is {Success:true} count)

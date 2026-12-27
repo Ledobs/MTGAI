@@ -3,7 +3,7 @@ using static DeckLab.Domain.PlayZone;
 
 namespace DeckLab.Domain;
 
-public sealed record CastExtras(bool Offspring=false,bool PayLife=false,Guid? Discard=null,Guid[]? Targets=null,Guid[]? Sacrifices=null);
+public sealed record CastExtras(bool Offspring=false,bool PayLife=false,Guid? Discard=null,Guid[]? Targets=null,Guid[]? Sacrifices=null,string? BasicType=null);
 public record PaymentPlan(string Cost,Guid[] Sources,string Remainder,string Explanation,ManaUse[] Uses,bool Human,ManaRoute? Route=null)
 {
     public int LifeLoss=>Uses.Sum(u=>u.Damage+u.PayLife);
@@ -12,11 +12,32 @@ public sealed partial class TrainingMatch
 {
     string Identity(PracticeTable owner)=>string.Concat((owner==You?player:opponent).Lines
         .Where(l=>l.Zone==DeckZone.Commander).Select(l=>index.GetValueOrDefault(DeckStudy.Canonical(l.Name))?.Identity));
+    // CR 106.7. Tapped lands and activation costs do not remove a potential
+    // color. Two dependent lands alone cannot create a color out of nothing.
+    string LandColors(PracticeTable t,bool follow=true)
+    {
+        HashSet<char> colors=[];
+        foreach(var land in t.In(Field).Where(IsLand))
+        {
+            if(AllLandsHaveType(Op.AllForest)) colors.Add('G');
+            if(AllLandsHaveType(Op.AllSwamp)) colors.Add('B');
+            if(land.Silenced) continue;
+            if(Rules(land) is {} r && (r.Basic || Can(land,Op.ChooseBasic))) colors.UnionWith(r.Produces);
+            foreach(var a in Abilities(land))
+            {
+                if(a.Mana is {} mode) colors.UnionWith(mode.Commander?Identity(t):mode.Colors);
+                if(a.Recipe is {} recipe) foreach(var output in Outputs(t,recipe)) colors.UnionWith(output);
+                if(a.Code==Op.OpposingMana && follow) colors.UnionWith(LandColors(Side(t!=You),false));
+            }
+        }
+        return string.Concat("WUBRG".Where(colors.Contains));
+    }
     IEnumerable<ManaMode> Modes(PracticeTable owner,PlayCard c)
     {
         if(c.Tapped || Sick(c) || owner.Find(c.Id) is not {Zone:Field}) yield break;
+        if(Can(c,Op.OpposingMana) && LandColors(Side(owner!=You)) is {Length:>0} colors) yield return new(colors);
         if(Can(c,Op.Petal)) yield return new("WUBRG");
-        if(Rules(c) is {Basic:true,Produces.Length:>0} r && !c.Silenced) yield return new(r.Produces);
+        if(Rules(c) is {Land:true,Produces.Length:>0} r && !c.Silenced && (r.Basic || Can(c,Op.ChooseBasic))) yield return new(r.Produces);
         foreach(var a in Abilities(c))
             if(a.Mana is {} mode && mode.PayLife<=owner.Life)
                 yield return mode.Commander?mode with {Colors=Identity(owner)}:mode;
@@ -111,9 +132,10 @@ public sealed partial class TrainingMatch
         long sum=symbols.Sum(x=>int.TryParse(x,out int n)?(long)n:0);
         if(sum>int.MaxValue) return null;
         int generic=(int)sum;
-        if(!ability && Creature(c) && Black(c))
+        if(!ability && generic>0 && (Creature(c) && Black(c) || Rules(c)?.Spell==true))
         {
-            int reduction=Math.Min(generic,owner.In(Field).Count(p=>Can(p,Op.BlackDiscount)));
+            var discount=Creature(c)?Op.BlackDiscount:Op.SpellDiscount;
+            int reduction=Math.Min(generic,owner.In(Field).Count(p=>Can(p,discount)));
             if(reduction>0)
             {
                 generic-=reduction;

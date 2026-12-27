@@ -5,7 +5,7 @@ namespace DeckLab.Domain;
 public enum Op
 {
     AuraMana, SplitSecond, Suppress, CopyCost, CopyTrigger, DrawLose, LoyaltyOffer, LoyaltyDestroy, LoyaltyEmblem, EmblemLoss, AttackPrepare, Prepare, DrainX,
-    Plan, Unknown, Keyword, Mana, Grow, Protection,
+    AttackTax, OpposingMana, Flurry, SpellDiscount, ExileGain, ChooseBasic, CopyGrave, ExileModel, Plan, Unknown, Keyword, Mana, Grow, Protection,
     Artist, UpkeepDamage, Destroy, Exile, Counter, Feeder, Shock, Ritual, Tribute, Discount, FreeCommander, Petal,
     Recover, ReturnEnchantment,
     Steep, AllForest, AllSwamp, UntapLands, Ascend, BlackDiscount, Market, Devotion, CounterAbility, BlackDraw,
@@ -24,7 +24,7 @@ public record Script(string Identity,string Face,string Version,System.Collectio
 // Compile whole clauses, never an arbitrary prefix of a spell. A changed Oracle text gets a new program.
 public static class TrainingOracle
 {
-    public const string Version="0.21";
+    public const string Version="0.22";
     // Immutable card snapshots are replaced on an Oracle update. Keep compiled programs only while their snapshot lives.
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<OracleCard,Script> Cache=new();
     public static Script Compile(OracleCard card)=>Cache.GetValue(card,Build);
@@ -33,7 +33,9 @@ public static class TrainingOracle
         var text=(card.FrontText??card.Text).Replace("\r\n","\n");
         var lines=text.Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
         List<Instruction> ops=[];
-        if(card.Type.Contains("Aura") && lines is ["Enchant Forest","As this Aura enters, choose a color.",
+        if(card.Land && lines is ["As this land enters, choose a basic land type. Then you may pay 2 life. If you don't, it enters tapped.","This land is the chosen type."])
+            ops.AddRange([new(Op.Shock,lines[0]),new(Op.ChooseBasic,lines[1])]);
+        else if(card.Type.Contains("Aura") && lines is ["Enchant Forest","As this Aura enters, choose a color.",
             "Whenever enchanted Forest is tapped for mana, its controller adds an additional one mana of the chosen color."])
             ops.Add(new(Op.AuraMana,text));
         else for(int i=0;i<lines.Length;i++)
@@ -80,7 +82,7 @@ public static class TrainingOracle
     }
 
     public static bool IsSpellEffect(Instruction i)=>i.Plan?.Event==Signal.Spell ||
-        i.Code is Op.Suppress or Op.DrawLose or Op.AuraMana or Op.Ritual or Op.Destroy or Op.Exile or Op.Counter or Op.CounterAbility or Op.PullExiled;
+        i.Code is Op.ExileGain or Op.Suppress or Op.DrawLose or Op.AuraMana or Op.Ritual or Op.Destroy or Op.Exile or Op.Counter or Op.CounterAbility or Op.PullExiled;
 
     static Instruction ReadModes(string[] lines,OracleCard card)
     {
@@ -121,6 +123,27 @@ public static class TrainingOracle
     static Instruction Parse(string line,OracleCard c)
     {
         var body=Regex.Replace(line,@" \([^()]*\)$","");
+        if(c.Type.Contains("Creature") && body.EndsWith($"You may have {c.Name} enter as a copy of any creature card in a graveyard, except his name is {c.Name} and he's a 4/4 Spider Human Hero in addition to his other types. When you do, exile that card.",StringComparison.Ordinal)
+           && (body.StartsWith("You may have ") || Regex.IsMatch(body,@"^[\w ]+ — You may have ")))
+            return new(Op.CopyGrave,line);
+        if(!c.Spell && Regex.Match(body,@"^Creatures can't attack you unless their controller pays \{([1-9])\} for each creature they control that's attacking you\.$") is {Success:true} tax)
+            return new(Op.AttackTax,line,Limit:tax.Groups[1].Value[0]-'0');
+        if(!c.Spell && body=="{T}: Add one mana of any color that a land an opponent controls could produce.")
+            return new(Op.OpposingMana,line);
+        if(!c.Spell && body=="Whenever you cast a noncreature spell, create a 1/1 colorless Soldier artifact creature token.")
+            return new(Op.Plan,line,Plan:new(Signal.Cast,Relation.You,new("noncreature"),
+                [new(EffectKind.Create,Token:new("Soldier","colorless",1,1,[],[],"Artifact Creature"))]));
+        if(!c.Spell && body=="Flurry — Whenever you cast your second spell each turn, copy that spell if it targets a permanent or player, and you may choose new targets for the copy. If you don't copy a spell this way, draw a card.")
+            return new(Op.Flurry,line);
+        if(!c.Spell && body=="Instant and sorcery spells you cast cost {1} less to cast.")
+            return new(Op.SpellDiscount,line);
+        if(c.Spell && body=="Exile target creature. Its controller gains life equal to its power.")
+            return new(Op.ExileGain,line);
+        if(c.Spell && body=="You may cast spells this turn as though they had flash.")
+            return new(Op.Plan,line,Plan:new(Signal.Spell,Relation.You,new(),[new(EffectKind.FlashTurn)]));
+        if(!c.Spell && body.StartsWith("Magecraft — Whenever you cast or copy an instant or sorcery spell, ") &&
+            OracleGrammar.Read(body.Replace("Magecraft — Whenever you cast or copy","Whenever you cast"),false,c.Name) is {} mage)
+            return new(Op.Plan,line,Plan:mage with {AlsoOnCopy=true});
         if(c.Spell && body=="Split second") return new(Op.SplitSecond,line);
         if(c.Spell && body=="Until end of turn, creatures target player controls lose all abilities and have base power and toughness 0/2.")
             return new(Op.Suppress,line);
@@ -141,6 +164,13 @@ public static class TrainingOracle
             if(effect=="You get an emblem with \"Whenever a creature you control deals combat damage to a player, that player loses the game.\"")
                 return new(Op.LoyaltyEmblem,line,LoyaltyDelta:delta);
         }
+        if(c.Land && body=="Threshold — {U}, {T}, Sacrifice this land: Target player draws three cards, then discards three cards. Activate only if there are seven or more cards in your graveyard.")
+            return new(Op.Plan,line,Plan:new(Signal.Activate,Relation.You,new(),
+                [new(EffectKind.Draw,3,Target:Aim.Player),new(EffectKind.Discard,3,Target:Aim.Player)],
+                Cost:new("{U}",true,true,0,MinimumGraveyard:7)));
+        if(c.Land && body=="{1}, {T}, Sacrifice this land: You may cast spells this turn as though they had flash.")
+            return new(Op.Plan,line,Plan:new(Signal.Activate,Relation.You,new(),
+                [new(EffectKind.FlashTurn)],Cost:new("{1}",true,true,0)));
         if(c.Land) body=body.Trim('(',')');
         if(!c.Spell && Regex.Match(body,@"^Protection from (Human|Goblin|Zombie|Dragon|Wizard|Soldier|Vampire)s$") is {Success:true} protection)
             return new(Op.Protection,line,Activation:protection.Groups[1].Value);
@@ -195,7 +225,7 @@ public static class TrainingOracle
             "Sacrifice a creature: Put a +1/+1 counter on this creature."=>Op.Feeder,
             "This spell costs {2} less to cast if you gained life this turn."=>Op.Discount,
             "If you control a commander, you may cast this spell without paying its mana cost."=>Op.FreeCommander,
-            "Add {B}{B}{B}." or "Add {B}{B}{B}{B}." or "Add {R}{R}{R}."=>Op.Ritual,
+            "Add {B}{B}{B}." or "Add {B}{B}{B}{B}." or "Add {R}{R}{R}." or "Add {R}{R}{R}{R}{R}."=>Op.Ritual,
             "{T}, Sacrifice this artifact: Add one mana of any color."=>Op.Petal,
             "Destroy target nonland permanent." or "Destroy target creature." or "Destroy target enchantment." or "Destroy target artifact or enchantment." or "Destroy target permanent."=>Op.Destroy,
             "Exile target creature." or "Exile target enchantment."=>Op.Exile,

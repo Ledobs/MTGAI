@@ -16,6 +16,7 @@ public sealed partial class TrainingMatch
             cost.Sorcery && (owner!=Active || Step is not (DuelStep.Main or DuelStep.Second) || stack.Count!=0) ||
             source.Zone!=plan.Zone || plan.Once && usedTriggers.Contains((source.Id,source.Instance,ability)) ||
             cost.Tap && (source.Tapped || Sick(source)) || cost.Life>owner.Life ||
+            cost.MinimumGraveyard>0 && owner.In(Graveyard).Length<cost.MinimumGraveyard ||
             cost.DiscardCard && owner.Hand.Count==0 ||
             !plan.OptionalTarget && plan.Target!=Aim.None && ProgramTargets(owner==You,plan,source).Length==0) return false;
         if(cost.Offering!=null)
@@ -142,6 +143,8 @@ public sealed partial class TrainingMatch
         {
             var plan=ability.Plan!;
             var cost=plan.Cost!;
+            // A flash permission in our own empty main phase does not justify losing a land.
+            if(plan.Steps.Any(e=>e.Kind==EffectKind.FlashTurn)) continue;
             // Keep reactive protection available for removal rather than tapping our own army.
             if(plan.Steps.Any(e=>e.Kind==EffectKind.TapTarget) &&
                 plan.Steps.Any(e=>e.Kind==EffectKind.GrantTurn && e.Keyword=="indestructible")) continue;
