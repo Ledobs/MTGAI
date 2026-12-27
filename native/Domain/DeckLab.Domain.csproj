@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <EmbeddedResource Include="Semantics/resources-v1.b64" LogicalName="DeckLab.ResourceRoles" />
     <EmbeddedResource Include="Semantics/mtg-v1.b64" LogicalName="DeckLab.MtgRoles" />
   </ItemGroup>
 </Project>

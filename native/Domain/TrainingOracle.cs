@@ -27,7 +27,7 @@ public record Script(string Identity,string Face,string Version,System.Collectio
 // Compile whole clauses, never an arbitrary prefix of a spell. A changed Oracle text gets a new program.
 public static class TrainingOracle
 {
-    public const string Version="0.24";
+    public const string Version="0.25";
     // Immutable card snapshots are replaced on an Oracle update. Keep compiled programs only while their snapshot lives.
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<OracleCard,Script> Cache=new();
     public static Script Compile(OracleCard card)=>Cache.GetValue(card,Build);

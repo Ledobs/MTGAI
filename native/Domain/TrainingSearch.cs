@@ -63,7 +63,7 @@ public sealed partial class TrainingMatch
         // opposing search the priorities are reversed, unless we can play the hit.
         bool take=own || Replacement(item)!=null;
         double Score(PlayCard c)=>(IsLand(c) && Bot.In(Field).Count(IsLand)<3?7:0)+Threat(c);
-        var pick=take?(playable.Length>0?playable:cards).MaxBy(Score):spec.Restricted?null:cards.MinBy(Score);
+        var pick=own?BestResource(Bot,cards):take?(playable.Length>0?playable:cards).MaxBy(Score):spec.Restricted?null:cards.MinBy(Score);
         FinishSearch(item,spec,pick);
     }
     public string ChooseSearch(Guid? id,bool graveyard=false)

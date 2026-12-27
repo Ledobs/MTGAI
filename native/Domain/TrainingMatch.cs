@@ -3,7 +3,7 @@ using static DeckLab.Domain.PlayZone;
 namespace DeckLab.Domain;
 
 public enum DuelStep { Opening, Untap, Upkeep, Draw, Main, Combat, Attack, Block, FirstStrike, Damage, EndCombat, Second, End, Cleanup, Result }
-public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn, ProgramMode, ProgramTarget, ProgramOption, Search, Inspect, OptionalSacrifice, SearchOffer, CounterPayment, PlayerSacrifice, AuraColor, LoyaltySacrifice, PrepareTarget, CopyGrave, CopyTarget, Thinking }
+public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn, ProgramMode, ProgramTarget, ProgramOption, Search, Inspect, OptionalSacrifice, SearchOffer, CounterPayment, PlayerSacrifice, AuraColor, LoyaltySacrifice, PrepareTarget, CopyGrave, CopyTarget, Thinking, NameCard, SelectTop }
 public record DrawEvent(int Turn,bool ActiveHuman,bool RecipientHuman,bool TurnDraw,string Source);
 public record DuelEvent(string Key,params object[] Args)
 {

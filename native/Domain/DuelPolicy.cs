@@ -7,12 +7,21 @@ namespace DeckLab.Domain;
 public sealed class DuelPolicy
 {
     public static readonly string[] Features=["mana","fixing","untapped","ramp","body","evasion",
-        "draw","removal","commander","tokens","triggerNow","futureEnabler","pressure","drain","defend","finish","attack","risk","lethalAttack"];
+        "draw","removal","commander","tokens","triggerNow","futureEnabler","pressure","drain","defend","finish","attack","risk","lethalAttack",
+        "pathLength","payoffPath","lossLoop","linksInHand","libraryPair","goalMet","incomingTrigger"];
     // Autojeu · seed 71207, 369 parties décisives. See Tools/SelfPlay.
-    public static DuelPolicy Trained()=>new([0.0000000000,0.1514510252,0.1208146196,-0.1542976544,0.0078989239,-0.0537099250,0.0091457571,-0.0073890275,-0.0051137696,0.0388393127,-0.0304307776,0.0098272651,-0.0340401261,0.0034904431,0.0029929853,0.0000000000,-0.1612095746,-0.1480903534,0.0038632264]);
+    public static double[] Previous()=>[0.0000000000,0.1514510252,0.1208146196,-0.1542976544,0.0078989239,-0.0537099250,0.0091457571,-0.0073890275,-0.0051137696,0.0388393127,-0.0304307776,0.0098272651,-0.0340401261,0.0034904431,0.0029929853,0.0000000000,-0.1612095746,-0.1480903534,0.0038632264,0,0,0,0,0,0,0];
+    // Continue from Previous on Moxfield, then update only graph features in Focus.
+    public static DuelPolicy Trained()=>new([
+        0,0.428816209348,-0.102824955776,-0.020831791375,-0.076751090375,-0.153960351645,
+        0.039177225953,0.000287932792,0.015943710418,0.017176821775,-0.013925763071,-0.145704307992,
+        -0.071438250364,-0.007191472833,-0.006424367905,0.000000000000,-0.234583637409,-0.227825670756,
+        0.007452315704,-0.024929674465,-0.023737618478,0.118592910635,-0.869293438755,-0.001597963290,
+        0.000000000000,0.029130036321]);
     readonly double[] weights;
     readonly Random? explore;
     public double[] Gradient {get;}=new double[Features.Length];
+    public int LinkedChoices {get;private set;}
     public int Changed {get;private set;}
     public int Decisions {get;private set;}
     public DuelPolicy(IEnumerable<double> coefficients,int? seed=null)
@@ -32,6 +41,7 @@ public sealed class DuelPolicy
     {
         if(x.Length==1) return 0;
         Decisions++;
+        if(x.Any(f=>f[19]>0 || f[22]>0 || f[23]>0 || f[25]>0)) LinkedChoices++;
         var logits=x.Select((v,i)=>prior[i]+Score(v)).ToArray();
         double max=logits.Max();
         if(explore==null)
@@ -57,7 +67,7 @@ public sealed class DuelPolicy
 public sealed partial class TrainingMatch
 {
     DuelPolicy? firstPolicy,secondPolicy;
-    double? commanderShare;
+    double? commanderShare,firstShare;
     public double CommanderShare=>commanderShare??=Life==40?VictoryModel.CommanderShare(Opponent,index):0;
     TrainingAgent.Profile? trainingProfile;
     public bool Simulation=>firstPolicy!=null;
@@ -82,7 +92,7 @@ public sealed partial class TrainingMatch
         var enemy=Side(side!=You);
         var c=PlayableBy(side,play.Card)!;
         var r=Rules(c)!;
-        var x=new double[DuelPolicy.Features.Length];
+        var x=Links(side,c);
         var board=side.In(Field);
         if(IsLand(c))
         {
@@ -136,15 +146,16 @@ public sealed partial class TrainingMatch
         if(IsLand(PlayableBy(side,choices[0].Card)!)) choices=choices.Where(l=>IsLand(PlayableBy(side,l.Card)!)).ToArray();
         if(choices.Length==1) return choices[0];
         var features=choices.Select(l=>FeaturesFor(side,l)).ToArray();
-        var prior=choices.Select((l,i)=>l.Score/8+features[i][15]*6).ToArray();
-        if(!Simulation && LearnedOpponent && side==Bot)
+        var prior=choices.Select((l,i)=>l.Score/8+features[i][15]*6+features[i][21]*4+features[i][24]*4).ToArray();
+        if(Simulation || LearnedOpponent && side==Bot)
         {
             // Strategic guidance is separate from the trained move score. Keep
             // immediate wins ahead of setup. Reward actual combinations on board.
+            double share=side==Bot?CommanderShare:firstShare??=Life==40?VictoryModel.CommanderShare(player,index):0;
             for(int i=0;i<prior.Length;i++)
             {
                 var f=features[i];
-                prior[i]+=CommanderShare*f[8]*Math.Min(1.5,f[4]) + .25*f[10] + .12*f[11];
+                prior[i]+=share*f[8]*Math.Min(1.5,f[4]) + .25*f[10] + .12*f[11];
             }
         }
         return choices[policy.Choose(features,prior)];
@@ -192,12 +203,13 @@ public sealed partial class TrainingMatch
             }
             else AutoBlock();
         }
-        else if(Priority && !SplitLocked && stack.LastOrDefault() is not {Human:true})
+        else if(Priority && !SplitLocked && (stack.LastOrDefault() is not {Human:true} || PendingGoal(You)))
         {
+            if(TryComplete(You)) return true;
             var lines=LinesFor(You).Take(256).OrderByDescending(l=>l.Score).ToArray();
             if(PickFor(You,firstPolicy!,lines) is {} move)
             {
-                if(!PlayLine(You,move)) throw new InvalidOperationException("Rejected simulated play.");
+                if(!PlayLine(You,move)) throw new InvalidOperationException($"Rejected simulated play · {PlayableBy(You,move.Card)?.Copy.Name} · {move.Reason} · {Status} · {LastReason} · {log.LastOrDefault()?.Rule}");
                 return true;
             }
         }

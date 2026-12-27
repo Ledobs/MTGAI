@@ -86,7 +86,8 @@ public partial class PlayDesk
                 body.Add(Line(i.Source.Copy.Name+"  →  "+TrainingMatch.EffectLabel(i)));
             if(error!="") body.Add(Line(Issue(error)+" "+m.LastReason,"#FFCB91"));
             if(error!="" && m.You.Find(card.Id)?.Zone==Hand) return;
-            if(m.Choice==Decision.Inspect) InspectionPanel(body,m,()=>Refresh(""));
+            if(m.Choice is Decision.NameCard or Decision.SelectTop) ResourcePanel(body,m,()=>Refresh(""));
+            else if(m.Choice==Decision.Inspect) InspectionPanel(body,m,()=>Refresh(""));
             else if(m.Choice==Decision.OptionalSacrifice)
             {
                 foreach(var unit in m.OptionalVictims()) body.Add(DuelButton("Sacrifice · "+unit.Copy.Name,()=>Refresh(m.OfferPermanent(unit.Id))));

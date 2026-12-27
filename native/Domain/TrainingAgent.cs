@@ -86,6 +86,24 @@ public sealed partial class TrainingMatch
                 yield return new(c.Id,100+fit-(script.Has(Op.Unknown)?30:0),"Terrain disponible pour les couleurs du deck.");
                 continue;
             }
+            if(PlansOf(c).Any(p=>p.Event!=Signal.Activate && Clears(p)))
+            {
+                // An irreversible cost to the library is never generic card advantage.
+                if(PendingGoal(side) && Instant(side,c) && PlansOf(c).Any(p=>p.Event==Signal.Spell && Clears(p)) &&
+                    (!HasEffect(c,EffectKind.NameCard) || AbsentName(side)!=null))
+                    yield return new(c.Id,190,"Réduire la bibliothèque avant le contrôle de victoire.");
+                continue;
+            }
+            if(stack.LastOrDefault()?.Human==human) continue;
+            if(PlansOf(c).FirstOrDefault(p=>p.Event==Signal.Enter && p.Filter.Subject==Subject.Source && LibraryGoal(p)!=null) is {} entry)
+            {
+                var goal=LibraryGoal(entry)!;
+                int projected=GoalValue(side,goal)+(goal.Scale==Measure.Devotion?r.Cost.Split('}').Count(s=>s.Contains(goal.Keyword)):0);
+                if(side.Remaining<=projected || payment!=null && (hand.Any(h=>CanComplete(side,c,payment,h)) ||
+                    CompletionAbility(side,c,payment)!=null))
+                    yield return new(c.Id,88,"Préparer une victoire conditionnelle avec les ressources disponibles.");
+                continue;
+            }
             if(Variable(c))
             {
                 if(script.Instructions.Any(a=>a.Plan?.Steps.Any(e=>e.Scale==Measure.Variable)==true))
@@ -122,9 +140,11 @@ public sealed partial class TrainingMatch
             if(script.Has(Op.Tribute))
             {
                 var food=Sacrifices(side,c).Where(p=>!p.Commander && (op.Plan?.Steps[0].Search!=null || !p.Token && Power(p)>=2))
-                    .OrderByDescending(p=>stack.Any(i=>i.Human!=human && i.Target==p.Id)).ThenBy(Threat).FirstOrDefault();
+                    .OrderByDescending(p=>stack.Any(i=>i.Human!=human && i.Target==p.Id)).ThenBy(Threat)
+                    .FirstOrDefault(p=>SpellPayment(side,c,null,FreeCast(side,c),0,p.Id,ExtraCosts(side,c)) is {} paid &&
+                        paid.LifeLoss+(op.Plan?.Steps[0].Search?.LifeLoss??0)<side.Life);
                 if(op.Plan?.Steps[0].Search!=null && food!=null && !opposingTurn && stack.Count==0)
-                    yield return new(c.Id,21,"Sacrifier une créature pour chercher un permanent.",Sacrifice:food.Id);
+                    yield return new(c.Id,21,"Sacrifier une créature pour chercher une carte.",Sacrifice:food.Id);
                 if(op.Plan?.Steps.Any(e=>e.Kind==EffectKind.Create)==true && food!=null && (stack.Any(i=>i.Human!=human && i.Target==food.Id) ||
                     !opposingTurn && Step==DuelStep.Main && stack.Count==0 && !HasEffect(food,EffectKind.ExtraLife) && !Listens(food,Signal.Gain)))
                     yield return new(c.Id,18,"Convertir la force d’une créature en tokens.",Sacrifice:food.Id);
@@ -231,7 +251,8 @@ public sealed partial class TrainingMatch
     }
     bool BotAction()
     {
-        if(SplitLocked || stack.LastOrDefault() is {Human:false}) return false;
+        if(SplitLocked || stack.LastOrDefault() is {Human:false} && !PendingGoal(Bot)) return false;
+        if(TryComplete(Bot)) return true;
         if(MainWindow(Bot))
         {
             foreach(var permanent in Bot.In(Field))

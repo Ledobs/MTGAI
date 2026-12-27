@@ -47,11 +47,11 @@ public sealed partial class TrainingMatch
     }
     IEnumerable<ManaRoute> Routes(PracticeTable owner,PlayCard source,Guid? exclude=null,Guid? reserved=null,Guid[]? selected=null,ManaRoute? prior=null)
     {
-        if(source.Zone!=Field || source.Id==exclude || source.Id==reserved || selected!=null && !selected.Contains(source.Id)) yield break;
+        if(source.Zone!=Field || source.Id==exclude || selected!=null && !selected.Contains(source.Id)) yield break;
         if(prior!=null && (prior.Source==source.Id || prior.Input.Sources.Contains(source.Id))) yield break;
         foreach(var a in Abilities(source))
         {
-            if(a.Recipe is not {} r || !r.SacrificeSelf && (source.Tapped || Sick(source))) continue;
+            if(a.Recipe is not {} r || r.SacrificeSelf && source.Id==reserved || !r.SacrificeSelf && (source.Tapped || Sick(source))) continue;
             Guid? sacrifice=r.SacrificeSelf?source.Id:null;
             if(r.Offering!="")
             {

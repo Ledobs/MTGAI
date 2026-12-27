@@ -69,6 +69,11 @@ for v in ("choose","select","pick"):
 add("Else","otherwise","if you/Self don't/Neg copy/Failed a/Det spell/Spell this/Way way/Way",
     "if you/Self do/Do not/Neg copy/Failed it/Ref","if no/Neg copy/Result is/Is made/Made")
 
+if "--resources" in sys.argv:
+    from resources import annotate
+    examples.clear()
+    annotate(add)
+
 # Token classifier with a five-word receptive field. Shared feature vocabulary
 # and model across all semantic roles. Holdouts live in the .NET test suite.
 words = sorted({w for row in examples for w,_ in row})
@@ -111,6 +116,8 @@ score = ((np.tanh(x@a)@b).argmax(axis=1)==y).mean()
 print(len(examples),"spans",len(y),"contexts",score,"training accuracy")
 assert score>.995
 model = dict(Words=words,Roles=roles,Hidden=hidden,A=a.flatten().tolist(),B=b.flatten().tolist())
-out = Path(sys.argv[1]) if len(sys.argv)>1 else Path(__file__).resolve().parents[2]/"Domain"/"Semantics"/"mtg-v1.b64"
+files = [arg for arg in sys.argv[1:] if arg != "--resources"]
+default = "resources-v1.b64" if "--resources" in sys.argv else "mtg-v1.b64"
+out = Path(files[0]) if files else Path(__file__).resolve().parents[2]/"Domain"/"Semantics"/default
 out.parent.mkdir(exist_ok=True)
 out.write_bytes(base64.b64encode(gzip.compress(json.dumps(model,separators=(",",":")).encode(),mtime=0)))

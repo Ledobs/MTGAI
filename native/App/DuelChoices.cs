@@ -124,6 +124,9 @@ public partial class PlayDesk
                 foreach(var victim in m.LoyaltyVictims)
                     Option("Sacrifice · "+victim.Copy.Name+(victim.Tapped?" · Tapped":""),()=>m.OfferLoyalty(victim.Id));
                 break;
+            case Decision.NameCard:
+            case Decision.SelectTop:
+                ResourcePanel(panel,m,SyncDesk);break;
             case Decision.Inspect:
                 InspectionPanel(panel,m,SyncDesk);break;
             case Decision.OptionalSacrifice:
@@ -263,6 +266,27 @@ public partial class PlayDesk
         panel.Add(DuelButton("Consulter le plateau · N pour revenir",CloseOverlay));
         Overlay(panel);
     }
+    static void ResourcePanel(VerticalStackLayout panel,TrainingMatch m,Action done)
+    {
+        panel.Add(Line(m.ChoiceSource,"#FFCB91",20));
+        if(m.Choice==Decision.NameCard)
+        {
+            panel.Add(Line("Nomme une carte, même absente de ton deck."));
+            var name=new Entry{Placeholder="Nom Oracle en anglais",TextColor=Colors.White};
+            var error=Line("","#FFCB91");
+            panel.Add(name);
+            panel.Add(DuelButton("Confirmer le nom",()=>{
+                if(m.ChooseName(name.Text??"")=="") done(); else error.Text="Vérifie le nom Oracle.";
+            },true));
+            panel.Add(error);
+            return;
+        }
+        panel.Add(Line("Choisis jusqu’à une carte à garder au-dessus. Le reste ira au-dessous dans un ordre aléatoire."));
+        foreach(var c in m.LookedAt)
+            panel.Add(DuelButton(c.Copy.Name,()=>{m.KeepTop(c.Id);done();}));
+        panel.Add(DuelButton("Tout mettre au-dessous",()=>{m.KeepTop(null);done();}));
+    }
+
     static void InspectionPanel(VerticalStackLayout panel,TrainingMatch m,Action done)
     {
         var top=m.Inspected.ToList();

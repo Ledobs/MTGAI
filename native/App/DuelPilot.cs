@@ -33,7 +33,7 @@ internal sealed class DuelPilot(TrainingMatch m)
             case Decision.OptionalSacrifice: m.OfferPermanent(null);return;
             case Decision.SearchOffer: m.AcceptSearch(true);return;
             case Decision.Search:
-                Searched=m.SearchOptions.FirstOrDefault(c=>m.Program(c.Copy.Name)?.Has(Op.Artist)==true)??m.SearchOptions.FirstOrDefault();
+                Searched=m.SimulatedSearch()??m.SearchOptions.FirstOrDefault(c=>m.Program(c.Copy.Name)?.Has(Op.Artist)==true)??m.SearchOptions.FirstOrDefault();
                 Check(m.ChooseSearch(Searched?.Id));return;
             case Decision.CounterPayment: m.CounterPay(m.CounterProposal()!=null);return;
             case Decision.Inspect: m.Arrange(m.Inspected.Select(c=>c.Id).ToArray(),[]);return;
@@ -52,7 +52,7 @@ internal sealed class DuelPilot(TrainingMatch m)
             case Decision.RecoverTarget: m.ChooseRecovery(you.In(Graveyard).First(m.Creature).Id);return;
             case Decision.RecoverPay: m.Recover(false);return;
             case Decision.Discard:
-                var discard=you.In(Hand).Where(m.Creature).MinBy(c=>m.Rules(c)?.Value)??you.In(Hand).First();
+                var discard=m.SimulatedDiscard()??you.In(Hand).Where(m.Creature).MinBy(c=>m.Rules(c)?.Value)??you.In(Hand).First();
                 Check(m.Discard(discard.Id));return;
             case Decision.AuraColor: m.ChooseAuraColor('B');return;
             case Decision.LoyaltySacrifice: m.OfferLoyalty(null);return;

@@ -208,6 +208,8 @@ internal static partial class OracleGrammar
         if(spell && ev==Signal.Spell && body.StartsWith(follow,StringComparison.Ordinal) &&
             SearchInstruction("Search your library "+body[follow.Length..]) is {Destination:PlayZone.Field,LifeLoss:0} reward)
             return new(ev,who,filter,[new(EffectKind.Destroy,Target:Aim.EnemyPermanent),new(EffectKind.Search,Search:reward with {ForOpponent=true})]);
+        if(GoalSteps(body,condition) is {} goals)
+            return new(ev,who,filter,goals,condition,cost,optional,zone,once);
         if(SearchInstruction(body) is {} search)
             return new(ev,who,filter,[new(EffectKind.Search,Search:search)],condition,cost,optional,zone,once);
         if(filter.Subject==Subject.Source && body.StartsWith("it deals ")) body="this permanent"+body[2..];

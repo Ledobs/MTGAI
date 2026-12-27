@@ -151,7 +151,7 @@ public sealed partial class TrainingMatch
             var plan=ability.Plan!;
             var cost=plan.Cost!;
             // A flash permission in our own empty main phase does not justify losing a land.
-            if(plan.Steps.Any(e=>e.Kind==EffectKind.FlashTurn)) continue;
+            if(Clears(plan) || plan.Steps.Any(e=>e.Kind==EffectKind.FlashTurn)) continue;
             // Keep reactive protection available for removal rather than tapping our own army.
             if(plan.Steps.Any(e=>e.Kind==EffectKind.TapTarget) &&
                 plan.Steps.Any(e=>e.Kind==EffectKind.GrantTurn && e.Keyword=="indestructible")) continue;

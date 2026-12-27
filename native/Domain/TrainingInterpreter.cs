@@ -45,7 +45,7 @@ public sealed partial class TrainingMatch
             Metric.Keyword=>player.In(Field).Count(c=>Creature(c) && Has(c,guard.Filter.Subtype)),
             Metric.Blessing=>blessings.Contains(player==You)?1:0,
             Metric.AnyLife=>guard.AtMost?Math.Min(You.Life,Bot.Life):Math.Max(You.Life,Bot.Life),
-            Metric.Opponents=>1,Metric.Life=>player.Life,Metric.Hand=>player.Hand.Count,
+            Metric.Library=>player.Remaining,Metric.Opponents=>1,Metric.Life=>player.Life,Metric.Hand=>player.Hand.Count,
             _ when guard.Filter is {Type:"land",Subtype.Length:>0}=>ControlsType(player,guard.Filter.Subtype)?1:0,
             _=>player.In(Field).Count(c=>Matches(guard.Filter,c,source))};
         return (guard.AtMost?value<=guard.Threshold:value>=guard.Threshold)!=guard.Absent;

@@ -1,38 +1,41 @@
-# Autojeu local — Windows 0.24.0
+# Autojeu local · Windows 0.25.0
 
-## Résultats du lot 71207
+## Ce que les parties ont appris au modèle
 
-Le tirage utilise les 102 listes Moxfield de l’archive embarquée, avec 81 listes pour l’entraînement et 21 autres pour le contrôle. Les identifiants servent à la séparation et à la reproduction des parties. Le classement repose sur les propriétés du jeu.
+Le classement de la version 0.24 sert de point de départ. Sept variables supplémentaires décrivent la longueur des chaînes de déclenchements, leur effet sur la victoire ou les PV adverses, les boucles de perte de vie, les liens en main, les paires qui exploitent la taille de la bibliothèque, les objectifs déjà atteints et les déclenchements entrants. La stratégie explore au plus cinq transitions et 96 visites par candidat. Une prévision peut être déjouée par une réponse. Le moteur résout chaque objet de la pile et vérifie lui-même la condition de victoire.
 
-| Mesure | Résultat |
-|---|---:|
-| Parties d’entraînement lancées | 512 |
-| Parties décisives | 369 |
-| Arrêts à la limite de tours | 143 |
-| Comparaisons de coups dans les parties décisives | 7 739 |
-| Résolutions du sommet de la pile dans ces parties | 6 506 |
-| Victoires aux PV | 321 |
-| Victoires aux blessures de commandant | 48 |
+L’archive Moxfield embarquée contient 102 listes admissibles. La graine 71207 en réserve 21 à l’évaluation. Les 81 autres participent au premier lot. Le deuxième lot utilise 16 listes artificielles de 60 cartes avec des coûts, forces et effets recombinés. Il entraîne seulement les sept nouvelles variables. Ces scénarios multiplient les occasions d’observer des enchaînements de pioche, d’arrivée en jeu, de gain et de perte de vie.
 
-Les 64 confrontations de contrôle ont été jouées deux fois chacune avec les mêmes listes, le même joueur de départ et les mêmes mélanges initiaux. Seules les politiques ont changé de camp. Sur 33 paires terminées, le classement entraîné obtient 33 victoires et 33 défaites face au classement à coefficients nuls. Les 31 autres paires ont dépassé la limite. Le score appris a changé deux décisions par rapport au classement de référence dans les 128 simulations. Ce résultat ne montre aucun gain de force de jeu.
+| Mesure | Moxfield | Exercices synthétiques |
+|---|---:|---:|
+| Parties lancées | 768 | 320 |
+| Parties décisives | 688 | 320 |
+| Plafond de 110 tours atteint | 80 | 0 |
+| Choix entre plusieurs actions dans les parties décisives | 14 201 | 6 976 |
+| Résolutions de pile dans les parties décisives | 11 463 | 16 580 |
+| Décisions offrant au moins une connexion entre effets, toutes parties | 242 | 1 951 |
 
-Un second ajustement par régression logistique estime la part des victoires obtenues aux blessures de commandant, selon les caractéristiques prises en charge de la liste. Aucune partie de contrôle conclue par cette voie n’a permis de vérifier les prédictions positives. Le programme utilise cette hypothèse pour départager des actions et donne aussi un bonus aux synergies déjà visibles. Ces deux ajustements supplémentaires et Qwen ne faisaient pas partie de la comparaison des coefficients.
+Sur Moxfield, 358 victoires sont dues aux PV, 59 aux blessures de commandant et 271 à une condition de victoire explicite. Ces 271 victoires sont réparties sur 35 listes et reposent toutes sur Thassa’s Oracle. Les journaux identifient la condition finale et ne prouvent pas l’usage d’une même séquence pour chaque victoire. Les deux sièges ont obtenu respectivement 118 et 153 de ces victoires. Ils utilisent désormais le même choix de défausse et la même évaluation des recherches dans leur propre bibliothèque. Des différences subsistent pour certaines activations, réponses défensives et décisions facultatives.
 
-## Méthode et limites
+## Évaluation sur les listes réservées
 
-Les deux sièges utilisent la même politique pour choisir terrains, sorts, cibles proposées et groupes d’attaquants. La politique échantillonne des coups pendant l’entraînement. Après une victoire, la méthode REINFORCE met à jour les coefficients selon la différence des gradients des deux camps et le résultat final. Les parties interrompues ne donnent aucune récompense. Un plafond de 110 tours ou 1 800 actions du pilote évite de considérer une simulation interminable comme une victoire.
+Chaque confrontation est jouée deux fois avec les mêmes decks, le même joueur de départ et les mêmes mélanges initiaux. Les coefficients changent de siège. Les deux stratégies partagent le moteur, la planification des combos et les priorités tactiques actuelles. Cette mesure isole le changement de coefficients.
 
-Les 19 caractéristiques incluent les couleurs nécessaires en main, la présence de capacités déclenchées, les moyens de les déclencher, la pression sur les PV et les attaques décisives. Les effets non interprétés restent exclus du jeu automatique. Les deux sièges utilisent des procédures différentes pour certains choix secondaires, notamment les activations et les recherches. Les decks dont la victoire repose sur des combos non couverts sont donc sous-représentés. Les parties personnelles et les poids du modèle de langue ne sont pas modifiés.
+Sur 80 paires, 69 ont abouti dans les deux sens et 11 ont atteint la limite. Le nouveau classement obtient 69 victoires et 69 défaites. Cinq paires ont des nombres d’actions différents et aucune ne change de vainqueur. Ces données ne démontrent aucun gain de force de jeu. Seules 37 décisions parmi les 160 parties de contrôle offraient une connexion entre effets selon les variables suivies.
 
-## Reproduire le lot
+## Limites et reproduction
 
-Depuis `native`, avec le SDK .NET 11, définir `REPLENISH_FIXTURES` sur le dossier de données Oracle. Le lot initial utilise la copie locale du 25 décembre 2026. L’archive embarquée est identifiée par la révision conservée dans le rapport.
+Les règles identifient des actions et les contraintes de paiement. Des priorités tactiques favorisent les victoires immédiates et la recherche de pièces complémentaires. Le score appris par REINFORCE s’ajoute à ces priorités. Seules les victoires et défaites terminales donnent un signal d’apprentissage. Les plafonds de 110 tours ou 1 800 actions n’en donnent aucun. Les noms des cartes et les identifiants des listes ne sont pas des variables du classement. Les poids de Qwen et le modèle de part des blessures de commandant restent inchangés. Qwen n’intervient pas dans ces simulations.
+
+Un contrôle a révélé un conflit entre une source de mana et un coût de sacrifice. Le moteur vérifie maintenant le paiement avec la créature réservée avant de proposer le coup. Seul le lot retenu est compté ici. Le scénario du tour 27 fait partie des tests de régression. Les programmes inconnus restent hors du jeu automatique. Les cartes non prises en charge et les décisions absentes du générateur peuvent changer le résultat d’une vraie partie.
+
+Depuis `native`, définir `REPLENISH_FIXTURES` sur le dossier de données Oracle. Les deux commandes utilisent la même séparation des listes avec des graines de parties distinctes.
 
 ```powershell
-$run = Join-Path $env:TEMP 'replenish-training.json'
-$routes = Join-Path $env:TEMP 'replenish-victory.json'
-dotnet run -c Release --project Tools/SelfPlay -- 71207 512 64 $run
-dotnet run -c Release --project Tools/SelfPlay -- fit $run $routes
+$base = Join-Path $env:TEMP 'replenish-moxfield.json'
+$focus = Join-Path $env:TEMP 'replenish-focus.json'
+dotnet run -c Release --project Tools/SelfPlay -- 71207 768 0 $base 72128
+dotnet run -c Release --project Tools/SelfPlay -- 71207 320 80 $focus 72299 $base
 ```
 
-Le premier fichier contient les graines, les listes, les coefficients et les résultats par partie. Le second contient le modèle des conditions de victoire. Les coefficients retenus se trouvent dans `Domain/DuelPolicy.cs` et `Domain/VictoryModel.cs`. Lancer une simulation ne remplace pas les paramètres de l’application installée.
+Les rapports locaux contiennent les graines, identifiants, résultats individuels et coefficients. Le fichier complémentaire `.train.json` conserve les poids avant les confrontations de contrôle. Les coefficients intégrés sont dans `Domain/DuelPolicy.cs`. Un nouvel entraînement ne modifie pas automatiquement la version installée.

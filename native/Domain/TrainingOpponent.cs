@@ -4,7 +4,10 @@ namespace DeckLab.Domain;
 
 // This DTO is the entire boundary with the language model. No GUID, random
 // seed, opponent hand contents, library order or reference to the engine.
-public sealed record OpponentRequest(string Position,string[] Plays);
+public sealed record OpponentRequest(string Position,string[] Plays)
+{
+    public int? PassId {get;init;}
+}
 
 public sealed partial class TrainingMatch
 {
@@ -55,13 +58,16 @@ public sealed partial class TrainingMatch
             (legal[0],legal[pick])=(legal[pick],legal[0]);
             play=play with {Reason="Autojeu · "+play.Reason};
         }
-        if(!LanguageOpponent || legal.Length<2 || ModelFallbacks>=3) return false;
+        bool respond=stack.LastOrDefault() is {Human:true,Waiting:false};
+        if(!LanguageOpponent || legal.Length<(respond?1:2) || ModelFallbacks>=3) return false;
         // Equivalent copies of one basic land must not crowd other actions out.
         var choices=legal
             .DistinctBy(l=>(PlayableBy(Bot,l.Card)!.Copy.Name,l.Target,l.Variable,l.Mode,l.Sacrifice)).Take(8).ToArray();
-        if(choices.Length<2) return false;
+        if(choices.Length<2 && !respond) return false;
         candidates=choices;
-        Thinking=new(Position(),choices.Select(Describe).ToArray());
+        var actions=choices.Select(Describe).ToList();
+        if(respond) actions.Add("Pass priority");
+        Thinking=new(Position(),actions.ToArray()){PassId=respond?choices.Length:null};
         Choice=Decision.Thinking;
         return true;
     }
@@ -69,10 +75,14 @@ public sealed partial class TrainingMatch
     string Position()
     {
         string hand=string.Join(", ",Bot.In(Hand).Select(c=>c.Copy.Name+" "+Rules(c)?.Cost));
+        string sources(PracticeTable t)=>string.Join(" ",t.In(Field).Select(c=>Mana(t,c)).Where(s=>s!="").Select(s=>"["+s+"]"));
+        var pending=stack.AsEnumerable().Reverse().Where(i=>!i.Waiting).Take(4).Select(s=>
+            $"{(s.Human?"opponent":"you")} {(s.Spell?"spell":"ability")} {Piece(s.Source)} · {Clip(EffectLabel(s),110)}");
         string strategy=LearnedOpponent && CommanderShare>=.5?"Prioritize supported commander attacks and evasion. ":"";
         return strategy+$"Turn {turn} {Phase}, {(HumanTurn?"opponent":"your")} turn. Your mana {Resources(false)}.\n"+
             $"You: {View(Bot)}\nYour hand: {Clip(hand,400)}\nOpponent: {View(You)}\n"+
-            $"Stack: {Clip(string.Join(", ",stack.Select(s=>s.Source.Copy.Name)),180)}";
+            $"Mana options per source: yours {sources(Bot)}, opponent {sources(You)}. Library sizes {Bot.Remaining}/{You.Remaining}.\n"+
+            $"Stack (top first): {Clip(string.Join(" | ",pending),520)}";
     }
 
     bool ChooseAttack()
@@ -127,6 +137,17 @@ public sealed partial class TrainingMatch
             attackOptions=[];
             Declare();
             Pump();
+            return true;
+        }
+        if(request.PassId is int pass && selection==pass && pass==candidates.Length && stack.LastOrDefault() is {Human:true,Waiting:false})
+        {
+            ModelDecisions++;
+            candidates=[];
+            Trace("Qwen local · passer la priorité","117.4");
+            botPassed=true;
+            // During the human turn this request came from the second pass.
+            bool resolved=HumanTurn && Pass();
+            Pump(resolved && PauseAfterResolution);
             return true;
         }
         var candidate=selection is int i && i>=0 && i<candidates.Length?candidates[i]:null;

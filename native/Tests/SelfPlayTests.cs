@@ -15,6 +15,21 @@ public class SelfPlayTests
     }
 
     [Fact]
+    public async Task ReplaySacrificeManaConflictFromHeldOutGames()
+    {
+        if(Environment.GetEnvironmentVariable("REPLENISH_FIXTURES") is not {} path) return;
+        var db=new AnalysisSources(path);
+        Assert.True(await db.Load(false,default,true));
+        TrainingDeck Get(string id)=>TrainingLibrary.Included.Single(d=>d.PublicId==id);
+        var m=new TrainingMatch(Get("tvcixDhFv0uRXUyMRt47WA"),Get("2lXd2OfODUWOfjKO19YtPw"),db.Cards,40,false,true,577995757);
+        m.StartSelfPlay(new(DuelPolicy.Previous()),new(DuelPolicy.Previous()));
+        var pilot=new DuelPilot(m);
+        while(m.Step!=DuelStep.Result && m.Turn<=32) pilot.Step();
+        Assert.DoesNotContain(m.Log,e=>e.Key=="Refused");
+        Assert.True(m.Turn>27 || m.Step==DuelStep.Result);
+    }
+
+    [Fact]
     public void TwoAgentsMakeDecisionsWithoutAccessToPrivateZones()
     {
         static (int wins,int losses,int turns,double[] first,double[] second) Play()

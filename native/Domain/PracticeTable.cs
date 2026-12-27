@@ -122,6 +122,14 @@ public sealed class PracticeTable
         Save(Now with {Cards=Now.Cards.Where(c=>c.Id!=id).ToList()});
         destination.Save(destination.Now with {Cards=[..destination.Now.Cards,card with {Foreign=!card.Foreign,PlayByOpponent=false}]});
     }
+    internal void RandomBottom(PlayCard[] cards,PlayCard? keep)
+    {
+        if(cards.Length>1) ShuffleSource().Shuffle(cards);
+        var ordered=Now.Cards.Except(cards).Where(c=>c!=keep).ToList();
+        ordered.AddRange(cards);
+        if(keep!=null) ordered.Insert(0,keep);
+        Save(Now with {Cards=ordered,KnownTop=keep?.Id});
+    }
     public void Shuffle()=>ShuffleExcept(null,false);
     internal PlayCard? KnownTop=>Now.KnownTop is Guid id?Find(id):null;
     internal void PutKnownTop(PlayCard card)=>Save(Now with {

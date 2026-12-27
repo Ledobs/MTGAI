@@ -31,10 +31,19 @@ public sealed partial class TrainingMatch
     public int DiscardsLeft=>Choice!=Decision.Discard?0:resume?.Count??Excess(You);
     public string DiscardPrompt=>(resume==null?"Cleanup":CurrentProgram.Source.Copy.Name)+
         $" · Discard {DiscardsLeft} · choisis dans ta Hand";
+    public PlayCard? SimulatedDiscard()=>Simulation && Choice==Decision.Discard?BotDiscard(You):null;
     PlayCard BotDiscard(PracticeTable t)
     {
         int lands=t.In(Field).Count(IsLand);
-        return t.In(Hand).MinBy(c=>IsLand(c)?lands<3?10:0:Threat(c)+(Program(c.Copy.Name)?.Has(Op.Unknown)==false?2:0))!;
+        double Keep(PlayCard c)
+        {
+            if(IsLand(c)) return lands<3?10:0;
+            if(Program(c.Copy.Name)?.Has(Op.Unknown)!=false) return -2;
+            var links=Links(t,c);
+            return Threat(c)+2+links[21]*8+links[22]+links[23]*10+
+                (HasEffect(c,EffectKind.Win) || HasEffect(c,EffectKind.Search) || PlansOf(c).Any(Clears)?6:0);
+        }
+        return t.In(Hand).MinBy(Keep)!;
     }
     void DiscardOne(PracticeTable owner,PlayCard c,bool cleanup)
     {
@@ -125,7 +134,34 @@ public sealed partial class TrainingMatch
         for(int i=cursor;i<steps.Length && Step!=DuelStep.Result && Choice==Decision.None;i++)
         {
             var e=steps[i];
-            if(e.Kind==EffectKind.MaySacrifice)
+            if(e.Kind==EffectKind.NameCard)
+            {
+                if(item.Human && !Simulation)
+                {
+                    resume=new(item.Key,i+1,0,[..lethal]);Choice=Decision.NameCard;return;
+                }
+                i=ResolveName(owner,item,i+1,AbsentName(owner)??item.Source.Copy.Name);
+            }
+            else if(e.Kind==EffectKind.ExileTop) ExileTop(owner,e.Amount);
+            else if(e.Kind==EffectKind.SelectTop)
+            {
+                var window=owner.In(Library).Take(GoalValue(owner,e)).ToArray();
+                if(window.Length==0) continue;
+                exposure++;
+                if(item.Human && !Simulation)
+                {
+                    resume=new(item.Key,i+1,window.Length,[..lethal]);Choice=Decision.SelectTop;return;
+                }
+                var keep=BestResource(owner,window);
+                owner.RandomBottom(window.Where(c=>c!=keep).ToArray(),keep);
+            }
+            else if(e.Kind==EffectKind.Win)
+            {
+                int actual=e.ComparedTo==Metric.Library?owner.Remaining:owner.Hand.Count;
+                if(e.ComparedTo==null || GoalValue(owner,e)>=actual)
+                    Finish(item.Human?1:-1,Who(item.Human)+" · victoire conditionnelle · "+item.Source.Copy.Name,"104.2b");
+            }
+            else if(e.Kind==EffectKind.MaySacrifice)
             {
                 var options=OptionalVictims(item,e);
                 if(options.Length==0) break;
@@ -138,7 +174,7 @@ public sealed partial class TrainingMatch
             {
                 var cards=owner.In(Library).Take(e.Amount).ToArray();
                 if(cards.Length!=0) exposure++;
-                if(item.Human && cards.Length!=0)
+                if(item.Human && !Simulation && cards.Length!=0)
                 {
                     resume=new(item.Key,i+1,cards.Length,[..lethal]);Choice=Decision.Inspect;return;
                 }

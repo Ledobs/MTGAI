@@ -1,4 +1,4 @@
-# Replenish · Windows 0.24.0 et Android 0.5.1
+# Replenish · Windows 0.25.0 et Android 0.5.1
 
 Replenish permet de gérer une collection de Magic: The Gathering, de classer les cartes dans des cartables, de suivre leur valeur en dollars canadiens et d’analyser des decks. La version Windows propose aussi un plateau manuel et des duels d’entraînement contre une IA.
 
@@ -15,7 +15,9 @@ En Commander, **Moxfield · adversaire aléatoire** tire une liste compatible da
 
 **Autojeu · stratégie locale** est le choix par défaut. Les deux camps utilisent le même classement des coups pendant les simulations. Les poids issus des parties sont intégrés à la version Windows. Le [bilan de l’entraînement](native/Tools/SelfPlay/README.md) présente les résultats et les limites. **Tactique classique** conserve les choix du moteur sans ce modèle.
 
-**Autojeu + Qwen local** permet au modèle de langue de comparer les propositions. Le journal distingue les comparaisons de coups, les décisions de Qwen et les relais tactiques. Qwen reçoit sa main, des éléments publics et jusqu’à huit propositions. Le moteur vérifie à nouveau le coup choisi.
+**Autojeu + Qwen local** permet au modèle de langue de comparer jusqu’à huit coups candidats, avec la possibilité supplémentaire de passer la priorité en réponse à un objet adverse. Il reçoit sa main et une vue publique du duel qui distingue sorts et capacités sur la pile. Le moteur vérifie le choix et gère les coûts, les cibles et la résolution. Le bouton de relais permet de jouer immédiatement avec la stratégie locale. Le relais se fait automatiquement après quinze secondes.
+
+Pour préparer un enchaînement, la stratégie relie les effets aux événements qu’ils peuvent déclencher. Elle peut chercher une pièce manquante pendant une recherche autorisée et répondre à sa propre capacité de victoire avec un sort ou une activation. Une victoire dépend toujours de la résolution effective. Chaque liste reste tributaire de la couverture de ses cartes et de ses interactions.
 
 Par défaut, le duel s’arrête à l’entretien, à l’étape de pioche et après la résolution du sommet de la pile. **Arrêts** permet d’ajuster ces pauses. Le journal distingue la pioche du joueur actif et les effets qui font piocher, même pendant le tour adverse.
 
