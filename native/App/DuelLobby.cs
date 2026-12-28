@@ -7,6 +7,7 @@ namespace DeckLab.Client;
 public partial class PlayDesk
 {
     TrainingMatch? duel;
+    readonly DuelJournal turnJournal=new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Replenish","Duels"));
     Guid? selectedAttacker;
     string message="";
     static Button DuelButton(string text,Action click,bool primary=false)
@@ -77,7 +78,7 @@ public partial class PlayDesk
         var source=PickOne(sources.ToArray(),commander?2:0);
         var brain=PickOne(LocalOpponent.Available?["Autojeu · stratégie locale","Autojeu + Qwen local","Tactique classique"]:["Autojeu · stratégie locale","Tactique classique"]);
         var mode=PickOne(["Entraînement · reprises permises","Simulation stricte · validation locale","Test assisté · compléter les effets manuellement"]);
-        var seed=new Entry{Placeholder="Graine facultative · 52080 pour reproduire le duel",TextColor=Colors.White};
+        var seed=new Entry{Placeholder="Seed facultatif · laisser vide pour un nouveau tirage",TextColor=Colors.White};
         var choice=PickOne(precons.Select(d=>d.Name).ToArray());
         var note=Line("","#AABED7",14);
         var warning=Line("","#FFCC91");
@@ -131,7 +132,9 @@ public partial class PlayDesk
                     d.CanPractice && (d.Leaders>0)==commander) && d.Missing(index).Length==0;
 
                 int? shuffle=int.TryParse(seed.Text,out var n)?n:null;
-                if(!string.IsNullOrWhiteSpace(seed.Text) && shuffle==null){warning.Text="Graine entière requise.";return;}
+                if(!string.IsNullOrWhiteSpace(seed.Text) && shuffle==null){warning.Text="Le seed doit être un entier.";return;}
+                // Keep the number used for the Moxfield draw as well as the deal.
+                shuffle??=Random.Shared.Next();
                 TrainingDeck? other=null;
                 if(kind==0) other=precons[i];
                 if(kind==1) other=local[i];
@@ -184,6 +187,7 @@ public partial class PlayDesk
                         series.SelectedIndex==1,coin.SelectedIndex switch {1=>true,2=>false,_=>Random.Shared.Next(2)==0},
                         shuffle,mode.SelectedIndex==1,profile,practice:true){LearnedOpponent=brain.SelectedIndex<brain.Items.Count-1,LanguageOpponent=LocalOpponent.Available && brain.SelectedIndex==1};
                     duel.GuideTurns();
+                    if(duel.LanguageOpponent) _=LocalOpponent.Shared.Prepare();
                     if(mode.SelectedIndex==2) duel.Assist();
                     SyncDesk();
                 },()=>Overlay(setup));
@@ -278,7 +282,8 @@ public partial class PlayDesk
         if(duel.LearnedOpponent && duel.CommanderShare>=.5)
             body.Add(Line("Autojeu · les blessures de commandant sont une piste de victoire pour cette liste.","#91ECD6"));
         if(duel.LanguageOpponent) body.Add(Line($"Qwen local · {duel.ModelDecisions} décision(s) · {duel.ModelFallbacks} relais tactique(s)","#91ECD6"));
-        if(duel.Step==DuelStep.Result) body.Add(Line("Graine de la série · "+duel.Seed));
+        body.Add(Line("Seed · "+duel.Seed));
+        body.Add(Line(turnJournal.Failed?"Enregistrement du journal local indisponible.":"Journal local des tours · "+turnJournal.FileName,"#B5CBE1",13));
         DeckLinks(body,duel.Opponent,Journal);
         body.Add(DuelButton("Interpréter une carte",()=>OracleDesk(Journal)));
         var info=Line(analysis.Rules.Ready?"Index de règles disponible hors ligne":"Index absent · actualise les sources pour vérifier les citations.");

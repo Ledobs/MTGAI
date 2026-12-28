@@ -4,7 +4,7 @@ public sealed partial class TrainingMatch
 {
     // Timelines never invoke a zone change, a trigger or the agent. Cards and stack entries are immutable.
     sealed record Frame(PracticeTable You,PracticeTable Bot,DuelStep Step,Decision Choice,bool Human,bool Land,bool HumanGain,bool BotGain,
-        bool Declaring,bool BotPassed,int Turn,int Seen,int HumanDraws,int BotDraws,int HumanSpells,int BotSpells,int Wins,int Losses,
+        bool Declaring,bool BotPassed,bool NormalDrawProcessed,int Turn,int Seen,int HumanDraws,int BotDraws,int HumanSpells,int BotSpells,int Wins,int Losses,
         string Pool,string BotPool,string Problem,bool Assisted,int Current,HashSet<Guid> Fresh,
         HashSet<(Guid,int,Instruction)> Used,HashSet<Guid> Attack,HashSet<(Guid,int)> Drawn,HashSet<Guid> Blocked,HashSet<Guid> FirstStrikers,
         Dictionary<Guid,int> Casts,Dictionary<Guid,int> Damage,Dictionary<Guid,int> Wounds,
@@ -12,7 +12,7 @@ public sealed partial class TrainingMatch
     sealed record Point(int Id,string Name,Guid? Card,Frame Before);
     readonly List<Point> undo=[],redo=[];
     int serial,current;
-    Frame Save()=>new(You.Fork(),Bot.Fork(),Step,Choice,HumanTurn,playedLand,humanGain,botGain,declaring,botPassed,turn,exposure,
+    Frame Save()=>new(You.Fork(),Bot.Fork(),Step,Choice,HumanTurn,playedLand,humanGain,botGain,declaring,botPassed,normalDrawProcessed,turn,exposure,
         humanDraws,botDraws,humanSpells,botSpells,Wins,Losses,humanPool,botPool,Problem,Assisted,current,[..fresh],[..usedTriggers],
         [..attack],[..drawn],[..blocked],[..firstStrikers],new(casts),new(damage),new(wounds),new(blocks),[..stack],[..endCombat],[..returning],[..log],[..untapUsed],[..blessings],cleanupPriority,resume,humanEvents,botEvents,[..delayed],[..emblems],new(attackedWalkers),[..flashTurn]);
     void Restore(Frame f)
@@ -20,7 +20,7 @@ public sealed partial class TrainingMatch
         flashTurn=f.Flash;attackedWalkers=f.Walkers;delayed=f.Delayed;emblems=f.Emblems;
         cleanupPriority=f.Cleanup;resume=f.Resume;humanEvents=f.HumanEvents;botEvents=f.BotEvents;
         You=f.You; Bot=f.Bot; Step=f.Step; Choice=f.Choice; HumanTurn=f.Human; playedLand=f.Land;humanGain=f.HumanGain;botGain=f.BotGain;
-        declaring=f.Declaring; botPassed=f.BotPassed; turn=f.Turn; exposure=f.Seen; humanDraws=f.HumanDraws;
+        declaring=f.Declaring; botPassed=f.BotPassed; normalDrawProcessed=f.NormalDrawProcessed; turn=f.Turn; exposure=f.Seen; humanDraws=f.HumanDraws;
         botDraws=f.BotDraws;humanSpells=f.HumanSpells;botSpells=f.BotSpells; Wins=f.Wins; Losses=f.Losses; humanPool=f.Pool; botPool=f.BotPool;
         Problem=f.Problem; current=f.Current; Assisted=f.Assisted; fresh=f.Fresh; usedTriggers=f.Used;
         attack=f.Attack; drawn=f.Drawn; blocked=f.Blocked; firstStrikers=f.FirstStrikers; casts=f.Casts; damage=f.Damage; wounds=f.Wounds;

@@ -10,6 +10,7 @@ public partial class PlayDesk
     void DuelHeader()
     {
         var m=duel!;
+        turnJournal.Record(m);
         Challenge.Text="Journal IA";
         int count=new[]{m.You,m.Bot}.Sum(t=>t.In(Field).Count(p=>p.Prepared)+t.In(Graveyard).Concat(t.In(Exile)).Count(c=>m.ZoneEffect(t,c)!=""));
         ZoneEffects.Text="Effets · "+count;
@@ -34,7 +35,9 @@ public partial class PlayDesk
             m.Declaring?m.Blocks.Count==0?"Ne pas bloquer":"Confirmer les blocs":
             m.StackItems.Count>0?"Pass Priority":
             m.Step==DuelStep.Upkeep?(m.SkipNormalDraw?"Vers la phase principale":m.HumanTurn?"Vers ta pioche":"Vers la pioche IA"):
-            m.Step==DuelStep.Draw?"Vers la phase principale":m.HumanTurn && m.Step==DuelStep.Second?"To End Step":
+            m.Step==DuelStep.Draw?(m.HumanTurn?"Vers ta phase principale":"Phase principale IA"):
+            m.Step==DuelStep.End?(m.HumanTurn?"Terminer ton tour":"Fin du tour IA"):
+            m.HumanTurn && m.Step==DuelStep.Second?"Fin du tour":
             m.HumanTurn && m.Step==DuelStep.Main?"To Combat":"Pass Priority");
         Title.Text=$"{m.Mode} · T{m.Turn} · {(m.HumanTurn?"Ton tour":"Tour IA")}   |   Priorité · {(m.Priority?"toi":"—")}   |   {m.Wins} – {m.Losses}";
         ToolTipProperties.SetText(Advance,m.Priority?
@@ -153,6 +156,14 @@ public partial class PlayDesk
                 new(commandWidth+room/2-Math.Min(166,room*.32),top*.5,Math.Min(332,room*.64),30));
         for(int i=0;i<cards.Length;i++)
             Put(cards[i],new Rect(start+(ch-cw)/2+i*step,31,cw,ch),true);
+        string DrawReport()
+        {
+            var now=match.HandSnapshot();
+            var draw=match.Log.LastOrDefault(e=>e.Draw is {TurnDraw:true} d && d.Turn==match.Turn);
+            if(draw?.Hands is not {} h) return "Pioche normale empêchée ou remplacée";
+            string counts=match.HumanTurn?$"Ta main {h.You-1} → {h.You} · IA {h.Bot}":$"Main IA {h.Bot-1} → {h.Bot} · ta main {h.You}";
+            return counts+(h==now?"":" · d’autres actions ont suivi");
+        }
         string hint=match.Step switch {
             DuelStep.Opening when match.Owed>0=>M("BottomOwed",match.Owed),
             DuelStep.Opening=>M(match.Starts?"First":"SecondPlayer"),
@@ -172,7 +183,10 @@ public partial class PlayDesk
             DuelStep.Upkeep=>$"Tour {match.Turn} · "+(match.HumanTurn?"Ton entretien":"Entretien de l’IA")+
                 (match.SkipNormalDraw?" · Étape de pioche sautée.":match.HumanTurn?" · Après les passes, tu piocheras sauf effet contraire.":" · La prochaine pioche normale est celle de l’IA."),
             DuelStep.Draw=>$"Tour {match.Turn} · "+(match.HumanTurn?"Ton étape de pioche":"Étape de pioche de l’IA")+
-                (match.Log.Any(e=>e.Draw is {TurnDraw:true} d && d.Turn==match.Turn)?" · Pioche normale effectuée.":" · Pioche empêchée ou remplacée."),
+                " · "+DrawReport(),
+            DuelStep.End=>match.HumanTurn?
+                $"Fin de ton tour · {match.You.Hand.Count} cartes en main · défausse prévue {Math.Max(0,match.You.Hand.Count-match.HandLimit(match.You))} · prochain tour IA":
+                $"Fin du tour IA · seule la main de l’IA est vérifiée au nettoyage · ton entretien suivra",
             DuelStep.Main or DuelStep.Second when match.HumanTurn=>M("Hint"+match.Step),
             _=>match.Phase+" · Stack vide · N pour laisser le jeu avancer si l’IA passe aussi." };
         var prompt=TextLine(message.Length>0?message:hint,14,message.Length>0?"#FFBA8C":"#91EFD7");
@@ -181,6 +195,7 @@ public partial class PlayDesk
         var recent=match.Attackers.Count>0 && match.Step is not (DuelStep.Damage or DuelStep.FirstStrike or DuelStep.Result)?"Prévision par frappe · "+match.Forecast:string.Join("   ·   ",match.Log.TakeLast(3).Select(EventText));
         if(match.HasEmblem(true) || match.HasEmblem(false))
             recent="Emblème · "+(match.HasEmblem(true)?"Toi ":"")+(match.HasEmblem(false)?"IA ":"")+" · "+recent;
+        if(match.Step==DuelStep.Draw && match.StackItems.Count>0) recent=DrawReport()+"   ·   "+recent;
         Place(TextLine(recent,12,"#DFCDEB"),new(0,top+27,w,23));
         return top+23;
     }
@@ -363,7 +378,7 @@ public partial class PlayDesk
                 .Select(n=>new Choice(n.ToString("+0;-0"),()=>Apply(()=>m.Bot.Adjust(n)))).ToList())));
             if(m.CanCorrectLibrary)
             {
-                list.Add(new(M("ManualDraw"),()=>Apply(()=>game.Draw())));
+                list.Add(new(M("ManualDraw"),()=>Apply(()=>duel!.ManualDraw())));
                 list.Add(new(M("Shuffle"),()=>Apply(game.Shuffle)));
             }
             else if(m.SearchOnStack) list.Add(new("Search Library · reprendre",()=>Browse(Library)));

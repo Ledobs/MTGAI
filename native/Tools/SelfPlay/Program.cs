@@ -27,7 +27,16 @@ var corpus=pool.SelectMany(d=>d.Lines).Select(l=>DeckStudy.Canonical(l.Name)).Di
     .Select(k=>source.Cards[k]).Select(TrainingOracle.Compile).Where(s=>!s.Has(Op.Unknown)).ToArray();
 int With(EffectKind kind)=>corpus.Count(s=>s.Instructions.Any(i=>i.Plan?.Steps.Any(e=>e.Kind==kind)==true));
 Console.WriteLine($"Goals {With(EffectKind.Win)} reveal {With(EffectKind.RevealUntil)}");
-bool focus=args.Length>5;
+bool diverse=args.Length>5 && args[5]=="diverse";
+bool focus=args.Length>5 && !diverse;
+var curriculum=diverse?Focus.Create(episodeSeed??seed,true):default;
+if(diverse)
+{
+    weights=DuelPolicy.Version25();baseline=DuelPolicy.Version25();
+    // A stratified sample. Preserve all holdout lists, including library decks.
+    train=train.Where(d=>!d.Lines.Any(l=>TrainingOracle.Compile(source.Cards[DeckStudy.Canonical(l.Name)])
+        .Instructions.Any(a=>a.Plan?.Steps.Any(e=>e.Kind==EffectKind.Win && e.ComparedTo==Metric.Library)==true))).ToArray();
+}
 IReadOnlyDictionary<string,OracleCard> index=source.Cards;
 if(focus)
 {
@@ -45,7 +54,8 @@ int finished=0,choices=0,draws=0,stack=0;
 (int Result,int Decisions) Game(TrainingDeck a,TrainingDeck b,int shuffle,bool starts,string phase,
     DuelPolicy first,DuelPolicy second)
 {
-    var m=new TrainingMatch(a,b,index,focus && phase=="train"?20:40,false,starts,shuffle);
+    bool scenario=a.Source=="Synthetic";
+    var m=new TrainingMatch(a,b,scenario && diverse?curriculum.Cards:index,scenario?20:40,false,starts,shuffle);
     m.StartSelfPlay(first,second);
     var driver=new DuelPilot(m);
     string reason="turn-limit";
@@ -67,7 +77,7 @@ int finished=0,choices=0,draws=0,stack=0;
     if(rejected!=null) reason="refused "+string.Join(" ",rejected.Args);
     int result=m.Step==DuelStep.Result && rejected==null?Math.Sign(m.Wins-m.Losses):2;
     int n=first.Decisions+second.Decisions;
-    games.Add(new {phase,a=a.PublicId,b=b.PublicId,shuffle,starts,result,reason,m.Turn,n,changed=first.Changed+second.Changed,driver.Actions,linked=first.LinkedChoices+second.LinkedChoices,m.SimulatedDrawSteps,m.SimulatedResolutions});
+    games.Add(new {phase,scenario,a=a.PublicId,b=b.PublicId,shuffle,starts,result,reason,m.Turn,n,changed=first.Changed+second.Changed,driver.Actions,linked=first.LinkedChoices+second.LinkedChoices,m.SimulatedDrawSteps,m.SimulatedResolutions});
     if(phase=="train" && Math.Abs(result)==1)
     {
         finished++;choices+=n;draws+=m.SimulatedDrawSteps;stack+=m.SimulatedResolutions;
@@ -83,7 +93,7 @@ var used=new HashSet<string>();
 Console.WriteLine($"train {train.Length} test {test.Length}");
 for(int i=0;i<episodes;i++)
 {
-    var (a,b)=Pick(train);
+    var (a,b)=Pick(diverse && i%2==1?curriculum.Decks:train);
     used.Add(a.Name);used.Add(b.Name);
     var first=new DuelPolicy(weights,rng.Next());
     var second=new DuelPolicy(weights,rng.Next());
@@ -92,8 +102,8 @@ for(int i=0;i<episodes;i++)
     // parameters and see opposite returns. No updates for interrupted games.
     if(Math.Abs(result)==1 && count>0)
     {
-        double rate=.16/Math.Sqrt(1+finished/50d)/Math.Sqrt(count);
-        for(int j=focus?19:0;j<weights.Length;j++)
+        double rate=(diverse?.08:.16)/Math.Sqrt(1+finished/50d)/Math.Sqrt(count);
+        for(int j=focus || diverse && a.Source=="Synthetic"?19:0;j<weights.Length;j++)
             weights[j]=Math.Clamp(weights[j]+rate*result*(first.Gradient[j]-second.Gradient[j]),-1.5,1.5);
     }
     if((i+1)%10==0) Console.WriteLine($"{i+1} · {finished} finished · {choices} choices · {stack} stack");
@@ -101,7 +111,7 @@ for(int i=0;i<episodes;i++)
 // Keep the trained weights and games even if a holdout uncovers a rules defect.
 if(pairs>0)
 {
-    var checkpoint=new {seed,episodeSeed,focus,episodes,finished,distinct=used.Count,choices,draws,stack,
+    var checkpoint=new {seed,episodeSeed,focus,diverse,episodes,finished,distinct=used.Count,choices,draws,stack,
         archive=TrainingLibrary.IncludedRevision,train=train.Select(d=>d.PublicId),test=test.Select(d=>d.PublicId),
         features=DuelPolicy.Features,weights};
     File.WriteAllText(output+".train.json",JsonSerializer.Serialize(new {report=checkpoint,games}));
@@ -118,7 +128,7 @@ for(int i=0;i<pairs;i++)
     if(x.Result==2 || y.Result==2){excluded++;continue;}
     foreach(int r in new[]{x.Result,-y.Result}) if(r==1) wins++;else if(r==-1) losses++;else ties++;
 }
-var report=new {seed,episodeSeed,focus,episodes,finished,distinct=used.Count,choices,draws,stack,pairs,wins,losses,ties,excluded,
+var report=new {seed,episodeSeed,focus,diverse,episodes,finished,distinct=used.Count,choices,draws,stack,pairs,wins,losses,ties,excluded,
     archive=TrainingLibrary.IncludedRevision,train=train.Select(d=>d.PublicId),test=test.Select(d=>d.PublicId),
     features=DuelPolicy.Features,weights};
 Console.WriteLine(JsonSerializer.Serialize(report));

@@ -32,6 +32,8 @@ public sealed partial class TrainingMatch
     {
         var x=new double[DuelPolicy.Features.Length];
         var roots=PlansOf(card).ToArray();
+        if(roots.Length==0 && !hasGoals) return x;
+        if(hasGoals) GoalProgress(side,card,roots,x);
         if(roots.Length==0) return x;
         var board=side.In(Field).SelectMany(c=>PlansOf(c).Where(p=>p.Zone==Field && Satisfies(side,c,p))).ToArray();
         var held=side.In(Hand).Concat(side.In(Command)).Where(c=>c.Id!=card.Id && Program(c.Copy.Name)?.Has(Op.Unknown)==false)
@@ -51,6 +53,8 @@ public sealed partial class TrainingMatch
             }
             path.Add(p);
             x[19]=Math.Max(x[19],path.Count-1);
+            if(path.Count>1 && path[0].Event is Signal.Spell or Signal.Enter && p.Steps.Any(e=>e.Kind is EffectKind.Gain or EffectKind.Draw or EffectKind.Lose))
+                x[28]=1;
             if(path.Count>1 && p.Steps.Any(e=>e.Kind==EffectKind.Win || e.Kind==EffectKind.Lose && e.Opposing)) x[20]=1;
             foreach(var q in board.Concat(roots))
                 if(Connects(p,q)) Visit(q);
@@ -66,8 +70,58 @@ public sealed partial class TrainingMatch
             }
             if(p.Steps.Any(e=>e.Kind==EffectKind.Win) && p.Condition is {} goal && Satisfies(side,card,goal)) x[24]=1;
             if(board.Any(q=>Connects(q,p))) x[25]=1;
+            if(board.Any(q=>Connects(q,p) && Connects(p,q) && !q.Once && !p.Once && !p.Optional && !q.Optional) && x[21]>0) x[29]=1;
+            if(p.Event is Signal.Draw or Signal.Enter or Signal.Gain or Signal.Loss or Signal.Cast && !p.Once &&
+               p.Steps.Any(e=>e.Kind==EffectKind.Lose && e.Opposing || e.Kind==EffectKind.Draw && !e.Opposing))
+                x[30]=1;
         }
         return x;
+    }
+
+    readonly bool hasGoals;
+    // Estimate progress only from what this seat knows. A resource threshold
+    // can be enabled by the play itself, by a listener or by an effect chain.
+    void GoalProgress(PracticeTable side,PlayCard card,OraclePlan[] plans,double[] features)
+    {
+        var field=side.In(Field);
+        var owned=field.Concat(side.In(Hand)).Concat(side.In(Command)).Where(c=>c.Id!=card.Id);
+        var wins=owned.SelectMany(c=>PlansOf(c).Where(p=>p.Condition!=null &&
+            p.Steps.Any(e=>e.Kind==EffectKind.Win)).Select(p=>(source:c,goal:p.Condition!)));
+        foreach(var (source,goal) in wins)
+        {
+            if(goal.Opposing || goal.Absent || goal.Alternative!=null || Satisfies(side,source,goal)) continue;
+            int delta=0,current=0;
+            if(goal.Metric==Metric.Permanents)
+            {
+                current=field.Count(c=>Matches(goal.Filter,c,source));
+                if(Rules(card)?.Spell==false && Matches(goal.Filter,card,source)) delta++;
+            }
+            else if(goal.Metric==Metric.Life) current=side.Life;
+            else if(goal.Metric==Metric.Hand){current=side.Hand.Count;if(card.Zone==Hand) delta--;}
+            else continue;
+            var work=new Queue<OraclePlan>(plans.Where(p=>p.Event==Signal.Spell ||
+                p.Event==Signal.Enter && Matches(p.Filter,card,card) && p.Whose!=Relation.Opponent));
+            var watchers=field.SelectMany(c=>PlansOf(c).Where(p=>p.Zone==Field && Satisfies(side,c,p))).ToArray();
+            var seen=new HashSet<OraclePlan>();
+            while(work.TryDequeue(out var plan) && seen.Count<12)
+            {
+                if(!seen.Add(plan)) continue;
+                foreach(var e in plan.Steps.Where(e=>!e.Opposing && !e.ActivePlayer && e.Target==Aim.None && e.Scale==Measure.Constant))
+                    delta+=(goal.Metric,e.Kind) switch {
+                        (Metric.Life,EffectKind.Gain) or (Metric.Hand,EffectKind.Draw)=>e.Amount,
+                        (Metric.Life,EffectKind.Lose) or (Metric.Hand,EffectKind.Discard)=>-e.Amount,
+                        (Metric.Permanents,EffectKind.Create) when goal.Filter.Token!=false && goal.Filter.Subtype=="" &&
+                            goal.Filter.Color=="" && (goal.Filter.Type is "permanent" or "token" ||
+                            e.Token!.CardType.Contains(goal.Filter.Type,StringComparison.OrdinalIgnoreCase))=>e.Amount,
+                        _=>0};
+                foreach(var listener in watchers.Where(p=>Connects(plan,p))) work.Enqueue(listener);
+            }
+            if(goal.AtMost) delta=-delta;
+            int gap=Math.Abs(current-goal.Threshold);
+            if(delta<=0 || gap==0) continue;
+            features[26]=Math.Max(features[26],Math.Min(1,(double)delta/gap));
+            if(delta>=gap && source.Zone==Field) features[27]=1;
+        }
     }
 
     PlayCard? BestResource(PracticeTable side,PlayCard[] cards)
@@ -79,7 +133,7 @@ public sealed partial class TrainingMatch
         var features=options.Select(c=>Links(side,c)).ToArray();
         var prior=options.Select((c,i)=>{
             var f=features[i];
-            return (need && IsLand(c)?4:0)+Math.Min(3,Threat(c)/6)+f[19]*.4+f[20]+f[21]*6+f[22]*.4+f[23]*8+f[24]*5+f[25];
+            return (need && IsLand(c)?4:0)+Math.Min(3,Threat(c)/6)+f[19]*.4+f[20]+f[21]*6+f[22]*.4+f[23]*8+f[24]*5+f[25]+f[26]+f[27]*2+f[29]*3;
         }).ToArray();
         var policy=side==You?firstPolicy:Ranking;
         int best=policy?.Choose(features,prior)??Array.IndexOf(prior,prior.Max());

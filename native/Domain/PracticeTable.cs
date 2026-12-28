@@ -147,7 +147,9 @@ public sealed class PracticeTable
         Save(Now with {Cards=cards,KnownTop=remember?top?.Id:null});
     }
 
-    public bool Draw()
+    // Free-play shortcuts must not mutate a live duel outside the rules engine.
+    public bool Draw()=>!TrackInstances && DrawFromLibrary();
+    internal bool DrawFromLibrary()
     {
         if(Now.Cards.Find(c=>c.Zone==PlayZone.Library) is not {} top) return false;
         Move(top.Id,PlayZone.Hand);
@@ -156,6 +158,7 @@ public sealed class PracticeTable
 
     public void NextTurn()
     {
+        if(TrackInstances) return;
         var cards=Now.Cards.Select(c=>c.Tapped && !c.Frozen ? c with {Tapped=false} : c).ToList();
         if(cards.Find(c=>c.Zone==PlayZone.Library) is {} top)
         {

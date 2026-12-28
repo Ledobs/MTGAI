@@ -19,7 +19,8 @@ public partial class PlayDesk
             lines[0]=lines[0] with {Zone=DeckZone.Commander};
             var player=new TrainingDeck("Dina-blood-massacre","Commander",lines);
             var other=TrainingLibrary.Included.First(d=>d.Name.Contains("Rograkh Silas Storm Combo"));
-            if(mode is "imported" or "import-lobby")
+            bool traceTurns=mode is "turns26" or "turns26-first";
+            if(mode is "imported" or "import-lobby" || traceTurns)
             {
                 var pathToList=Environment.GetEnvironmentVariable("REPLENISH_IMPORTED");
                 if(!File.Exists(pathToList)){page.Content=new Label {Text="Liste d’essai absente"};return;}
@@ -42,10 +43,14 @@ public partial class PlayDesk
             if(mode=="draw24") other=new TrainingDeck("Étape de pioche · test","Commander",[
                 new DeckLine("Commercial District",99,"","","nonfoil",DeckZone.Main),
                 lines[0] with {Name="Etali, Primal Conqueror",Code="",Number=""}]);
-            bool randomAI=mode=="random-ai";
+            bool randomAI=mode=="random-ai" || traceTurns;
             if(randomAI) other=TrainingLibrary.RandomPublic(TrainingLibrary.Included,d=>d.Fits(true) && d.Missing(data.Cards).Length==0,1)!;
-            var m=new TrainingMatch(player,other,data.Cards,mode=="60"?20:40,false,!randomAI && mode is not ("rog" or "draw" or "draw24"),randomAI?1:52080){LanguageOpponent=randomAI,LearnedOpponent=randomAI || mode=="draw24"};
-            if(mode=="draw24") m.GuideTurns();
+            if(traceTurns && Environment.GetEnvironmentVariable("REPLENISH_TEST_DECK") is {} testId)
+                other=TrainingLibrary.Included.Single(d=>d.PublicId==testId);
+            int randomSeed=traceTurns && int.TryParse(Environment.GetEnvironmentVariable("REPLENISH_TEST_SEED"),out int chosen)?chosen:1;
+            var m=new TrainingMatch(player,other,data.Cards,mode=="60"?20:40,false,mode=="turns26-first" || !randomAI && mode is not ("rog" or "draw" or "draw24"),randomAI?randomSeed:52080){LanguageOpponent=randomAI,LearnedOpponent=randomAI || mode=="draw24"};
+            if(m.LanguageOpponent) _=LocalOpponent.Shared.Prepare();
+            if(traceTurns || mode=="draw24") m.GuideTurns();
             if(mode=="zones")
             {
                 var t=m.You;
@@ -159,12 +164,13 @@ public partial class PlayDesk
                     {
                         var path=Path.Combine(dir,"..",$"{(randomAI?"Qwen":mode=="superior"?"Dina":"Import")}-{(randomAI?"Random":"Superior")}-{DateTime.Now:yyyyMMdd-HHmmss-fff}.txt");
                         using var log=new StreamWriter(path,false){AutoFlush=true};
-                        log.WriteLine($"{player.Name} / {other.Name} · graine {m.Seed} · {m.Mode}");
+                        log.WriteLine($"{player.Name} / {other.Name} · seed {m.Seed} · {m.Mode}");
                         var pilot=new DuelPilot(m);
                         int cursor=0;
-                        while(desk.IsLoaded && m.Step!=DuelStep.Result)
+                        while(desk.IsLoaded && m.Step!=DuelStep.Result && (!traceTurns || m.Turn<5 || m.Step<DuelStep.Draw))
                         {
                             if(m.Choice==Decision.Thinking){await Task.Delay(120);continue;}
+                            if(traceTurns) log.WriteLine($"État {m.Status} · main {m.You.Hand.Count}/{m.Bot.Hand.Count} · bibliothèque {m.You.Remaining}/{m.Bot.Remaining} · {m.Choice}");
                             var choice=m.Choice;
                             bool drawn=pilot.DrawConfirmed;
                             pilot.Step();
@@ -177,7 +183,7 @@ public partial class PlayDesk
                             if(choice==Decision.Search) log.WriteLine($"Choix de recherche · {pilot.Searched?.Copy.Name} · dessus confirmé = {m.KnownLibraryTop?.Id==pilot.Searched?.Id}");
                             if(!drawn && pilot.DrawConfirmed) log.WriteLine($"Pioche confirmée en main · {pilot.Searched?.Copy.Name}");
                             start.Text=$"{pilot.Actions} décisions · {m.Status}";
-                            if(m.Step!=DuelStep.Result) await Task.Delay(randomAI?80:m.Choice==Decision.Search?7000:m.Choice!=Decision.None?800:180);
+                            if(m.Step!=DuelStep.Result) await Task.Delay(traceTurns?480:randomAI?80:m.Choice==Decision.Search?7000:m.Choice!=Decision.None?800:180);
                         }
                         log.WriteLine($"{pilot.Actions} décisions · {m.Status} · {m.Wins}–{m.Losses} · Qwen {m.ModelDecisions} · relais {m.ModelFallbacks}");
                     }

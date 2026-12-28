@@ -68,8 +68,10 @@ public sealed partial class TrainingMatch
             Pass();
         }
     }
+    bool normalDrawProcessed;
     void Begin()
     {
+        normalDrawProcessed=false;
         untapUsed.Clear();turn++;Step=DuelStep.Untap;
         Active.BeginTurn(turn>2);
         humanEvents=botEvents=default;
@@ -106,6 +108,9 @@ public sealed partial class TrainingMatch
         {
             case DuelStep.Upkeep: Upkeep();break;
             case DuelStep.Draw:
+                if(normalDrawProcessed || SkipNormalDraw || Choice!=Decision.None || stack.Count!=0 || resolving)
+                    throw new InvalidOperationException("Unexpected draw step.");
+                normalDrawProcessed=true;
                 if(Simulation) SimulatedDrawSteps++;
                 DrawOne(Active,null);
                 if(Step!=DuelStep.Result)
@@ -132,8 +137,10 @@ public sealed partial class TrainingMatch
             case DuelStep.Second:attackedWalkers.Clear();delayed.Clear();attack.Clear();blocks.Clear();blocked.Clear();firstStrikers.Clear();break;
             case DuelStep.End:Emit(Signal.EndStep,Active);break;
             case DuelStep.Cleanup:
-                if(HumanTurn && Excess(You)>0){Choice=Decision.Discard;break;}
-                while(Excess(Active)>0) DiscardOne(Active,BotDiscard(Active),true);
+                int excess=Excess(Active);
+                Trace($"{Who(HumanTurn)} · Cleanup · main {Active.Hand.Count} · {excess} à défausser","514.1");
+                if(excess>0 && Active==You){Choice=Decision.Discard;break;}
+                for(int i=0;i<excess;i++) DiscardOne(Active,BotDiscard(Active),true);
                 EndOfTurnEffects();
                 break;
         }
@@ -155,7 +162,7 @@ public sealed partial class TrainingMatch
     void DrawOne(PracticeTable owner,StackItem? source)
     {
         bool turnDraw=source==null;
-        if(turnDraw && (Step!=DuelStep.Draw || owner!=Active || stack.Count!=0 || resolving))
+        if(turnDraw && (!normalDrawProcessed || Step!=DuelStep.Draw || owner!=Active || turn<=1 || stack.Count!=0 || resolving))
             throw new InvalidOperationException("Draw step outside active player priority.");
         bool human=owner==You;
         if(PlayerEffects(owner,EffectKind.DrawLimit).Any(e=>(human?humanDraws:botDraws)>=e.Amount))
@@ -167,7 +174,7 @@ public sealed partial class TrainingMatch
             Trace(Who(human)+" · pioche remplacée","614.1b · 614.11a");return;
         }
         if(owner.In(Library).FirstOrDefault() is not {} card) {Finish(human?-1:1,Who(human)+" · pioche sur Library vide","704.5b");return;}
-        owner.Draw();
+        owner.DrawFromLibrary();
         if(human) humanDraws++; else botDraws++;
         exposure++;drawn.Add((card.Id,owner.Find(card.Id)!.Instance));
         string cause=source?.Source.Copy.Name??"étape de pioche";

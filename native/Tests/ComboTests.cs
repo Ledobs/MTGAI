@@ -228,5 +228,10 @@ public partial class AbilityLanguageTests
     [InlineData("{\"chosen_action_id\":-1}",null)]
     [InlineData("{\"chosen_action_id\":0,\"chosen_action_id\":1}",null)]
     [InlineData("B",null)]
+    [InlineData("0",0)]
+    [InlineData("1",1)]
+    [InlineData("2",null)]
+    [InlineData("01",null)]
+    [InlineData("1\n0",null)]
     public void ComboModelCannotInventAnAction(string response,int? expected)=>Assert.Equal(expected,LocalOpponent.ParseAction(response,2));
 }

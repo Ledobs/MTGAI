@@ -122,6 +122,7 @@ public partial class PlayDesk
     Win.UIElement? surface,root;
     readonly List<Win.Input.KeyboardAccelerator> bindings=[];
     bool popup;
+    long nextAdvance;
     void Bind(Keys key,Mods modifiers)
     {
         var a=new Win.Input.KeyboardAccelerator{Key=key,Modifiers=modifiers};
@@ -131,7 +132,16 @@ public partial class PlayDesk
             if(duel!=null)
             {
                 if(key==Keys.Z || key==Keys.Y) { e.Handled=true;if(key==Keys.Z) Undo(this,EventArgs.Empty);else Redo(this,EventArgs.Empty);return; }
-                if(key==Keys.N && duel.Step!=DuelStep.Result) {e.Handled=true;AdvanceMatch();return;}
+                if(key==Keys.N && duel.Step!=DuelStep.Result)
+                {
+                    e.Handled=true;
+                    // A held key can emit another accelerator before the board redraws.
+                    long now=Environment.TickCount64;
+                    bool repeat=now<nextAdvance;
+                    nextAdvance=now+220;
+                    if(!repeat) AdvanceMatch();
+                    return;
+                }
                 if(key==Keys.V && hover is {Card:{} card,Zone:not Library})
                 {e.Handled=true;ClearPointer();read(card.Copy,Words.T("Return"),()=>{});return;}
                 if(key!=Keys.B || hover?.Rival==true) return;

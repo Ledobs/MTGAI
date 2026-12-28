@@ -184,7 +184,7 @@ public partial class PlayDesk : ContentView
             if(duel.Pool(true)!="") cmd="Mana Pool · "+duel.Pool(true)+"     "+cmd;
             Place(TextLine(cmd,13,"#FFCE95"),new(115,edge+3,Math.Max(0,handW-120),30));
         }
-        Place(TextLine("Hand · "+hand.Length,14,"#FFD49C"),new(0,edge+3,116,30));
+        Place(TextLine(duel==null?"Hand · "+hand.Length:$"Ta main · {hand.Length}",14,"#FFD49C"),new(0,edge+3,116,30));
         var step=Math.Min(cw+6,(handW-cw)/Math.Max(1,hand.Length-1));
         for(int i=0;i<hand.Length;i++) Put(hand[i],new(6+i*step,edge+35,cw,ch));
         int n=0;

@@ -4,6 +4,7 @@ namespace DeckLab.Domain;
 
 public enum DuelStep { Opening, Untap, Upkeep, Draw, Main, Combat, Attack, Block, FirstStrike, Damage, EndCombat, Second, End, Cleanup, Result }
 public enum Decision { None, Library, SelectCards, Commander, Discard, Artist, Assistance, Order, RecoverTarget, RecoverPay, Review, Proliferate, GraveTarget, MayReturn, ProgramMode, ProgramTarget, ProgramOption, Search, Inspect, OptionalSacrifice, SearchOffer, CounterPayment, PlayerSacrifice, AuraColor, LoyaltySacrifice, PrepareTarget, CopyGrave, CopyTarget, Thinking, NameCard, SelectTop }
+public sealed record HandState(int Turn,bool ActiveHuman,DuelStep Step,int You,int Bot,int YourLibrary,int BotLibrary);
 public record DrawEvent(int Turn,bool ActiveHuman,bool RecipientHuman,bool TurnDraw,string Source);
 public record DuelEvent(string Key,params object[] Args)
 {
@@ -13,6 +14,7 @@ public record DuelEvent(string Key,params object[] Args)
     public string Oracle {get;init;}="";
     public string Tactic {get;init;}="";
     public string Context {get;init;}="";
+    public HandState? Hands {get;init;}
     public DrawEvent? Draw {get;init;}
     public DuelFacts? Facts {get;init;}
 }
@@ -62,7 +64,7 @@ public sealed partial class TrainingMatch
     public bool SkipNormalDraw=>turn==1 || PlayerEffects(Active,EffectKind.SkipDrawStep).Any();
     public void GuideTurns()
     {
-        Stops.UnionWith([DuelStep.Upkeep,DuelStep.Draw]);
+        Stops.UnionWith([DuelStep.Upkeep,DuelStep.Draw,DuelStep.Main,DuelStep.End]);
         PauseAfterResolution=true;
     }
     public string Problem {get;private set;}="";
@@ -114,6 +116,8 @@ public sealed partial class TrainingMatch
             throw new ArgumentException("Liste non vérifiée pour ce profil.");
         foreach(var row in player.Lines.Concat(opponent.Lines))
             if(index.TryGetValue(DeckStudy.Canonical(row.Name),out var c)) programs.TryAdd(c.Name,TrainingOracle.Compile(c));
+        hasGoals=programs.Values.Any(s=>s.Instructions.Any(a=>a.Plan is {Condition:not null} p &&
+            p.Steps.Any(e=>e.Kind==EffectKind.Win)));
         hasRecipes=programs.Values.SelectMany(p=>p.Instructions).Any(a=>a.Recipe!=null);
         zonePrograms=programs.Values.SelectMany(p=>p.Instructions).Any(a=>a.Plan is {Zone:Graveyard or Exile});
         forestSource=programs.Values.Any(p=>p.Has(Op.AllForest));
@@ -149,13 +153,14 @@ public sealed partial class TrainingMatch
         DuelStep.Cleanup=>"Cleanup",_=>"Bilan"};
     public string Phase=>StepName(Step);
     public string Status=>$"T{turn} · {Who(HumanTurn)} · {Phase} · {You.Life}/{Bot.Life} PV · Stack {stack.Count(i=>!i.Waiting)} · {Mode}";
+    public HandState HandSnapshot()=>new(Turn,HumanTurn,Step,You.Hand.Count,Bot.Hand.Count,You.Remaining,Bot.Remaining);
     void Note(string key,params object[] args)
     {
-        if(!Simulation || Step==DuelStep.Result) log.Add(new(key,args){DecisionId=current,Context=Status,Facts=Simulation?null:Capture()});
+        if(!Simulation || Step==DuelStep.Result) log.Add(new(key,args){DecisionId=current,Context=Status,Hands=Simulation?null:HandSnapshot(),Facts=Simulation?null:Capture()});
     }
     void Trace(string text,string rule="",string detail="",string oracle="",string tactic="",StackItem? action=null,bool? payer=null,DrawEvent? draw=null)
     {
-        if(!Simulation || Step==DuelStep.Result) log.Add(new("Trace",text){DecisionId=current,Context=Status,Rule=rule,Detail=detail,Oracle=oracle,Tactic=tactic,
+        if(!Simulation || Step==DuelStep.Result) log.Add(new("Trace",text){DecisionId=current,Context=Status,Hands=Simulation?null:HandSnapshot(),Rule=rule,Detail=detail,Oracle=oracle,Tactic=tactic,
             Draw=draw,Facts=Simulation?null:Capture(action,payer)});
     }
     string Refuse(string reason,string rule,string detail="")
@@ -176,6 +181,7 @@ public sealed partial class TrainingMatch
         drawn.Clear(); wounds.Clear(); blocked.Clear(); firstStrikers.Clear(); stack.Clear(); endCombat.Clear(); returning.Clear();
         undo.Clear();redo.Clear();current=0;
         humanEvents=botEvents=default;
+        normalDrawProcessed=false;
         turn=humanDraws=botDraws=humanSpells=botSpells=0; humanPool=botPool=Problem=LastReason="";
         playedLand=declaring=botPassed=cleanupPriority=false;resume=null;
         Choice=Decision.None;

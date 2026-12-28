@@ -31,6 +31,9 @@ public partial class AbilityLanguageTests
         Assert.Equal((1,false,DuelStep.Main),(m.Turn,m.HumanTurn,m.Step));
         Assert.Equal(7,m.You.Hand.Count);
         Assert.Empty(m.Advance());
+        Assert.Equal((1,false,DuelStep.End),(m.Turn,m.HumanTurn,m.Step));
+        Assert.Equal(7,m.You.Hand.Count);
+        Assert.Empty(m.Advance());
         Assert.Equal((2,true,DuelStep.Upkeep),(m.Turn,m.HumanTurn,m.Step));
         Assert.Equal(7,m.You.Hand.Count);
         Assert.DoesNotContain(m.Log,e=>e.Draw!=null);

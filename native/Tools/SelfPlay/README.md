@@ -1,10 +1,38 @@
-# Autojeu local · Windows 0.25.0
+# Autojeu local · Windows 0.26.0
+
+## Diversification des conditions de victoire
+
+La stratégie locale repart des poids de la version 0.25. Cinq variables mesurent la progression vers un objectif, la possibilité d’atteindre un seuil, le démarrage d’une chaîne, la fermeture d’une boucle et la possibilité de répéter un effet. Les estimations utilisent les plans d’effets interprétés et les ressources visibles du camp qui joue. Seul le moteur de règles attribue la victoire. Les poids de Qwen restent inchangés.
+
+Sur les 102 listes Moxfield admissibles de l’archive, la même partition réserve 21 listes pour le test. Le lot d’entraînement conserve 44 des 81 autres listes après exclusion des conditions de victoire reconnues qui comparent une valeur à la taille de la bibliothèque. Les duels alternent avec des exercices sur 16 listes synthétiques. La sélection repose sur les effets, sans filtre sur les noms de cartes.
+
+| Résultat de l’entraînement | Moxfield | Exercices |
+|---|---:|---:|
+| Duels lancés | 448 | 448 |
+| Victoires par perte de PV | 325 | 280 |
+| Blessures de commandant | 18 | 0 |
+| Seuil de PV du contrôleur | 0 | 26 |
+| Seuil de créatures | 0 | 42 |
+| Seuil de PV adverses | 0 | 100 |
+| Limite de tours atteinte | 105 | 0 |
+
+Les 791 parties décisives comptabilisent 20 806 décisions, 31 193 étapes de pioche et 26 633 résolutions. Les 168 victoires par seuil viennent toutes des exercices. Ces résultats ne démontrent pas une exploitation de ces objectifs sur les listes réelles.
+
+Sur 80 confrontations de test, chaque paire rejoue les mêmes listes et le même mélange en échangeant les stratégies. Les deux utilisent le moteur actuel. Douze paires inachevées sont exclues. Le nouveau classement obtient 68 victoires et 68 défaites face aux poids de la version 0.25. Aucune paire n’a changé de vainqueur ou de nombre d’actions. Le compteur des décisions impliquant une synergie signale 3 108 choix dans les exercices, aucun dans le lot Moxfield d’entraînement et 42 dans le lot de test. Ce compteur dépend des effets reconnus et des coups disponibles. Le bénéfice en jeu reste à démontrer.
+
+Pour reproduire ce lot depuis `native` avec les sources Oracle locales indiquées par `REPLENISH_FIXTURES`, exécuter
+
+```powershell
+dotnet run -c Release --project Tools/SelfPlay -- 71207 896 80 policy26.json 73110 diverse
+```
+
+## Historique de la version 0.25.0
 
 ## Ce que les parties ont appris au modèle
 
 Le classement de la version 0.24 sert de point de départ. Sept variables supplémentaires décrivent la longueur des chaînes de déclenchements, leur effet sur la victoire ou les PV adverses, les boucles de perte de vie, les liens en main, les paires qui exploitent la taille de la bibliothèque, les objectifs déjà atteints et les déclenchements entrants. La stratégie explore au plus cinq transitions et 96 visites par candidat. Une prévision peut être déjouée par une réponse. Le moteur résout chaque objet de la pile et vérifie lui-même la condition de victoire.
 
-L’archive Moxfield embarquée contient 102 listes admissibles. La graine 71207 en réserve 21 à l’évaluation. Les 81 autres participent au premier lot. Le deuxième lot utilise 16 listes artificielles de 60 cartes avec des coûts, forces et effets recombinés. Il entraîne seulement les sept nouvelles variables. Ces scénarios multiplient les occasions d’observer des enchaînements de pioche, d’arrivée en jeu, de gain et de perte de vie.
+L’archive Moxfield embarquée contient 102 listes admissibles. Le seed 71207 en réserve 21 à l’évaluation. Les 81 autres participent au premier lot. Le deuxième lot utilise 16 listes artificielles de 60 cartes avec des coûts, forces et effets recombinés. Il entraîne seulement les sept nouvelles variables. Ces scénarios multiplient les occasions d’observer des enchaînements de pioche, d’arrivée en jeu, de gain et de perte de vie.
 
 | Mesure | Moxfield | Exercices synthétiques |
 |---|---:|---:|
@@ -29,7 +57,7 @@ Les règles identifient des actions et les contraintes de paiement. Des priorit�
 
 Un contrôle a révélé un conflit entre une source de mana et un coût de sacrifice. Le moteur vérifie maintenant le paiement avec la créature réservée avant de proposer le coup. Seul le lot retenu est compté ici. Le scénario du tour 27 fait partie des tests de régression. Les programmes inconnus restent hors du jeu automatique. Les cartes non prises en charge et les décisions absentes du générateur peuvent changer le résultat d’une vraie partie.
 
-Depuis `native`, définir `REPLENISH_FIXTURES` sur le dossier de données Oracle. Les deux commandes utilisent la même séparation des listes avec des graines de parties distinctes.
+Depuis `native`, définir `REPLENISH_FIXTURES` sur le dossier de données Oracle. Les deux commandes utilisent la même séparation des listes avec des seeds de parties distincts.
 
 ```powershell
 $base = Join-Path $env:TEMP 'replenish-moxfield.json'
@@ -38,4 +66,4 @@ dotnet run -c Release --project Tools/SelfPlay -- 71207 768 0 $base 72128
 dotnet run -c Release --project Tools/SelfPlay -- 71207 320 80 $focus 72299 $base
 ```
 
-Les rapports locaux contiennent les graines, identifiants, résultats individuels et coefficients. Le fichier complémentaire `.train.json` conserve les poids avant les confrontations de contrôle. Les coefficients intégrés sont dans `Domain/DuelPolicy.cs`. Un nouvel entraînement ne modifie pas automatiquement la version installée.
+Les rapports locaux contiennent les seeds, identifiants, résultats individuels et coefficients. Le fichier complémentaire `.train.json` conserve les poids avant les confrontations de contrôle. Les coefficients intégrés sont dans `Domain/DuelPolicy.cs`. Un nouvel entraînement ne modifie pas automatiquement la version installée.

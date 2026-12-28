@@ -1,6 +1,8 @@
-# Replenish · Windows 0.25.0 et Android 0.5.1
+# Replenish · Windows 0.26.0 et Android 0.5.1
 
-Replenish permet de gérer une collection de Magic: The Gathering, de classer les cartes dans des cartables, de suivre leur valeur en dollars canadiens et d’analyser des decks. La version Windows propose aussi un plateau manuel et des duels d’entraînement contre une IA.
+Replenish permet de tester ses decks Magic: The Gathering sur Windows contre une IA locale, de gérer sa collection, de classer ses cartes dans des cartables et de suivre leur valeur en dollars canadiens. Le scanner Android complète la gestion de collection.
+
+En duel, le moteur de règles gère la priorité, la pile, les coûts et les choix pour les effets pris en charge. La stratégie entraînée par autojeu classe les coups possibles. Qwen peut choisir parmi ces coups sur le PC. Les adversaires incluent des listes Moxfield tirées au hasard. La couverture des cartes reste partielle.
 
 Le projet actif se trouve dans [native](native/DeckLab.slnx). Pour construire la version Windows avec le SDK .NET 11 et la charge de travail MAUI Windows, exécute ces commandes PowerShell à la racine du dépôt.
 
@@ -11,15 +13,17 @@ pwsh -NoProfile -File .\native\DeckLab.ps1 windows
 
 ## Défier l’IA sur PC
 
-En Commander, **Moxfield · adversaire aléatoire** tire une liste compatible dans les résultats directs autorisés ou les archives publiques. L’aperçu identifie la provenance et le nombre de clauses interprétées. Une graine reproduit le tirage si le groupe de listes reste identique.
+En Commander, **Moxfield · adversaire aléatoire** tire une liste compatible dans les résultats directs autorisés ou les archives publiques. L’aperçu identifie la provenance et le nombre de clauses interprétées. Le **seed** reproduit le tirage si le groupe de listes reste identique. Laisse ce champ vide pour un nouveau tirage. Pour retrouver les mains de départ, conserve les mêmes listes, le même ordre de cartes et le même seed. Le joueur qui commence se règle séparément et les décisions peuvent varier.
 
 **Autojeu · stratégie locale** est le choix par défaut. Les deux camps utilisent le même classement des coups pendant les simulations. Les poids issus des parties sont intégrés à la version Windows. Le [bilan de l’entraînement](native/Tools/SelfPlay/README.md) présente les résultats et les limites. **Tactique classique** conserve les choix du moteur sans ce modèle.
 
-**Autojeu + Qwen local** permet au modèle de langue de comparer jusqu’à huit coups candidats, avec la possibilité supplémentaire de passer la priorité en réponse à un objet adverse. Il reçoit sa main et une vue publique du duel qui distingue sorts et capacités sur la pile. Le moteur vérifie le choix et gère les coûts, les cibles et la résolution. Le bouton de relais permet de jouer immédiatement avec la stratégie locale. Le relais se fait automatiquement après quinze secondes.
+**Autojeu + Qwen local** permet au modèle de langue de comparer jusqu’à huit coups candidats, avec la possibilité supplémentaire de passer la priorité en réponse à un objet adverse. Il reçoit sa main et une vue publique du duel qui distingue sorts et capacités sur la pile. Le moteur vérifie le choix et gère les coûts, les cibles et la résolution. Le bouton de relais permet de jouer immédiatement avec la stratégie locale. Le relais se fait automatiquement après 25 secondes au maximum.
 
 Pour préparer un enchaînement, la stratégie relie les effets aux événements qu’ils peuvent déclencher. Elle peut chercher une pièce manquante pendant une recherche autorisée et répondre à sa propre capacité de victoire avec un sort ou une activation. Une victoire dépend toujours de la résolution effective. Chaque liste reste tributaire de la couverture de ses cartes et de ses interactions.
 
-Par défaut, le duel s’arrête à l’entretien, à l’étape de pioche et après la résolution du sommet de la pile. **Arrêts** permet d’ajuster ces pauses. Le journal distingue la pioche du joueur actif et les effets qui font piocher, même pendant le tour adverse.
+Le duel marque notamment un arrêt à l’entretien, à la pioche et en fin de tour. **Arrêts** permet d’ajuster ces pauses. À la pioche, le bandeau montre la variation de la main du joueur actif et la taille de l’autre main au moment de la pioche. Au nettoyage, seul le joueur actif défausse son excédent. Un effet de carte peut faire piocher ou défausser en dehors de ces étapes.
+
+**Journal IA** indique le seed et le chemin du fichier local dans `%LOCALAPPDATA%\Replenish\Duels`. Chaque série y conserve l’adversaire, le joueur actif, les tailles des mains et bibliothèques (toi puis IA), les pioches normales et celles dues aux effets. Les cartes jouées publiquement peuvent apparaître. Le journal ne contient ni la liste des cartes cachées ni les requêtes à Qwen.
 
 Pour installer le modèle sur un autre PC Windows x64, lance `pwsh -File .\native\Tools\Semantics\Install-Opponent.ps1`. Le téléchargement initial fait environ 1,14 Go. Le [guide des modèles](native/Tools/Semantics/README.md) décrit l’entraînement, les limites et les tests.
 
@@ -54,7 +58,7 @@ Dans **Face à l’IA**, une liste de 100 cartes sans commandant déclaré propo
 
 En entraînement, les listes hors format sont acceptées à partir de sept cartes principales, avec au plus deux commandants déclarés. Il faut les données Oracle des cartes du duel. Le mode **Test assisté** permet de compléter les effets signalés à la main. Pendant un entraînement, on peut également passer en mode assisté et rejouer l’action en un clic. La simulation stricte garde ses contrôles de format. La couverture Oracle indique les clauses reconnues et ne garantit ni le jeu optimal ni le traitement de toutes les interactions.
 
-Les duels de contrôle utilisent la graine 52080, 40 PV et le joueur en premier. L’adversaire est la liste intégrée [Superior Spiderman](https://moxfield.com/decks/Mt8wIwcy0kie4A1o6pQHog). Le pilote Windows joue les cartes prises en charge et utilise les commandes du duel, sans modifier les bibliothèques ni la main adverse. Les modes d’essai restent isolés des parties enregistrées.
+Les duels de contrôle utilisent le seed 52080, 40 PV et le joueur en premier. L’adversaire est la liste intégrée [Superior Spiderman](https://moxfield.com/decks/Mt8wIwcy0kie4A1o6pQHog). Le pilote Windows joue les cartes prises en charge et utilise les commandes du duel, sans modifier les bibliothèques ni la main adverse. Les modes d’essai restent isolés des parties enregistrées.
 
 | Duel | Vérifications |
 | --- | --- |
@@ -191,7 +195,7 @@ Le moteur lit les quantités et le coût dans le texte Oracle. Les [tests de mé
 | Mes decks | Les listes de la collection qui correspondent à la taille et au nombre de commandants attendus, y compris un match miroir. |
 | Moxfield · tirage public | En Commander, tirage dans [l’archive publique cEDH](https://github.com/KonradHoeffner/cedh) après filtrage des listes incomplètes. En cas d’indisponibilité, 102 listes sont incluses. Pour la recherche directe, notamment en 60 cartes, le connecteur facultatif exige un User-Agent approuvé par Moxfield dans `REPLENISH_MOXFIELD_AGENT`. La recherche directe est limitée aux premiers résultats et reste à valider avec un accès autorisé. |
 | Tirage parmi mes exports Moxfield | Sélectionne des fichiers texte locaux. Indique explicitement les commandants dans les listes. À défaut, une créature légendaire en première ligne peut être interprétée comme commandant. |
-| Archive cEDH hors ligne | Choisis une des 102 copies intégrées. Pour reproduire le premier tour de référence, sélectionne **[cEDH] Rograkh Silas Storm Combo**, la graine `52080` et **L’IA commence**. |
+| Archive cEDH hors ligne | Choisis une des 102 copies intégrées. Pour reproduire le premier tour de référence, sélectionne **[cEDH] Rograkh Silas Storm Combo**, le seed `52080` et **L’IA commence**. |
 
 Le nom de l’adversaire et **Voir sur Moxfield ↗** ouvrent la liste publique associée à la copie. **Copier le lien** reste disponible hors ligne si l’adresse est connue. La liste en ligne peut avoir changé depuis la copie.
 

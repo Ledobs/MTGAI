@@ -8,16 +8,25 @@ public sealed class DuelPolicy
 {
     public static readonly string[] Features=["mana","fixing","untapped","ramp","body","evasion",
         "draw","removal","commander","tokens","triggerNow","futureEnabler","pressure","drain","defend","finish","attack","risk","lethalAttack",
-        "pathLength","payoffPath","lossLoop","linksInHand","libraryPair","goalMet","incomingTrigger"];
+        "pathLength","payoffPath","lossLoop","linksInHand","libraryPair","goalMet","incomingTrigger",
+        "goalProgress","thresholdReachable","engineStarter","completesLoop","repeatedPayoff"];
     // Autojeu · seed 71207, 369 parties décisives. See Tools/SelfPlay.
-    public static double[] Previous()=>[0.0000000000,0.1514510252,0.1208146196,-0.1542976544,0.0078989239,-0.0537099250,0.0091457571,-0.0073890275,-0.0051137696,0.0388393127,-0.0304307776,0.0098272651,-0.0340401261,0.0034904431,0.0029929853,0.0000000000,-0.1612095746,-0.1480903534,0.0038632264,0,0,0,0,0,0,0];
+    public static double[] Previous()=>[0.0000000000,0.1514510252,0.1208146196,-0.1542976544,0.0078989239,-0.0537099250,0.0091457571,-0.0073890275,-0.0051137696,0.0388393127,-0.0304307776,0.0098272651,-0.0340401261,0.0034904431,0.0029929853,0.0000000000,-0.1612095746,-0.1480903534,0.0038632264,0,0,0,0,0,0,0,0,0,0,0,0];
     // Continue from Previous on Moxfield, then update only graph features in Focus.
-    public static DuelPolicy Trained()=>new([
+    public static double[] Version25()=>[
         0,0.428816209348,-0.102824955776,-0.020831791375,-0.076751090375,-0.153960351645,
         0.039177225953,0.000287932792,0.015943710418,0.017176821775,-0.013925763071,-0.145704307992,
         -0.071438250364,-0.007191472833,-0.006424367905,0.000000000000,-0.234583637409,-0.227825670756,
         0.007452315704,-0.024929674465,-0.023737618478,0.118592910635,-0.869293438755,-0.001597963290,
-        0.000000000000,0.029130036321]);
+        0.000000000000,0.029130036321,0,0,0,0,0];
+    // Stratified Moxfield and resource objectives, episode seed 73110.
+    public static DuelPolicy Trained()=>new([
+        0.000000000000,0.481028198155,-0.126093953801,-0.037778543658,-0.058328825627,-0.162124799715,
+        0.010570798644,0.011053323816,0.017982861791,0.045450734977,-0.017836802143,-0.131237535639,
+        -0.068914705814,-0.004122207728,0.008616382674,0.000000000000,0.081269093190,-0.254212388516,
+        0.008494693165,-0.060558267760,-0.089451987399,0.114849903619,-0.330102861809,-0.001597963290,
+        -0.003008280064,-0.083910996658,0.036772253035,0.020168504647,-0.050353815003,0.001605351375,
+        0.011505137772]);
     readonly double[] weights;
     readonly Random? explore;
     public double[] Gradient {get;}=new double[Features.Length];
@@ -41,7 +50,7 @@ public sealed class DuelPolicy
     {
         if(x.Length==1) return 0;
         Decisions++;
-        if(x.Any(f=>f[19]>0 || f[22]>0 || f[23]>0 || f[25]>0)) LinkedChoices++;
+        if(x.Any(f=>f[19]>0 || f[22]>0 || f[23]>0 || f[25]>0 || f[26]>0 || f[28]>0 || f[29]>0)) LinkedChoices++;
         var logits=x.Select((v,i)=>prior[i]+Score(v)).ToArray();
         double max=logits.Max();
         if(explore==null)
@@ -155,7 +164,7 @@ public sealed partial class TrainingMatch
             for(int i=0;i<prior.Length;i++)
             {
                 var f=features[i];
-                prior[i]+=share*f[8]*Math.Min(1.5,f[4]) + .25*f[10] + .12*f[11];
+                prior[i]+=1.5*f[27]+2*f[29]+share*f[8]*Math.Min(1.5,f[4]) + .25*f[10] + .12*f[11];
             }
         }
         return choices[policy.Choose(features,prior)];

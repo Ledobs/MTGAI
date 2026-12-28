@@ -17,6 +17,12 @@ public sealed partial class TrainingMatch
                     (p.Whose==Relation.Either || (p.Whose==Relation.You)==(Controller(source)==affected)))
                     foreach(var e in p.Steps.Where(e=>e.Kind==kind)) yield return e;
     }
+    public void ManualDraw()
+    {
+        if(!CanCorrectLibrary || !You.DrawFromLibrary()) return;
+        exposure++;
+        Trace("Correction manuelle · une carte ajoutée à ta main","", "Mode assisté · hors pioche normale");
+    }
     public int HandLimit(PracticeTable t)=>PlayerEffects(t,EffectKind.HandSize).LastOrDefault()?.Amount switch
         {null=>7,<0=>int.MaxValue,int size=>size};
     int Excess(PracticeTable t)=>Math.Max(0,t.Hand.Count-HandLimit(t));
@@ -28,9 +34,11 @@ public sealed partial class TrainingMatch
         Deaths();
     }
 
-    public int DiscardsLeft=>Choice!=Decision.Discard?0:resume?.Count??Excess(You);
-    public string DiscardPrompt=>(resume==null?"Cleanup":CurrentProgram.Source.Copy.Name)+
-        $" · Discard {DiscardsLeft} · choisis dans ta Hand";
+    public bool YourCleanupDiscard=>Choice==Decision.Discard && resume==null && HumanTurn && Step==DuelStep.Cleanup;
+    public int DiscardsLeft=>Choice!=Decision.Discard?0:resume?.Count??(YourCleanupDiscard?Excess(You):0);
+    public string DiscardPrompt=>YourCleanupDiscard?
+        $"Fin de ton tour · {You.Hand.Count} cartes en main · limite {HandLimit(You)} · choisis {DiscardsLeft} carte(s) à défausser":
+        $"{CurrentProgram.Source.Copy.Name} · effet de défausse · choisis {DiscardsLeft} carte(s) en main";
     public PlayCard? SimulatedDiscard()=>Simulation && Choice==Decision.Discard?BotDiscard(You):null;
     PlayCard BotDiscard(PracticeTable t)
     {
@@ -47,6 +55,8 @@ public sealed partial class TrainingMatch
     }
     void DiscardOne(PracticeTable owner,PlayCard c,bool cleanup)
     {
+        if(cleanup && (Step!=DuelStep.Cleanup || owner!=Active || Excess(owner)<=0))
+            throw new InvalidOperationException("Invalid cleanup discard.");
         drawn.Remove((c.Id,c.Instance));ToGrave(owner,c);
         Trace(Who(owner==You)+" · Discard · "+c.Copy.Name,cleanup?"514.1":"701");
         Emit(Signal.Discard,owner,c);
